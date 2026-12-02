@@ -1,10 +1,13 @@
 """
-Calcite v7 Language Model (`calcite_v7/model.py`, Probe 1: Gated DeltaProduct + KDA).
+Calcite v7 Language Model (`calcite_v7/model.py`, Probes 1 & 2).
 
-Single-axis Probe 1 trunk replacing `UnifiedHouseholderWoodburyLayer` with
-`GatedDeltaProductLayer` (`n_h in {2, 4}` Householder reflections + KDA channel-wise
-decay, -50% linear matrix state RAM) while importing non-ablated modules read-only
-from `calcite_v5` (`0`-byte diff on `calcite_v5/`).
+- Probe 1 (`trunk_mode="p1_swa_dp"`): replaces `UnifiedHouseholderWoodburyLayer` with
+  `GatedDeltaProductLayer` (`n_h in {2, 4}` Householder reflections + KDA channel-wise
+  decay, -50% linear matrix state RAM).
+- Probe 2 (`trunk_mode="p2_3to1_episodic"`): native `3:1` trunk (`3` Gated DeltaProduct
+  layers : `1` In-Trunk `BoundedEpisodicAttention` over `[Null Sink U Local W U Evicted KV Ring]`)
+  with detached `SemanticStore`, JL keys, `fuse_logits`, `compute_miss_logits`, and `LocalSWA(8)`
+  completely disabled.
 """
 
 from __future__ import annotations
@@ -21,6 +24,8 @@ from calcite_v5.semantic_store import SurpriseGatedSemanticStore
 from simvq_split.baselines import SwiGLU
 
 from .delta_product import GatedDeltaProductLayer
+from .dense_ptr import DensePtrV4Store
+from .episodic_attn import BoundedEpisodicAttentionBlock
 
 
 @dataclass
@@ -30,6 +35,11 @@ class CalciteV7Config:
     n_heads: int = 4
     d_ff: int = 640
     mem_d_ff: int = 416
+    trunk_mode: str = "p1_swa_dp"
+    n_stages_3to1: int = 1
+    bea_n_kv_heads: int = 4
+    bea_local_window: int = 64
+    bea_ring_cap: int | None = 384
     n_swa_blocks: int = 4
     mem_after_swa: tuple[int, ...] = (1, 2)
     window_size: int = 8
@@ -57,6 +67,7 @@ class CalciteV7Config:
     dw_bottleneck_ratio: float = 0.5
     use_dca: bool = True
     use_semantic_store: bool = True
+    store_version: str = "v3"
     store_lex_dim_per_head: int = 36
     store_sem_dim: int = 20
     store_ptr_dim: int = 24
@@ -103,57 +114,169 @@ class CalciteV7LM(nn.Module):
             use_fast_kernels=cfg.use_fast_kernels,
         )
 
-        self.swa_blocks = nn.ModuleList(
-            [
-                LocalSWABlock(
-                    cfg.d_model,
-                    cfg.n_heads,
-                    int(cfg.d_ff),
-                    window_size=cfg.window_size,
-                    use_fast_kernels=cfg.use_fast_kernels,
+        self.trunk_mode = str(cfg.trunk_mode)
+        if self.trunk_mode == "p2_3to1_episodic":
+            if cfg.use_semantic_store:
+                raise ValueError(
+                    "trunk_mode='p2_3to1_episodic' requires use_semantic_store=False "
+                    "(detached SemanticStore is completely disabled in Probe 2)"
                 )
-                for _ in range(cfg.n_swa_blocks)
-            ]
-        )
-
-        n_mem = len(cfg.mem_after_swa)
-        modes = [
-            "fast_mid" if i == 0 else ("mid_slow" if i == n_mem - 1 else "multiband")
-            for i in range(n_mem)
-        ]
-        self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
-        self.dp_layers = nn.ModuleList(
-            [
-                GatedDeltaProductLayer(
-                    d_model=cfg.d_model,
-                    mem_heads=cfg.mem_heads,
-                    mem_dim=cfg.mem_dim,
-                    n_h=cfg.n_h,
-                    alpha_rank=cfg.alpha_rank,
-                    out_gate_rank=cfg.out_gate_rank,
-                    timescale_mode=modes[i],
-                    block_size=cfg.dp_block_size,
-                    use_fast_kernels=cfg.use_fast_kernels,
-                )
+            n_stages = max(1, int(cfg.n_stages_3to1))
+            n_mem = 3 * n_stages
+            modes = [
+                ("fast_mid" if (i % 3) == 0 else ("multiband" if (i % 3) == 1 else "mid_slow"))
                 for i in range(n_mem)
             ]
-        )
-        self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
-        self.mem_mlps = nn.ModuleList(
-            [SwiGLU(cfg.d_model, int(cfg.mem_d_ff)) for _ in range(n_mem)]
-        )
+            self.swa_blocks = nn.ModuleList([])
+            self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.dp_layers = nn.ModuleList(
+                [
+                    GatedDeltaProductLayer(
+                        d_model=cfg.d_model,
+                        mem_heads=cfg.mem_heads,
+                        mem_dim=cfg.mem_dim,
+                        n_h=cfg.n_h,
+                        alpha_rank=cfg.alpha_rank,
+                        out_gate_rank=cfg.out_gate_rank,
+                        timescale_mode=modes[i],
+                        block_size=cfg.dp_block_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for i in range(n_mem)
+                ]
+            )
+            self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.mem_mlps = nn.ModuleList(
+                [SwiGLU(cfg.d_model, int(cfg.d_ff)) for _ in range(n_mem)]
+            )
+            self.bea_blocks = nn.ModuleList(
+                [
+                    BoundedEpisodicAttentionBlock(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_ff=int(cfg.d_ff),
+                        n_kv_heads=int(cfg.bea_n_kv_heads),
+                        local_window=int(cfg.bea_local_window),
+                        ring_cap=cfg.bea_ring_cap,
+                    )
+                    for _ in range(n_stages)
+                ]
+            )
+            self._mem_at_swa = ()
+            n_dca_stages = n_mem + n_stages
+        elif self.trunk_mode == "p2a_bea_dp_ptr":
+            n_swa = 2
+            n_bea = 2
+            n_mem = 2
+            modes = ["fast_mid", "mid_slow"]
+            self.swa_blocks = nn.ModuleList(
+                [
+                    LocalSWABlock(
+                        cfg.d_model,
+                        cfg.n_heads,
+                        int(cfg.d_ff),
+                        window_size=cfg.window_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for _ in range(n_swa)
+                ]
+            )
+            self.bea_blocks = nn.ModuleList(
+                [
+                    BoundedEpisodicAttentionBlock(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_ff=int(cfg.d_ff),
+                        n_kv_heads=int(cfg.bea_n_kv_heads),
+                        local_window=int(cfg.bea_local_window),
+                        ring_cap=cfg.bea_ring_cap,
+                    )
+                    for _ in range(n_bea)
+                ]
+            )
+            self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.dp_layers = nn.ModuleList(
+                [
+                    GatedDeltaProductLayer(
+                        d_model=cfg.d_model,
+                        mem_heads=cfg.mem_heads,
+                        mem_dim=cfg.mem_dim,
+                        n_h=cfg.n_h,
+                        alpha_rank=cfg.alpha_rank,
+                        out_gate_rank=cfg.out_gate_rank,
+                        timescale_mode=modes[i],
+                        block_size=cfg.dp_block_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for i in range(n_mem)
+                ]
+            )
+            self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.mem_mlps = nn.ModuleList(
+                [SwiGLU(cfg.d_model, int(cfg.mem_d_ff)) for _ in range(n_mem)]
+            )
+            self._mem_at_swa = ()
+            n_dca_stages = n_swa + n_bea + 2 * n_mem
+        elif self.trunk_mode == "p1_swa_dp":
+            self.swa_blocks = nn.ModuleList(
+                [
+                    LocalSWABlock(
+                        cfg.d_model,
+                        cfg.n_heads,
+                        int(cfg.d_ff),
+                        window_size=cfg.window_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for _ in range(cfg.n_swa_blocks)
+                ]
+            )
 
-        placement: list[int] = [-1] * cfg.n_swa_blocks
-        for mem_i, swa_i in enumerate(cfg.mem_after_swa):
-            if swa_i < 0 or swa_i >= cfg.n_swa_blocks:
-                raise ValueError(f"mem_after_swa index {swa_i} out of range [0, {cfg.n_swa_blocks})")
-            if placement[swa_i] != -1:
-                raise ValueError(f"Duplicate mem_after_swa index {swa_i}")
-            placement[swa_i] = mem_i
-        self._mem_at_swa: tuple[int, ...] = tuple(placement)
+            n_mem = len(cfg.mem_after_swa)
+            modes = [
+                "fast_mid" if i == 0 else ("mid_slow" if i == n_mem - 1 else "multiband")
+                for i in range(n_mem)
+            ]
+            self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.dp_layers = nn.ModuleList(
+                [
+                    GatedDeltaProductLayer(
+                        d_model=cfg.d_model,
+                        mem_heads=cfg.mem_heads,
+                        mem_dim=cfg.mem_dim,
+                        n_h=cfg.n_h,
+                        alpha_rank=cfg.alpha_rank,
+                        out_gate_rank=cfg.out_gate_rank,
+                        timescale_mode=modes[i],
+                        block_size=cfg.dp_block_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for i in range(n_mem)
+                ]
+            )
+            self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.mem_mlps = nn.ModuleList(
+                [SwiGLU(cfg.d_model, int(cfg.mem_d_ff)) for _ in range(n_mem)]
+            )
+            self.bea_blocks = nn.ModuleList([])
+
+            placement: list[int] = [-1] * cfg.n_swa_blocks
+            for mem_i, swa_i in enumerate(cfg.mem_after_swa):
+                if swa_i < 0 or swa_i >= cfg.n_swa_blocks:
+                    raise ValueError(
+                        f"mem_after_swa index {swa_i} out of range [0, {cfg.n_swa_blocks})"
+                    )
+                if placement[swa_i] != -1:
+                    raise ValueError(f"Duplicate mem_after_swa index {swa_i}")
+                placement[swa_i] = mem_i
+            self._mem_at_swa = tuple(placement)
+            n_dca_stages = cfg.n_swa_blocks + 2 * n_mem
+        else:
+            raise ValueError(
+                f"Unknown trunk_mode `{self.trunk_mode}`: expected "
+                "('p1_swa_dp', 'p2_3to1_episodic', 'p2a_bea_dp_ptr')"
+            )
 
         if cfg.use_dca:
-            n_dca_stages = cfg.n_swa_blocks + 2 * n_mem
             self.dca_mixers = nn.ModuleList(
                 [
                     DeepCrossAttentionMix(cfg.d_model, max_depth=depth)
@@ -164,7 +287,8 @@ class CalciteV7LM(nn.Module):
             self.dca_mixers = None
 
         if cfg.use_semantic_store:
-            self.semantic_store: SurpriseGatedSemanticStore | None = SurpriseGatedSemanticStore(
+            store_cls = DensePtrV4Store if str(cfg.store_version) == "v4" else SurpriseGatedSemanticStore
+            self.semantic_store: SurpriseGatedSemanticStore | None = store_cls(
                 d_model=cfg.d_model,
                 vocab_size=cfg.vocab_size,
                 n_surp_layers=max(1, n_mem),
@@ -202,6 +326,13 @@ class CalciteV7LM(nn.Module):
         for dp in self.dp_layers:
             dp.use_fast_kernels = flag
 
+    def set_bea_ring_cap(self, ring_cap: int | None) -> None:
+        """Zero-retraining inference toggle: `cap = M` (strict O(1) RAM) or `None` (unbounded)."""
+        cap = int(ring_cap) if ring_cap is not None else None
+        self.cfg.bea_ring_cap = cap
+        for blk in self.bea_blocks:
+            blk.attn.ring_cap = cap
+
     def forward(
         self, token_ids: torch.Tensor, *, return_store_diag: bool = False
     ) -> torch.Tensor | tuple[torch.Tensor, StoreForwardDiagnostics]:
@@ -220,22 +351,95 @@ class CalciteV7LM(nn.Module):
                 dca_idx += 1
             return h_cur
 
-        for swa_i, blk in enumerate(self.swa_blocks):
+        if self.trunk_mode == "p2_3to1_episodic":
+            n_stages = len(self.bea_blocks)
+            for st in range(n_stages):
+                stage_u: list[torch.Tensor] = []
+                for j in range(3):
+                    dp_i = st * 3 + j
+                    h = _mix(h)
+                    dp_layer = self.dp_layers[dp_i]
+                    h = h + dp_layer(self.dp_norms[dp_i](h), h_lex=h_lex_chunk)
+                    if dp_layer.last_write_surprise is not None:
+                        stage_u.append(dp_layer.last_write_surprise.mean(dim=-1))
+                    h = h + self.mem_mlps[dp_i](self.mem_mlp_norms[dp_i](h))
+                    if use_dca:
+                        hist.append(h)
+
+                u_stage = torch.stack(stage_u, dim=0).mean(dim=0) if stage_u else None
+                h = _mix(h)
+                h = self.bea_blocks[st](h, u_dp=u_stage, valid_chunk=ctx.valid_chunk)
+                if use_dca:
+                    hist.append(h)
+        elif self.trunk_mode == "p2a_bea_dp_ptr":
+            stage_u_p: list[torch.Tensor] = []
+            # Block 0: LocalSWA_0
             h = _mix(h)
-            h = blk(h)
+            h = self.swa_blocks[0](h)
             if use_dca:
                 hist.append(h)
+            # Block 1: LocalSWA_1 (matches Probe 1 clean local input into DP_0)
+            h = _mix(h)
+            h = self.swa_blocks[1](h)
+            if use_dca:
+                hist.append(h)
+            # Block 2: DP_0 + MLP_0
+            h = _mix(h)
+            dp0 = self.dp_layers[0]
+            h = h + dp0(self.dp_norms[0](h), h_lex=h_lex_chunk)
+            u_w0 = (
+                dp0.last_write_surprise.mean(dim=-1)
+                if dp0.last_write_surprise is not None
+                else None
+            )
+            if u_w0 is not None:
+                stage_u_p.append(u_w0)
+            if use_dca:
+                hist.append(h)
+            h = _mix(h)
+            h = h + self.mem_mlps[0](self.mem_mlp_norms[0](h))
+            if use_dca:
+                hist.append(h)
+            # Block 3: BEA_0 (induction layer 1; free DP_0 write surprise + KVzap prior)
+            h = _mix(h)
+            h = self.bea_blocks[0](h, u_dp=u_w0, valid_chunk=ctx.valid_chunk)
+            if use_dca:
+                hist.append(h)
+            # Block 4: DP_1 + MLP_1
+            h = _mix(h)
+            dp1 = self.dp_layers[1]
+            h = h + dp1(self.dp_norms[1](h), h_lex=h_lex_chunk)
+            if dp1.last_write_surprise is not None:
+                stage_u_p.append(dp1.last_write_surprise.mean(dim=-1))
+            if use_dca:
+                hist.append(h)
+            h = _mix(h)
+            h = h + self.mem_mlps[1](self.mem_mlp_norms[1](h))
+            if use_dca:
+                hist.append(h)
+            # Block 5: BEA_1 (induction layer 2; free DP_0+DP_1 residual surprise + KVzap prior)
+            u_stage_p = torch.stack(stage_u_p, dim=0).mean(dim=0) if stage_u_p else None
+            h = _mix(h)
+            h = self.bea_blocks[1](h, u_dp=u_stage_p, valid_chunk=ctx.valid_chunk)
+            if use_dca:
+                hist.append(h)
+        else:
+            for swa_i, blk in enumerate(self.swa_blocks):
+                h = _mix(h)
+                h = blk(h)
+                if use_dca:
+                    hist.append(h)
 
-            mem_i = self._mem_at_swa[swa_i]
-            if mem_i >= 0:
-                h = _mix(h)
-                h = h + self.dp_layers[mem_i](self.dp_norms[mem_i](h), h_lex=h_lex_chunk)
-                if use_dca:
-                    hist.append(h)
-                h = _mix(h)
-                h = h + self.mem_mlps[mem_i](self.mem_mlp_norms[mem_i](h))
-                if use_dca:
-                    hist.append(h)
+                mem_i = self._mem_at_swa[swa_i]
+                if mem_i >= 0:
+                    h = _mix(h)
+                    h = h + self.dp_layers[mem_i](self.dp_norms[mem_i](h), h_lex=h_lex_chunk)
+                    if use_dca:
+                        hist.append(h)
+                    h = _mix(h)
+                    h = h + self.mem_mlps[mem_i](self.mem_mlp_norms[mem_i](h))
+                    if use_dca:
+                        hist.append(h)
 
         h = _mix(h)
 
@@ -301,7 +505,12 @@ def compute_v7_linear_matrix_kb(
     cfg: CalciteV7Config, *, acc_bytes: int = 4
 ) -> float:
     """Exact streaming RAM (KB) of the `DeltaProduct` matrix states `S_t` across all layers."""
-    n_mem = len(cfg.mem_after_swa)
+    if cfg.trunk_mode == "p2_3to1_episodic":
+        n_mem = 3 * max(1, int(cfg.n_stages_3to1))
+    elif cfg.trunk_mode == "p2a_bea_dp_ptr":
+        n_mem = 2
+    else:
+        n_mem = len(cfg.mem_after_swa)
     return (n_mem * cfg.mem_heads * cfg.mem_dim * cfg.mem_dim * int(acc_bytes)) / 1024.0
 
 
@@ -313,10 +522,33 @@ def compute_v7_state_cache_kb(
     int_bytes: int = 8,
     store_entries_override: int | None = None,
 ) -> float:
-    """Exact streaming state footprint in KB for `CalciteV7LM` (trunk + optional semantic store)."""
+    """Exact streaming state footprint in KB for `CalciteV7LM` (trunk + optional BEA / store)."""
     acc_bytes = 8 if int(dtype_bytes) == 8 else 4
-    local_kv = cfg.n_swa_blocks * 2 * cfg.window_size * cfg.d_model * dtype_bytes
-    n_mem = len(cfg.mem_after_swa)
+    if cfg.trunk_mode in ("p2_3to1_episodic", "p2a_bea_dp_ptr"):
+        if cfg.trunk_mode == "p2_3to1_episodic":
+            n_bea = max(1, int(cfg.n_stages_3to1))
+            n_mem = 3 * n_bea
+            local_kv = 0
+        else:
+            n_bea = 2
+            n_mem = 2
+            local_kv = 2 * 2 * cfg.window_size * cfg.d_model * dtype_bytes
+        head_dim = cfg.d_model // cfg.n_heads
+        kv_dim = int(cfg.bea_n_kv_heads) * head_dim
+        if cfg.bea_ring_cap is not None:
+            n_slots = int(cfg.bea_local_window) + int(cfg.bea_ring_cap)
+        else:
+            est_chunks = max(
+                1, int((float(seq_len) + cfg.target_chunk_bytes - 1.0) // cfg.target_chunk_bytes)
+            )
+            n_slots = max(int(cfg.bea_local_window), est_chunks)
+        per_slot = 2 * kv_dim * int(dtype_bytes) + 5 + 2 * acc_bytes
+        bea_b = n_bea * n_slots * per_slot
+    else:
+        n_mem = len(cfg.mem_after_swa)
+        local_kv = cfg.n_swa_blocks * 2 * cfg.window_size * cfg.d_model * dtype_bytes
+        bea_b = 0
+
     dp_b = n_mem * (
         cfg.mem_heads * cfg.mem_dim * cfg.mem_dim * acc_bytes
         + 3 * cfg.d_model * dtype_bytes
@@ -357,7 +589,7 @@ def compute_v7_state_cache_kb(
         fixed_bytes = (w_w + w_q) * d_lex * dtype_bytes + p_len * 2 + n_surp * acc_bytes
         store_b = n_ent * per_entry + fixed_bytes
 
-    return (local_kv + dp_b + chunker_b + store_b) / 1024.0
+    return (local_kv + bea_b + dp_b + chunker_b + store_b) / 1024.0
 
 
 def build_calcite_v7_tier_config(
@@ -449,5 +681,205 @@ def build_calcite_v7_tier_config(
         use_semantic_store=bool(use_semantic_store),
         store_latent_dim=store_latent,
         store_max_entries=store_max_entries,
+        use_fast_kernels=True,
+    )
+
+
+def build_calcite_v7_probe2_config(
+    tier_name: str = "S1_5M",
+    *,
+    ring_cap: int | None = 384,
+    local_window: int = 64,
+    n_h: int = 4,
+    n_kv_heads: int | None = None,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """Builds parameter-matched `3:1 DeltaProduct + BoundedEpisodicAttention` config (Probe 2)."""
+    nh = int(n_h)
+    if nh not in (1, 2, 3, 4):
+        raise ValueError(f"Unsupported n_h={nh}: expected one of (1, 2, 3, 4)")
+
+    if tier_name == "S1_5M":
+        d_model, n_heads, d_ff, n_stages, m_heads, m_dim, b_dim, b_dff = (
+            256,
+            4,
+            896,
+            1,
+            5,
+            32,
+            32,
+            256,
+        )
+        alpha_rank, out_gate_rank = 24, 24
+        default_kv_heads = 4
+        default_ring_cap = ring_cap
+        default_local_win = int(local_window)
+    elif tier_name == "S2_25M":
+        d_model, n_heads, d_ff, n_stages, m_heads, m_dim, b_dim, b_dff = (
+            448,
+            7,
+            1152,
+            2,
+            8,
+            32,
+            48,
+            448,
+        )
+        alpha_rank, out_gate_rank = 24, 24
+        default_kv_heads = 7
+        default_ring_cap = 256 if ring_cap == 384 else ring_cap
+        default_local_win = int(local_window)
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+
+    kv_heads = int(default_kv_heads if n_kv_heads is None else n_kv_heads)
+    if smoke:
+        d_model, n_heads, kv_heads, d_ff, b_dim, b_dff = 128, 2, 2, 256, 16, 128
+        m_heads, m_dim = 4, 16
+        alpha_rank, out_gate_rank = 16, 16
+        default_local_win = min(int(local_window), 12)
+        default_ring_cap = (
+            min(int(default_ring_cap), 16) if default_ring_cap is not None else None
+        )
+
+    return CalciteV7Config(
+        vocab_size=259,
+        d_model=d_model,
+        n_heads=n_heads,
+        d_ff=d_ff,
+        mem_d_ff=d_ff,
+        trunk_mode="p2_3to1_episodic",
+        n_stages_3to1=n_stages,
+        bea_n_kv_heads=kv_heads,
+        bea_local_window=default_local_win,
+        bea_ring_cap=default_ring_cap,
+        n_swa_blocks=0,
+        mem_after_swa=(),
+        window_size=8,
+        mem_heads=m_heads,
+        mem_dim=m_dim,
+        n_h=nh,
+        alpha_rank=alpha_rank,
+        out_gate_rank=out_gate_rank,
+        dp_block_size=8,
+        byte_char_dim=b_dim,
+        byte_d_ff=b_dff,
+        byte_router_char_dim=16,
+        byte_router_hidden=96,
+        target_chunk_bytes=4.6,
+        max_chunk_bytes=10,
+        byte_chunk_mode="utf8",
+        max_utf8_bytes=16,
+        use_static_m_cap=True,
+        pad_token_id=0,
+        byte_swa_window=24,
+        byte_swa_dim=64,
+        use_byte_engram=True,
+        engram_slots=4096,
+        engram_dim=32,
+        dw_bottleneck_ratio=0.5,
+        use_dca=True,
+        use_semantic_store=False,
+        store_max_entries=None,
+        use_fast_kernels=True,
+    )
+
+
+def build_calcite_v7_probe2a_config(
+    tier_name: str = "S1_5M",
+    *,
+    bea_ring_cap: int | None = 160,
+    bea_local_window: int = 64,
+    store_max_entries: int | None = 1024,
+    n_h: int = 4,
+    bea_n_kv_heads: int = 2,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """Builds Option-A hybrid `2x SWA + 2x BEA + 2x DP(n_h=4) + DensePtrV4` config (Probe 2A)."""
+    nh = int(n_h)
+    if nh not in (1, 2, 3, 4):
+        raise ValueError(f"Unsupported n_h={nh}: expected one of (1, 2, 3, 4)")
+
+    if tier_name == "S1_5M":
+        d_model, n_heads, d_ff, mem_dff, m_heads, m_dim, b_dim, b_dff = (
+            256,
+            4,
+            592,
+            416,
+            5,
+            32,
+            32,
+            256,
+        )
+        alpha_rank, out_gate_rank = 24, 24
+        kv_heads = int(bea_n_kv_heads)
+    elif tier_name == "S2_25M":
+        d_model, n_heads, d_ff, mem_dff, m_heads, m_dim, b_dim, b_dff = (
+            448,
+            7,
+            1152,
+            896,
+            8,
+            32,
+            48,
+            448,
+        )
+        alpha_rank, out_gate_rank = 24, 24
+        kv_heads = 1 if int(bea_n_kv_heads) not in (1, 7) else int(bea_n_kv_heads)
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+
+    eff_bea_win = int(bea_local_window)
+    eff_bea_cap = int(bea_ring_cap) if bea_ring_cap is not None else None
+    eff_store_cap = int(store_max_entries) if store_max_entries is not None else None
+
+    if smoke:
+        d_model, n_heads, kv_heads, d_ff, mem_dff, b_dim, b_dff = 128, 2, 1, 256, 224, 16, 128
+        m_heads, m_dim = 4, 16
+        alpha_rank, out_gate_rank = 16, 16
+        eff_bea_win = min(eff_bea_win, 10)
+        eff_bea_cap = min(eff_bea_cap, 12) if eff_bea_cap is not None else None
+        eff_store_cap = min(eff_store_cap, 16) if eff_store_cap is not None else None
+
+    return CalciteV7Config(
+        vocab_size=259,
+        d_model=d_model,
+        n_heads=n_heads,
+        d_ff=d_ff,
+        mem_d_ff=mem_dff,
+        trunk_mode="p2a_bea_dp_ptr",
+        n_stages_3to1=1,
+        bea_n_kv_heads=kv_heads,
+        bea_local_window=eff_bea_win,
+        bea_ring_cap=eff_bea_cap,
+        n_swa_blocks=2,
+        mem_after_swa=(0, 1),
+        window_size=8,
+        mem_heads=m_heads,
+        mem_dim=m_dim,
+        n_h=nh,
+        alpha_rank=alpha_rank,
+        out_gate_rank=out_gate_rank,
+        dp_block_size=8,
+        byte_char_dim=b_dim,
+        byte_d_ff=b_dff,
+        byte_router_char_dim=16,
+        byte_router_hidden=96,
+        target_chunk_bytes=4.6,
+        max_chunk_bytes=10,
+        byte_chunk_mode="utf8",
+        max_utf8_bytes=16,
+        use_static_m_cap=True,
+        pad_token_id=0,
+        byte_swa_window=24,
+        byte_swa_dim=64,
+        use_byte_engram=True,
+        engram_slots=4096,
+        engram_dim=32,
+        dw_bottleneck_ratio=0.5,
+        use_dca=True,
+        use_semantic_store=True,
+        store_version="v4",
+        store_max_entries=eff_store_cap,
         use_fast_kernels=True,
     )

@@ -17,6 +17,7 @@ from calcite_v5.chunker import ChunkerV5StreamState
 from calcite_v5.semantic_store import SemanticStoreStreamState
 
 from .delta_product import DeltaProductStreamState
+from .episodic_attn import EpisodicKVStreamState
 from .model import CalciteV7Config, CalciteV7LM
 
 
@@ -29,6 +30,7 @@ class CalciteV7StreamState:
     chunk_pos: int
     total_bytes: int
     backbone_ticks: int
+    bea_states: Optional[List[EpisodicKVStreamState]] = None
     store_state: Optional[SemanticStoreStreamState] = None
     item_states: Optional[List["CalciteV7StreamState"]] = None
 
@@ -41,6 +43,9 @@ class CalciteV7StreamState:
             total += (kr.numel() * kr.element_size() + vr.numel() * vr.element_size()) // b
         for ds in self.dp_states:
             total += ds.memory_bytes()
+        if self.bea_states is not None:
+            for bs in self.bea_states:
+                total += bs.memory_bytes()
         if self.store_state is not None:
             total += self.store_state.memory_bytes()
         return int(total)
@@ -73,6 +78,7 @@ class CalciteV7StreamEngine:
                     chunk_pos=0,
                     total_bytes=0,
                     backbone_ticks=0,
+                    bea_states=first.bea_states,
                     store_state=first.store_state,
                     item_states=items,
                 )
@@ -83,6 +89,11 @@ class CalciteV7StreamEngine:
             k_rings = [torch.zeros(1, W, H, Dh, device=dev, dtype=dt) for _ in self.model.swa_blocks]
             v_rings = [torch.zeros(1, W, H, Dh, device=dev, dtype=dt) for _ in self.model.swa_blocks]
             dp_states = [dp.init_stream_state(1, dev, dt) for dp in self.model.dp_layers]
+            bea_states = (
+                [blk.init_stream_state(1, dev, dt) for blk in self.model.bea_blocks]
+                if len(self.model.bea_blocks) > 0
+                else None
+            )
             store_state = (
                 self.model.semantic_store.init_stream_state(1, dev, dt)
                 if self.model.semantic_store is not None
@@ -96,6 +107,7 @@ class CalciteV7StreamEngine:
                 chunk_pos=0,
                 total_bytes=0,
                 backbone_ticks=0,
+                bea_states=bea_states,
                 store_state=store_state,
                 item_states=None,
             )
@@ -123,31 +135,116 @@ class CalciteV7StreamEngine:
                 dca_idx += 1
             return h_cur
 
-        for swa_i, blk in enumerate(m.swa_blocks):
+        if m.trunk_mode == "p2_3to1_episodic":
+            assert state.bea_states is not None
+            n_stages = len(m.bea_blocks)
+            for st in range(n_stages):
+                stage_u: List[torch.Tensor] = []
+                for j in range(3):
+                    dp_i = st * 3 + j
+                    h = _mix(h)
+                    dp_layer = m.dp_layers[dp_i]
+                    h = h + dp_layer.step(
+                        m.dp_norms[dp_i](h), h_lex_t, state.dp_states[dp_i]
+                    )
+                    if dp_layer.last_write_surprise is not None:
+                        u_w_i = dp_layer.last_write_surprise[:, 0].mean(dim=-1)
+                        u_w_parts.append(u_w_i)
+                        stage_u.append(u_w_i)
+                    if dp_layer.last_query_surprise is not None:
+                        u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                    h = h + m.mem_mlps[dp_i](m.mem_mlp_norms[dp_i](h))
+                    if use_dca:
+                        hist.append(h)
+
+                u_stage_t = torch.stack(stage_u, dim=0).mean(dim=0) if stage_u else None
+                h = _mix(h)
+                h = m.bea_blocks[st].step(h, u_stage_t, state.bea_states[st])
+                if use_dca:
+                    hist.append(h)
+        elif m.trunk_mode == "p2a_bea_dp_ptr":
+            assert state.bea_states is not None
+            # Block 0: LocalSWA_0
             h = _mix(h)
-            h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.step(
-                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i], pos
+            h, state.swa_k_rings[0], state.swa_v_rings[0] = m.swa_blocks[0].step(
+                h, state.swa_k_rings[0], state.swa_v_rings[0], pos
             )
             if use_dca:
                 hist.append(h)
-
-            mem_i = m._mem_at_swa[swa_i]
-            if mem_i >= 0:
+            # Block 1: LocalSWA_1
+            h = _mix(h)
+            h, state.swa_k_rings[1], state.swa_v_rings[1] = m.swa_blocks[1].step(
+                h, state.swa_k_rings[1], state.swa_v_rings[1], pos
+            )
+            if use_dca:
+                hist.append(h)
+            # Block 2: DP_0 + MLP_0
+            h = _mix(h)
+            dp0 = m.dp_layers[0]
+            h = h + dp0.step(m.dp_norms[0](h), h_lex_t, state.dp_states[0])
+            u_w0_t: Optional[torch.Tensor] = None
+            if dp0.last_write_surprise is not None:
+                u_w0_t = dp0.last_write_surprise[:, 0].mean(dim=-1)
+                u_w_parts.append(u_w0_t)
+            if dp0.last_query_surprise is not None:
+                u_q_parts.append(dp0.last_query_surprise[:, 0].mean(dim=-1))
+            if use_dca:
+                hist.append(h)
+            h = _mix(h)
+            h = h + m.mem_mlps[0](m.mem_mlp_norms[0](h))
+            if use_dca:
+                hist.append(h)
+            # Block 3: BEA_0 (induction layer 1; free DP_0 write surprise + KVzap prior)
+            h = _mix(h)
+            h = m.bea_blocks[0].step(h, u_w0_t, state.bea_states[0])
+            if use_dca:
+                hist.append(h)
+            # Block 4: DP_1 + MLP_1
+            h = _mix(h)
+            dp1 = m.dp_layers[1]
+            h = h + dp1.step(m.dp_norms[1](h), h_lex_t, state.dp_states[1])
+            if dp1.last_write_surprise is not None:
+                u_w_parts.append(dp1.last_write_surprise[:, 0].mean(dim=-1))
+            if dp1.last_query_surprise is not None:
+                u_q_parts.append(dp1.last_query_surprise[:, 0].mean(dim=-1))
+            if use_dca:
+                hist.append(h)
+            h = _mix(h)
+            h = h + m.mem_mlps[1](m.mem_mlp_norms[1](h))
+            if use_dca:
+                hist.append(h)
+            # Block 5: BEA_1 (induction layer 2; free DP_0+DP_1 residual surprise + KVzap prior)
+            u_stage_t = torch.stack(u_w_parts, dim=0).mean(dim=0) if u_w_parts else None
+            h = _mix(h)
+            h = m.bea_blocks[1].step(h, u_stage_t, state.bea_states[1])
+            if use_dca:
+                hist.append(h)
+        else:
+            for swa_i, blk in enumerate(m.swa_blocks):
                 h = _mix(h)
-                dp_layer = m.dp_layers[mem_i]
-                h = h + dp_layer.step(
-                    m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i]
+                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.step(
+                    h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i], pos
                 )
-                if dp_layer.last_write_surprise is not None:
-                    u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
-                if dp_layer.last_query_surprise is not None:
-                    u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
                 if use_dca:
                     hist.append(h)
-                h = _mix(h)
-                h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
-                if use_dca:
-                    hist.append(h)
+
+                mem_i = m._mem_at_swa[swa_i]
+                if mem_i >= 0:
+                    h = _mix(h)
+                    dp_layer = m.dp_layers[mem_i]
+                    h = h + dp_layer.step(
+                        m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i]
+                    )
+                    if dp_layer.last_write_surprise is not None:
+                        u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
+                    if dp_layer.last_query_surprise is not None:
+                        u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                    if use_dca:
+                        hist.append(h)
+                    h = _mix(h)
+                    h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                    if use_dca:
+                        hist.append(h)
 
         h = _mix(h)
         state.chunk_pos += 1
@@ -279,27 +376,108 @@ class CalciteV7StreamEngine:
                     dca_idx += 1
                 return h_cur
 
-            for swa_i, blk in enumerate(m.swa_blocks):
+            if m.trunk_mode == "p2_3to1_episodic":
+                assert state.bea_states is not None
+                n_stages = len(m.bea_blocks)
+                for st in range(n_stages):
+                    stage_u: List[torch.Tensor] = []
+                    for j in range(3):
+                        dp_i = st * 3 + j
+                        h = _mix(h)
+                        dp_layer = m.dp_layers[dp_i]
+                        h = h + dp_layer.prefill_with_state(
+                            m.dp_norms[dp_i](h), h_lex_chunk, state.dp_states[dp_i]
+                        )
+                        if dp_layer.last_write_surprise is not None:
+                            stage_u.append(dp_layer.last_write_surprise.mean(dim=-1))
+                        h = h + m.mem_mlps[dp_i](m.mem_mlp_norms[dp_i](h))
+                        if use_dca:
+                            hist.append(h)
+
+                    u_stage = torch.stack(stage_u, dim=0).mean(dim=0) if stage_u else None
+                    h = _mix(h)
+                    h = m.bea_blocks[st].prefill_with_state(h, u_stage, state.bea_states[st])
+                    if use_dca:
+                        hist.append(h)
+            elif m.trunk_mode == "p2a_bea_dp_ptr":
+                assert state.bea_states is not None
+                stage_u_p: List[torch.Tensor] = []
+                # Block 0: LocalSWA_0
                 h = _mix(h)
-                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.prefill_with_state(
-                    h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i]
+                h, state.swa_k_rings[0], state.swa_v_rings[0] = m.swa_blocks[0].prefill_with_state(
+                    h, state.swa_k_rings[0], state.swa_v_rings[0]
                 )
                 if use_dca:
                     hist.append(h)
-
-                mem_i = m._mem_at_swa[swa_i]
-                if mem_i >= 0:
+                # Block 1: LocalSWA_1
+                h = _mix(h)
+                h, state.swa_k_rings[1], state.swa_v_rings[1] = m.swa_blocks[1].prefill_with_state(
+                    h, state.swa_k_rings[1], state.swa_v_rings[1]
+                )
+                if use_dca:
+                    hist.append(h)
+                # Block 2: DP_0 + MLP_0
+                h = _mix(h)
+                dp0 = m.dp_layers[0]
+                h = h + dp0.prefill_with_state(m.dp_norms[0](h), h_lex_chunk, state.dp_states[0])
+                u_w0_p = (
+                    dp0.last_write_surprise.mean(dim=-1)
+                    if dp0.last_write_surprise is not None
+                    else None
+                )
+                if u_w0_p is not None:
+                    stage_u_p.append(u_w0_p)
+                if use_dca:
+                    hist.append(h)
+                h = _mix(h)
+                h = h + m.mem_mlps[0](m.mem_mlp_norms[0](h))
+                if use_dca:
+                    hist.append(h)
+                # Block 3: BEA_0
+                h = _mix(h)
+                h = m.bea_blocks[0].prefill_with_state(h, u_w0_p, state.bea_states[0])
+                if use_dca:
+                    hist.append(h)
+                # Block 4: DP_1 + MLP_1
+                h = _mix(h)
+                dp1 = m.dp_layers[1]
+                h = h + dp1.prefill_with_state(m.dp_norms[1](h), h_lex_chunk, state.dp_states[1])
+                if dp1.last_write_surprise is not None:
+                    stage_u_p.append(dp1.last_write_surprise.mean(dim=-1))
+                if use_dca:
+                    hist.append(h)
+                h = _mix(h)
+                h = h + m.mem_mlps[1](m.mem_mlp_norms[1](h))
+                if use_dca:
+                    hist.append(h)
+                # Block 5: BEA_1
+                u_stage_p = torch.stack(stage_u_p, dim=0).mean(dim=0) if stage_u_p else None
+                h = _mix(h)
+                h = m.bea_blocks[1].prefill_with_state(h, u_stage_p, state.bea_states[1])
+                if use_dca:
+                    hist.append(h)
+            else:
+                for swa_i, blk in enumerate(m.swa_blocks):
                     h = _mix(h)
-                    dp_layer = m.dp_layers[mem_i]
-                    h = h + dp_layer.prefill_with_state(
-                        m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                    h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.prefill_with_state(
+                        h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i]
                     )
                     if use_dca:
                         hist.append(h)
-                    h = _mix(h)
-                    h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
-                    if use_dca:
-                        hist.append(h)
+
+                    mem_i = m._mem_at_swa[swa_i]
+                    if mem_i >= 0:
+                        h = _mix(h)
+                        dp_layer = m.dp_layers[mem_i]
+                        h = h + dp_layer.prefill_with_state(
+                            m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                        )
+                        if use_dca:
+                            hist.append(h)
+                        h = _mix(h)
+                        h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                        if use_dca:
+                            hist.append(h)
 
             h = _mix(h)
             state.chunk_pos += M_valid

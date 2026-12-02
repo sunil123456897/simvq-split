@@ -1,18 +1,27 @@
 """
-Calcite v7 Post-Transformer Byte Language Model (`calcite_v7`, Phase R — Probe 1).
+Calcite v7 Post-Transformer Byte Language Model (`calcite_v7`, Phase R — Probes 1 & 2).
 
-Axis-1 core replacing `UHW` (precision matrix, Joseph form, Kalman) with
-`GatedDeltaProductLayer` (`n_h in {2, 4}` Householder reflections + KDA channel-wise
-decay + free residual surprise) at -50% linear matrix state RAM.
+- Axis 1 (Probe 1): `GatedDeltaProductLayer` (`n_h in {2, 4}` Householder reflections +
+  KDA channel-wise decay + free residual surprise) at -50% linear matrix state RAM.
+- Axis 2 (Probe 2): `3:1` hybrid trunk (`3` Gated DeltaProduct : `1` In-Trunk
+  `BoundedEpisodicAttention` over `[Null Sink U Local W U Evicted KV Ring]`).
 """
 
 from calcite_v5.model import StoreForwardDiagnostics
 
 from .delta_product import DeltaProductStreamState, GatedDeltaProductLayer
+from .dense_ptr import DensePtrV4Store
 from .dp_triton import dp_matrix_scan_triton, is_dp_triton_available
+from .episodic_attn import (
+    BoundedEpisodicAttention,
+    BoundedEpisodicAttentionBlock,
+    EpisodicKVStreamState,
+)
 from .model import (
     CalciteV7Config,
     CalciteV7LM,
+    build_calcite_v7_probe2_config,
+    build_calcite_v7_probe2a_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
@@ -20,13 +29,19 @@ from .model import (
 from .stream_engine import CalciteV7StreamEngine, CalciteV7StreamState
 
 __all__ = [
+    "BoundedEpisodicAttention",
+    "BoundedEpisodicAttentionBlock",
     "CalciteV7Config",
     "CalciteV7LM",
     "CalciteV7StreamEngine",
     "CalciteV7StreamState",
     "DeltaProductStreamState",
+    "DensePtrV4Store",
     "GatedDeltaProductLayer",
+    "EpisodicKVStreamState",
     "StoreForwardDiagnostics",
+    "build_calcite_v7_probe2_config",
+    "build_calcite_v7_probe2a_config",
     "build_calcite_v7_tier_config",
     "compute_v7_linear_matrix_kb",
     "compute_v7_state_cache_kb",
