@@ -480,7 +480,7 @@ def write_phase_b_markdown_report(report_path: Path, results: dict) -> None:
             "",
             "## 5. Воспроизводимость",
             "- Модули: [simvq_split/chunker.py](simvq_split/chunker.py), [simvq_split/models.py](simvq_split/models.py), [simvq_split/baselines.py](simvq_split/baselines.py)",
-            "- Раннер и валидатор: `python -u run_phase_b_byte_benchmark.py && python -u validate_phase_b_byte_results.py`",
+            "- Раннер и валидатор: `python -u run_phase_b_byte_benchmark.py && python -u scripts/validators/validate_phase_b_byte_results.py`",
             "",
         ]
     )
@@ -510,7 +510,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--output-report",
         type=str,
-        default="Phase_B_Byte_Chunker_Report.md",
+        default="docs/reports/Phase_B_Byte_Chunker_Report.md",
     )
     return parser.parse_args(argv)
 

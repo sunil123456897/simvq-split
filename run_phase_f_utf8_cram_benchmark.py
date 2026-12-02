@@ -49,7 +49,7 @@ from simvq_split.quant_lut import compute_2bit_lut_footprint  # noqa: E402
 
 RESULTS_JSON_PATH = ROOT_DIR / "benchmarks" / "phase_f_utf8_iterative_cram_results.json"
 PHASE_C_REF_PATH = ROOT_DIR / "benchmarks" / "phase_c_cram_gsm8k_results.json"
-REPORT_MD_PATH = ROOT_DIR / "Phase_F_UTF8_Iterative_CRAM_Report.md"
+REPORT_MD_PATH = ROOT_DIR / "docs" / "reports" / "Phase_F_UTF8_Iterative_CRAM_Report.md"
 BASE_UTF8_CKPT = ROOT_DIR / "checkpoints" / "simvq_split_utf8_openweb.pt"
 CKPT_CACHE_DIR = ROOT_DIR / "experiments" / "cram_gsm8k" / "checkpoints"
 

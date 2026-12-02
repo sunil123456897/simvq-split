@@ -641,7 +641,7 @@ def test_v5_vectorized_prefill_matches_step_by_step(batch_size: int, max_entries
 
 
 def test_v5_4_probe2b_disjoint_templates_cross_query_zero_overlap():
-    from scripts.run_phase_q_stage2_semantic_store import verify_disjoint_paraphrase_data
+    from scripts.phase_q.run_phase_q_stage2_semantic_store import verify_disjoint_paraphrase_data
 
     audit = verify_disjoint_paraphrase_data()
     assert audit["cross_prefix_overlaps_4b_7b"] == 0

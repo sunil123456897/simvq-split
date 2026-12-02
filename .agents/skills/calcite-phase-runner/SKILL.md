@@ -5,7 +5,7 @@ description: >-
   quantizing (STE QAT / 2-bit LUT), or benchmarking any phase of Calcite-5 /
   Calcite-6 / Calcite v5 (`simvq_split/`, `calcite_v5/`, `kernels/`,
   `experiments/cram_gsm8k/`, `experiments/uebr_system2/`,
-  `experiments/scaling_phase_k/`, `scripts/run_phase_q_*.py`). Enforces
+  `experiments/scaling_phase_k/`, `scripts/phase_q/run_phase_q_*.py`). Enforces
   Zero-Cheat pytest gates, init-std & BF16 parity, v3 CUDA/QAT cache safety
   (`AdamW(fused=True)` hook), Chinchilla Stage-2 scaling, Phase Q One-Run Law,
   and Russian lexical quarantine.
@@ -42,15 +42,15 @@ Whenever touching `kernels/fast_calcite_scans.py`, `kernels/fast_calcite_swa_chu
 3. **Stage-2 Chinchilla Scaling, Packaging & Resumability:** Pack Colab bundles via `python -X utf8 -u scripts/colab_pack.py --out <tar.gz> --verify-import scripts.colab_phase_k_scaling_runner`, persist intermediate `stage1b_fp.pt` / `stage2_fp.pt` (`--fp-ckpt-dir`, `--resume-stage2-from`), reuse cached Google Drive corpus (`/content/drive/MyDrive/calcite_cache/phase_k_corpus_cache.tar.gz`, Drive `FILE_ID = 1uXTZ8Umh8RxisFILGfU51tx3b6YqlMhf`, `322,796,697 B`), and scale `Stage 2` OpenWeb bytes proportionally to parameters (`>= 1.1–1.3 B/param`) with monotone `stage2_emb_lr`.
 
 ## Gate 4: Full Verification & Downstream Compatibility
-1. Run `python -X utf8 -u validate_phase_k_results.py` (or the active phase validator) + `python -m pytest tests/test_fast_calcite_scans.py -q`.
+1. Run `python -X utf8 -u scripts/validators/validate_phase_k_results.py` (or the active phase validator) + `python -m pytest tests/test_fast_calcite_scans.py -q`.
 2. Verify CPU roundtrip of every saved `2-bit LUT` `.pt` checkpoint (`0.00%` mid-UTF8 cuts, `router_max_abs_diff == 0.0`, finite BPB).
 *Completion criterion:* `ALL PHASE <X> QA CHECKS PASSED` and clean LUT roundtrip.
 
-## Gate Q: `Calcite v5 / v6-DensePtr` One-Run Law & Paired Tournaments (`calcite_v5/`, `scripts/run_phase_q_*.py`)
+## Gate Q: `Calcite v5 / v6-DensePtr` One-Run Law & Paired Tournaments (`calcite_v5/`, `scripts/phase_q/run_phase_q_*.py`)
 1. **Strict 1-Phase & Isolation Check:** Verify `0`-byte diff on frozen paths (`simvq_split/`, `experiments/`, `calcite_v2/`, `kernels/`), ZERO `set_*_active(False)` schedule bypasses, and single `MuonAdamWHybrid` optimizer (`woodbury_lr_mult=1.0`, `protect_crystal=False`). Confirm `0` parameters of `semantic_store.*` enter the `Muon` group (`min(shape) < 32`).
 2. **DensePtr Parity & Zero-Leak Guard:** Run `python -m pytest tests/test_calcite_v5.py -q` (`31 passed` GPU / `29 passed` CPU). Verify `miss_fc2.weight` uses `std=1e-3` init (100% live step-0 Gate-2 grads), `compute_miss_logits` sends `0.0` backward gradient into trunk/`copy_gate`, and `stream == forward < 2e-5` on both `unbounded` and `Ring1024`.
 3. **Trace-First & Unified Tiered Tournament Protocol:**
-   - Run `--smoke` first: `python -X utf8 -u scripts/run_phase_q_stage2_semantic_store.py --mode all --smoke` (Stage 2) or `python -X utf8 -u scripts/run_phase_q_stage3_tournament.py --tier S1_5M|S2_25M --track all --smoke` (Stage 3; `scripts/run_phase_q_stage3_25m.py` is a `--tier S2_25M` CLI alias).
+   - Run `--smoke` first: `python -X utf8 -u scripts/phase_q/run_phase_q_stage2_semantic_store.py --mode all --smoke` (Stage 2) or `python -X utf8 -u scripts/phase_q/run_phase_q_stage3_tournament.py --tier S1_5M|S2_25M --track all --smoke` (Stage 3; `scripts/phase_q/run_phase_q_stage3_25m.py` is a `--tier S2_25M` CLI alias).
    - For `S2_25M` on `8 GB` GPU (`RTX 5060`), run `--tier S2_25M --track lm` (`800` steps) then `--tier S2_25M --track cog --resume` (`1200` steps) with `micro_bs=16`, `base_lr=1.2e-3`, `muon_lr_mult=5.0`, dynamic `compute_rope_cache_kb(cfg_rope, 32768)` reference (`573,440 KB`), atomic JSON flushes per arm, and exact SHA-256 `step1_digest`/`last_digest` verification across all arms.
    - **Paths & Inspection CLI (instead of ad-hoc inline scripts):**
      - Corpora: `data_cache/` via `ensure_phase_k_corpus` from `benchmarks/phase_q_common.py`.
@@ -60,4 +60,4 @@ Whenever touching `kernels/fast_calcite_scans.py`, `kernels/fast_calcite_swa_chu
      - Result JSON key tree & summary table: `python -X utf8 -u scripts/inspect_phase_q.py json <path.json>`.
 
 ## Gate 5: Documentation Sync & Lexical Quarantine
-Update the phase report (`Phase_*_Report.md`, auto-discovered by guardrail), ledger, `README.md`, and `AGENTS.md` (keep `AGENTS.md` strictly `< 24,000 B` — push older phase catalogs into `./references/phase-archive.md`), then run `python -X utf8 -u scripts/repo_guardrail.py`.
+Update the phase report (`docs/reports/Phase_*_Report.md`, auto-discovered by guardrail), ledger, `README.md`, and `AGENTS.md` (keep `AGENTS.md` strictly `< 24,000 B` — push older phase catalogs into `./references/phase-archive.md`), then run `python -X utf8 -u scripts/repo_guardrail.py`.

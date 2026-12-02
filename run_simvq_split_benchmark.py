@@ -656,7 +656,7 @@ def write_markdown_report(
             "- Бейзлайны: [simvq_split/baselines.py](simvq_split/baselines.py) (`RoPETransformerLM`, `SlidingWindowTransformerLM`, `LoopedTransformerLM`, `HouseholderDeltaNetLM`)",
             "- Задачи и генераторы треков: [simvq_split/tasks.py](simvq_split/tasks.py)",
             "- Анти-читерские тесты (15 законов): [tests/test_anti_cheat.py](tests/test_anti_cheat.py)",
-            "- Полный прогон и валидация: `python -u run_simvq_split_benchmark.py && python -u validate_simvq_split_results.py`",
+            "- Полный прогон и валидация: `python -u run_simvq_split_benchmark.py && python -u scripts/validators/validate_simvq_split_results.py`",
             "",
         ]
     )
@@ -699,7 +699,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--output-report",
         type=str,
-        default="SimVQ_Split_Benchmark_Report.md",
+        default="docs/reports/SimVQ_Split_Benchmark_Report.md",
         help="Path to Markdown report file (relative to repo root or absolute).",
     )
     parser.add_argument(

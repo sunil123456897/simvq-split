@@ -30,19 +30,10 @@ RUFF_TARGETS = (
     "scripts",
     "experiments",
     "run_simvq_split_benchmark.py",
-    "validate_simvq_split_results.py",
     "run_phase_b_byte_benchmark.py",
-    "validate_phase_b_byte_results.py",
     "run_phase_e_fast_utf8_benchmark.py",
-    "validate_phase_e_results.py",
     "run_phase_f_utf8_cram_benchmark.py",
-    "validate_phase_f_results.py",
-    "validate_phase_g_results.py",
-    "validate_phase_h_results.py",
-    "validate_phase_i_results.py",
     "run_phase_j_uebr_benchmark.py",
-    "validate_phase_j_results.py",
-    "validate_phase_k_results.py",
 )
 
 OPTIONAL_RUFF_TARGETS = (
@@ -86,11 +77,13 @@ MAX_STAGED_FILE_BYTES = 50 * 1024 * 1024
 
 def collect_guarded_markdown_paths(root: Path) -> list[Path]:
     """Return existing repository Markdown documents governed by UTF-8 and lexical quarantine."""
+    reports_dir = root / "docs" / "reports"
     candidates: list[Path] = [
         root / "README.md",
-        root / "SimVQ_Split_Benchmark_Report.md",
-        *sorted(root.glob("Phase_*_Report.md")),
-        root / "Post_Transformer_Architecture_v5_Blueprint.md",
+        root / "docs" / "HISTORY.md",
+        reports_dir / "SimVQ_Split_Benchmark_Report.md",
+        *sorted(reports_dir.glob("Phase_*_Report.md")),
+        reports_dir / "Post_Transformer_Architecture_v5_Blueprint.md",
         root / "AGENTS.md",
         root / "CODING_STANDARDS.md",
     ]

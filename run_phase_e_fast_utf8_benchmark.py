@@ -702,8 +702,8 @@ def build_disjoint_openweb_corpora(
     seq_len: int = 768,
 ) -> tuple[dict[str, list[list[int]]], dict[str, list[list[int]]], torch.Tensor, torch.Tensor]:
     """Builds strictly disjoint train & eval byte windows across 6 real open-web regimes."""
-    bp_ru = (root / "Post_Transformer_Architecture_v5_Blueprint.md").read_text(encoding="utf-8")
-    rep_ru = (root / "Полный_отчет_исследования_SimVQ_v1_v21.md").read_text(encoding="utf-8")
+    bp_ru = (root / "docs" / "reports" / "Post_Transformer_Architecture_v5_Blueprint.md").read_text(encoding="utf-8")
+    rep_ru = (root / "docs" / "legacy" / "Полный_отчет_исследования_SimVQ_v1_v21.md").read_text(encoding="utf-8")
     arc_tr_files = sorted(
         glob.glob(str(root / "benchmarks" / "arc_agi" / "ARC-AGI-master" / "data" / "training" / "*.json"))
     )
@@ -1564,7 +1564,7 @@ def write_phase_e_markdown_report(report_path: Path, results: dict) -> None:
             f"- **Сохранение когнитивных навыков и `2-bit LUT` (`{lut['total_lut_kb']:.2f} KB`, `[VERIFIED]`):** `UTF-8 LUT` (`{lut['num_lut_layers']}` слоёв, `{lut['matrix_compression_vs_fp32']:.2f}x`) удерживает `GSM8K те500` на `{lut['gsm8k_te500']['byte_bpb']:.4f} BPB` (`EqPPL={lut['gsm8k_te500']['bpe_equiv_ppl']:.2f}`), `S_5 k2={lut['s5']['k2']['exact_pct']:.1f}%`, `OV Long={lut['overwrite']['ood_long']['exact_pct']:.1f}%`, `Trap Long={lut['trap']['ood_long']['exact_pct']:.1f}%` (`Selective F1 Long={lut['selective_f1_ood_long']:.1f}%`, `max_pp_diff_vs_qat={lut['max_pp_diff_vs_qat']:.2f}` п.п.).",
             "",
             "## 6. Воспроизводимость",
-            "- Запуск бенчмарка и валидатора: `python -u run_phase_e_fast_utf8_benchmark.py && python -u validate_phase_e_results.py`",
+            "- Запуск бенчмарка и валидатора: `python -u run_phase_e_fast_utf8_benchmark.py && python -u scripts/validators/validate_phase_e_results.py`",
             "",
         ]
     )
@@ -1589,7 +1589,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--output-json", type=str, default="benchmarks/phase_e_fast_utf8_results.json"
     )
     parser.add_argument(
-        "--output-report", type=str, default="Phase_E_Fast_UTF8_Report.md"
+        "--output-report", type=str, default="docs/reports/Phase_E_Fast_UTF8_Report.md"
     )
     return parser.parse_args(argv)
 

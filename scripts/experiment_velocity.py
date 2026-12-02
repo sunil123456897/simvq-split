@@ -327,8 +327,8 @@ def run_tiered_eval(
         evaluate_full_model,
         inject_l2048_from_extrap,
     )
-    from scripts.run_phase_n_mqar_probe_5m import eval_ood_verbatim_ladder
-    from scripts.run_phase_n_v31_lm_check_5m import eval_overwrite_needle_ood
+    from scripts.phases_l_p.run_phase_n_mqar_probe_5m import eval_ood_verbatim_ladder
+    from scripts.phases_l_p.run_phase_n_v31_lm_check_5m import eval_overwrite_needle_ood
 
     model.eval()
     if hasattr(model, "set_snap_alpha"):

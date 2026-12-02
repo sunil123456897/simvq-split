@@ -1,16 +1,16 @@
 # AGENTS.md — `Новая нейронка` (`Calcite v5` & `Calcite-5/6`)
 
 ## Active Context Pointers
-- **Архитектурный чертёж:** [`Post_Transformer_Architecture_v5_Blueprint.md`](Post_Transformer_Architecture_v5_Blueprint.md) — концепция и узлы 1–4.
+- **Архитектурный чертёж:** [`Post_Transformer_Architecture_v5_Blueprint.md`](docs/reports/Post_Transformer_Architecture_v5_Blueprint.md) — концепция и узлы 1–4.
 - **Стандарты ревью диффов (`work-auditor`):** [`CODING_STANDARDS.md`](CODING_STANDARDS.md) — неформализуемые критерии честности и архитектуры по поколениям (`simvq_split/`, `calcite_v2/`, `calcite_v5/`, `kernels/`).
-- **Активное ядро `Calcite v5 / v6-DensePtr v3` (Фаза Q):** [`calcite_v5/`](calcite_v5/) (`model.py`, `unified_memory.py`, `uhw_triton.py`, `semantic_store.py`, `chunker.py`, `norm.py`, `stream_engine.py`, `tests/test_calcite_v5.py`). Открывай [`Phase_Q_Calcite_v5_Report.md`](Phase_Q_Calcite_v5_Report.md) при анализе метрик Stage 0–3 (`5M` и `25M`).
+- **Активное ядро `Calcite v5 / v6-DensePtr v3` (Фаза Q):** [`calcite_v5/`](calcite_v5/) (`model.py`, `unified_memory.py`, `uhw_triton.py`, `semantic_store.py`, `chunker.py`, `norm.py`, `stream_engine.py`, `tests/test_calcite_v5.py`). Открывай [`Phase_Q_Calcite_v5_Report.md`](docs/reports/Phase_Q_Calcite_v5_Report.md) при анализе метрик Stage 0–3 (`5M` и `25M`).
 - **Общие фасады, CLI-инспектор и турнир Фазы Q:**
   - [`benchmarks/phase_q_common.py`](benchmarks/phase_q_common.py) — единый импорт корпусов, эвалов и чекпоинтов `save_v5_checkpoint` / `load_v5_checkpoint`.
   - [`scripts/inspect_phase_q.py`](scripts/inspect_phase_q.py) — read-only осмотр `.pt` (`--probe` через `StoreForwardDiagnostics`) и сводок `.json` без inline-скриптов.
-  - [`scripts/run_phase_q_stage3_tournament.py`](scripts/run_phase_q_stage3_tournament.py) — единый `--tier S1_5M|S2_25M` парный 1-фазный турнир (совместимый алиас `run_phase_q_stage3_25m.py`).
+  - [`scripts/phase_q/run_phase_q_stage3_tournament.py`](scripts/phase_q/run_phase_q_stage3_tournament.py) — единый `--tier S1_5M|S2_25M` парный 1-фазный турнир (совместимый алиас `scripts/phase_q/run_phase_q_stage3_25m.py`).
 - **Замороженные поколения и системные модули:**
   - [`simvq_split/`](simvq_split/) — ядро v5 (`baselines.py` неприкосновенен с `0`-байтным диффом к `HEAD`).
-  - [`calcite_v2/`](calcite_v2/) — чистое ядро Фаз L–P (`Calcite v2..v4`, отчёт [`Phase_P_Calcite_v4_Report.md`](Phase_P_Calcite_v4_Report.md)).
+  - [`calcite_v2/`](calcite_v2/) — чистое ядро Фаз L–P (`Calcite v2..v4`, отчёт [`Phase_P_Calcite_v4_Report.md`](docs/reports/Phase_P_Calcite_v4_Report.md)).
   - [`kernels/`](kernels/) — нативные CUDA/C++ ядра `2-bit LUT` T-MAC (`fast_packed_lut.py`) и сканы v3.1 (`fast_calcite_scans.py`, `fast_calcite_swa_chunker.py`, `fast_calcite_bic.py`).
   - [`experiments/`](experiments/) — `System-2` без BPTT (`uebr_system2/`, `cram_gsm8k/`) и контур масштабирования Фазы K (`scaling_phase_k/`).
 - **Ранбук и архив Фаз A–P:** открывай [`calcite-phase-runner/SKILL.md`](.agents/skills/calcite-phase-runner/SKILL.md) при запуске фаз/гейтов и [`references/phase-archive.md`](.agents/skills/calcite-phase-runner/references/phase-archive.md) при работе с отчётами, инвариантами и чекпоинтами замороженных Фаз `A–P` и `v10.4`.
@@ -32,4 +32,4 @@
 - **Инспекция чекпоинтов и JSON без inline-кода:**
   `python -X utf8 -u scripts/inspect_phase_q.py ckpt benchmarks/phase_q_v5/stage3_25m_v5_cog.pt --probe`
   `python -X utf8 -u scripts/inspect_phase_q.py json benchmarks/phase_q_v5/stage3_25m_v6_denseptr_v3_tournament.json`
-- **Валидатор Фазы K:** `$env:CUDA_VISIBLE_DEVICES="-1"; python -X utf8 -u validate_phase_k_results.py`.
+- **Валидатор Фазы K:** `$env:CUDA_VISIBLE_DEVICES="-1"; python -X utf8 -u scripts/validators/validate_phase_k_results.py`.

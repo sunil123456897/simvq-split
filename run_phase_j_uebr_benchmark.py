@@ -56,7 +56,7 @@ ASDIV_PATH = ROOT_DIR / "benchmarks" / "ood_math" / "asdiv_a.json"
 CACHE_DIR = ROOT_DIR / "experiments" / "uebr_system2" / "cache"
 CKPT_OUT_DIR = ROOT_DIR / "experiments" / "uebr_system2" / "checkpoints"
 JSON_OUT_PATH = ROOT_DIR / "benchmarks" / "phase_j_uebr_system2_results.json"
-REPORT_OUT_PATH = ROOT_DIR / "Phase_J_UEBR_System2_Report.md"
+REPORT_OUT_PATH = ROOT_DIR / "docs" / "reports" / "Phase_J_UEBR_System2_Report.md"
 
 
 def _load_gsm8k_train_splits() -> Tuple[List[Dict[str, str]], List[Dict[str, str]], List[Dict[str, str]]]:
@@ -447,7 +447,7 @@ def write_phase_j_report(rep: Dict[str, object]) -> None:
             "## 4. Воспроизведение и валидация",
             "",
             "```powershell",
-            "python -X utf8 -u validate_phase_j_results.py",
+            "python -X utf8 -u scripts/validators/validate_phase_j_results.py",
             "```",
         ]
     )
