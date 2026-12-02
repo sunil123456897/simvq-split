@@ -33,11 +33,13 @@ from .model import (
     build_calcite_v7_probe3_config,
     build_calcite_v7_probe4_config,
     build_calcite_v7_probe4b_config,
+    build_calcite_v7_probe4c_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
 )
 from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, rms_match
+from .spacebyte_chunker import SpaceByteSSMChunker, SpaceByteStreamState
 from .stream_engine import CalciteV7StreamEngine, CalciteV7StreamState
 
 __all__ = [
@@ -57,6 +59,8 @@ __all__ = [
     "HNetStreamState",
     "MoRDepthRouter",
     "SharedKVLocalSWABlock",
+    "SpaceByteSSMChunker",
+    "SpaceByteStreamState",
     "StoreForwardDiagnostics",
     "associative_ema_scan",
     "build_calcite_v7_probe2_config",
@@ -64,6 +68,7 @@ __all__ = [
     "build_calcite_v7_probe3_config",
     "build_calcite_v7_probe4_config",
     "build_calcite_v7_probe4b_config",
+    "build_calcite_v7_probe4c_config",
     "build_calcite_v7_tier_config",
     "compute_v7_linear_matrix_kb",
     "compute_v7_state_cache_kb",

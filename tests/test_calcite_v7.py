@@ -43,6 +43,7 @@ from calcite_v7 import (
     HNetByteChunker,
     MoRDepthRouter,
     SharedKVLocalSWABlock,
+    SpaceByteSSMChunker,
     StoreForwardDiagnostics,
     associative_ema_scan,
     build_calcite_v7_probe2_config,
@@ -50,6 +51,7 @@ from calcite_v7 import (
     build_calcite_v7_probe3_config,
     build_calcite_v7_probe4_config,
     build_calcite_v7_probe4b_config,
+    build_calcite_v7_probe4c_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
@@ -2080,3 +2082,116 @@ def test_v7_probe4b_puredp_and_hnet_v2_gate2_causality_and_fp64_parity(arm: str)
     assert err_f64 < 1e-11, f"Probe 4B ({arm}) FP64 full parity failed: {err_f64:.3e}"
     sp_tol = 1e-11 if cfg.chunker_mode == "hnet" else 1e-7
     assert err_s64 < sp_tol, f"Probe 4B ({arm}) FP64 split parity failed: {err_s64:.3e}"
+
+
+# ---------------------------------------------------------------------------
+# Probe 4C: SpaceByteSSMChunker + PureDP / 3DP+1SWA + Compact Ring512
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "arm",
+    ["spacebyte_swa_dp", "spacebyte_pure_dp_r512", "spacebyte_3dp1swa_r512"],
+)
+def test_v7_probe4c_spacebyte_and_3dp1swa_parity_and_budgets(arm: str):
+    # 1. Exact S1_5M param budgets, 0-byte BF16 RAM formula match, and compact RAM targets
+    cap_full = 1024 if arm == "spacebyte_swa_dp" else 512
+    cfg_full = build_calcite_v7_probe4c_config(
+        arm, "S1_5M", store_max_entries=cap_full, n_h=4, smoke=False
+    )
+    m_full = CalciteV7LM(cfg_full)
+    assert isinstance(m_full.byte_chunker, SpaceByteSSMChunker)
+    n_p = sum(p.numel() for p in m_full.parameters())
+    assert 5_800_000 <= n_p <= 5_920_000, f"Probe 4C ({arm}) S1_5M params out of band: {n_p:,}"
+    assert all(p.requires_grad for p in m_full.parameters()), "Zero frozen params expected"
+    st_bf16 = CalciteV7StreamEngine(m_full).init_state(1, torch.device("cpu"), torch.bfloat16)
+    live_kb = st_bf16.memory_bytes() / 1024.0
+    form_kb = compute_v7_state_cache_kb(cfg_full, 32768, dtype_bytes=2, int_bytes=8)
+    assert abs(live_kb - form_kb) < 0.01, f"Probe 4C ({arm}) live={live_kb:.2f} != form={form_kb:.2f}"
+    if arm == "spacebyte_swa_dp":
+        assert live_kb < 345.0, f"Expected < 345 KB, got {live_kb:.2f} KB"
+    else:
+        assert live_kb < 195.0, f"Expected compact Ring512 < 195 KB, got {live_kb:.2f} KB"
+    del m_full, st_bf16
+
+    # 2. Gate-2 live finite grads, 0.00% mid-UTF8 cuts, strict causality, O(1) RAM, CPU FP64 B=2 parity
+    torch.manual_seed(470 + len(arm))
+    cfg = build_calcite_v7_probe4c_config(arm, "S1_5M", store_max_entries=16, n_h=4, smoke=True)
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+    assert isinstance(model.byte_chunker, SpaceByteSSMChunker)
+
+    model.train()
+    model.zero_grad(set_to_none=True)
+    s_u = (
+        "Calcite v7 Probe 4C SpaceByteSSM: Привет мир! 東京 🚀 2026 "
+        "[Sector Orion: 76NT9F6M] alpha=1, beta=2. "
+    ) * 3
+    enc = [b + 3 for b in s_u.encode("utf-8")[:160]]
+    xb_tr = torch.tensor([enc, enc[::-1]], dtype=torch.long)
+    logits = model(xb_tr)
+    loss = F.cross_entropy(logits[:, :-1].reshape(-1, cfg.vocab_size), xb_tr[:, 1:].reshape(-1))
+    loss = loss + 1.0 * model.get_sparsity_loss()
+    loss.backward()
+
+    dead = [
+        nm
+        for nm, p in model.named_parameters()
+        if p.requires_grad
+        and (p.grad is None or not torch.isfinite(p.grad).all() or float(p.grad.abs().max().item()) == 0.0)
+    ]
+    assert not dead, f"Probe 4C ({arm}) dead/non-finite Step-0 grads: {dead}"
+
+    # Verify 0.00% mid-UTF8 cuts + strict causality + O(1) RAM L=128 -> L=512
+    model.eval()
+    with torch.no_grad():
+        _, _, ctx_u = model.byte_chunker.encode_to_chunks(model.tok_emb(xb_tr[:1]), xb_tr[:1])
+        raw_b = (xb_tr[:1] - 3).clamp(min=0)
+        is_cont = (xb_tr[:1] >= 3) & ((raw_b & 0xC0) == 0x80)
+        mid_cuts = int((ctx_u.b_mask[:, 1:] & is_cont[:, 1:]).sum().item())
+        assert mid_cuts == 0, f"Probe 4C ({arm}) mid-UTF8 cuts detected: {mid_cuts}"
+
+        for dp in model.dp_layers:
+            nn.init.normal_(dp.conv_q.weight, std=0.2)
+            nn.init.normal_(dp.conv_k.weight, std=0.2)
+        for blk in list(model.byte_chunker.enc_blocks) + list(model.byte_chunker.dec_blocks):
+            nn.init.normal_(blk.conv4.weight, std=0.2)
+        assert model.semantic_store is not None
+        model.semantic_store.null_bias.fill_(0.0)
+        model.semantic_store.miss_fc2.weight.normal_(std=0.15)
+
+        xb_a = xb_tr[:, :128].clone()
+        xb_b = xb_a.clone()
+        xb_b[:, 72:] = ((xb_b[:, 72:] + 19) % 200) + 3
+        caus_err = float((model(xb_a).float()[:, :72] - model(xb_b).float()[:, :72]).abs().max().item())
+    assert caus_err < 2e-6, f"Probe 4C ({arm}) causality violation: {caus_err:.3e}"
+
+    s1 = "Calcite v7 Probe 4C stream one: Привет мир! 東京 2026 [Vault Orion: 76NT9F6M]. " * 6
+    s2 = "Unsynced Probe 4C stream two: 漢字 🚀 Sector Vega cipher #9Z4Q2L8P! red=1 blue=2. " * 6
+    e1 = [b + 3 for b in s1.encode("utf-8")[:512]]
+    e2 = [b + 3 for b in s2.encode("utf-8")[:512]]
+
+    with torch.inference_mode():
+        eng = CalciteV7StreamEngine(model)
+        xb_512 = torch.tensor([e1], dtype=torch.long)
+        _, st_128 = eng.prefill(xb_512[:, :128])
+        _, st_512 = eng.prefill(xb_512)
+        assert st_128.memory_bytes() == st_512.memory_bytes(), f"Probe 4C ({arm}) RAM grew!"
+
+    # Full-model CPU FP64 B=2 batch == prefill < 1e-11 AND batch == split(prefill+step) < 1e-10
+    xb_2 = torch.tensor([e1[:160], e2[:160]], dtype=torch.long)
+    model_64 = model.double().eval()
+    eng_64 = CalciteV7StreamEngine(model_64)
+    with torch.inference_mode():
+        lg_b64 = model_64(xb_2)
+        lg_f64, _ = eng_64.prefill(xb_2, return_all_logits=True)
+        st64 = eng_64.init_state(2, torch.device("cpu"), torch.float64)
+        outs64 = [eng_64.prefill(xb_2[:, :80], state=st64, return_all_logits=True)[0]]
+        for t in range(80, 160):
+            lt, st64 = eng_64.step(xb_2[:, t], st64)
+            outs64.append(lt.unsqueeze(1))
+        lg_s64 = torch.cat(outs64, dim=1)
+    err_f64 = float((lg_b64 - lg_f64).abs().max().item())
+    err_s64 = float((lg_b64 - lg_s64).abs().max().item())
+    assert err_f64 < 1e-11, f"Probe 4C ({arm}) FP64 B=2 full parity failed: {err_f64:.3e}"
+    assert err_s64 < 1e-10, f"Probe 4C ({arm}) FP64 B=2 split parity failed: {err_s64:.3e}"

@@ -21,11 +21,12 @@ from .episodic_attn import EpisodicKVStreamState
 from .hnet_chunker import HNetStreamState
 from .model import CalciteV7Config, CalciteV7LM
 from .recurrent import rms_match
+from .spacebyte_chunker import SpaceByteStreamState
 
 
 @dataclass
 class CalciteV7StreamState:
-    chunker: ChunkerV5StreamState | HNetStreamState
+    chunker: ChunkerV5StreamState | HNetStreamState | SpaceByteStreamState
     swa_k_rings: List[torch.Tensor]
     swa_v_rings: List[torch.Tensor]
     dp_states: List[DeltaProductStreamState]
@@ -358,6 +359,36 @@ class CalciteV7StreamEngine:
                 h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
                 hist_ar_p4b.append(h)
             h = _mix_ar_p4b(h)
+        elif m.trunk_mode == "p4c_3dp_1swa":
+            hist_ar_p4c: List[torch.Tensor] = [h]
+            ar_idx_p4c = 0
+
+            def _mix_ar_p4c(h_cur: torch.Tensor) -> torch.Tensor:
+                nonlocal ar_idx_p4c
+                if len(hist_ar_p4c) >= 2:
+                    h_cur = m.attnres_mixers[ar_idx_p4c](hist_ar_p4c)
+                    ar_idx_p4c += 1
+                return h_cur
+
+            for mem_i in range(len(m.dp_layers)):
+                h = _mix_ar_p4c(h)
+                dp_layer = m.dp_layers[mem_i]
+                h = h + dp_layer.step(m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i])
+                if dp_layer.last_write_surprise is not None:
+                    u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
+                if dp_layer.last_query_surprise is not None:
+                    u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                hist_ar_p4c.append(h)
+                h = _mix_ar_p4c(h)
+                h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                hist_ar_p4c.append(h)
+                if mem_i == m._p4c_swa_after_dp:
+                    h = _mix_ar_p4c(h)
+                    h, state.swa_k_rings[0], state.swa_v_rings[0] = m.swa_blocks[0].step(
+                        h, state.swa_k_rings[0], state.swa_v_rings[0], pos
+                    )
+                    hist_ar_p4c.append(h)
+            h = _mix_ar_p4c(h)
         else:
             for swa_i, blk in enumerate(m.swa_blocks):
                 h = _mix(h)
@@ -746,6 +777,36 @@ class CalciteV7StreamEngine:
                     h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
                     hist_ar_p4b.append(h)
                 h = _mix_ar_p4b(h)
+            elif m.trunk_mode == "p4c_3dp_1swa":
+                hist_ar_p4c: List[torch.Tensor] = [h]
+                ar_idx_p4c = 0
+
+                def _mix_ar_p4c(h_cur: torch.Tensor) -> torch.Tensor:
+                    nonlocal ar_idx_p4c
+                    if len(hist_ar_p4c) >= 2:
+                        h_cur = m.attnres_mixers[ar_idx_p4c](hist_ar_p4c)
+                        ar_idx_p4c += 1
+                    return h_cur
+
+                for mem_i in range(len(m.dp_layers)):
+                    h = _mix_ar_p4c(h)
+                    dp_layer = m.dp_layers[mem_i]
+                    h = h + dp_layer.prefill_with_state(
+                        m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                    )
+                    hist_ar_p4c.append(h)
+                    h = _mix_ar_p4c(h)
+                    h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                    hist_ar_p4c.append(h)
+                    if mem_i == m._p4c_swa_after_dp:
+                        h = _mix_ar_p4c(h)
+                        h, state.swa_k_rings[0], state.swa_v_rings[0] = (
+                            m.swa_blocks[0].prefill_with_state(
+                                h, state.swa_k_rings[0], state.swa_v_rings[0]
+                            )
+                        )
+                        hist_ar_p4c.append(h)
+                h = _mix_ar_p4c(h)
             else:
                 for swa_i, blk in enumerate(m.swa_blocks):
                     h = _mix(h)
