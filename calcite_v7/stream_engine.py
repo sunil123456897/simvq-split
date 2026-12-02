@@ -1,0 +1,435 @@
+"""
+Calcite v7 Strict-O(1) / Sparse Streaming Inference Engine (`calcite_v7/stream_engine.py`).
+
+Matches batch `CalciteV7LM.forward()` to `< 2e-5` across both `B = 1` and unsynced `B > 1`
+batches while keeping linear DeltaProduct state at -50% RAM (single `S_mat` per layer).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+import torch
+import torch.nn.functional as F
+
+from calcite_v5.chunker import ChunkerV5StreamState
+from calcite_v5.semantic_store import SemanticStoreStreamState
+
+from .delta_product import DeltaProductStreamState
+from .model import CalciteV7Config, CalciteV7LM
+
+
+@dataclass
+class CalciteV7StreamState:
+    chunker: ChunkerV5StreamState
+    swa_k_rings: List[torch.Tensor]
+    swa_v_rings: List[torch.Tensor]
+    dp_states: List[DeltaProductStreamState]
+    chunk_pos: int
+    total_bytes: int
+    backbone_ticks: int
+    store_state: Optional[SemanticStoreStreamState] = None
+    item_states: Optional[List["CalciteV7StreamState"]] = None
+
+    def memory_bytes(self) -> int:
+        if self.item_states is not None:
+            return sum(s.memory_bytes() for s in self.item_states) // max(1, len(self.item_states))
+        b = max(1, int(self.swa_k_rings[0].size(0))) if self.swa_k_rings else 1
+        total = self.chunker.memory_bytes()
+        for kr, vr in zip(self.swa_k_rings, self.swa_v_rings):
+            total += (kr.numel() * kr.element_size() + vr.numel() * vr.element_size()) // b
+        for ds in self.dp_states:
+            total += ds.memory_bytes()
+        if self.store_state is not None:
+            total += self.store_state.memory_bytes()
+        return int(total)
+
+
+class CalciteV7StreamEngine:
+    """Exact byte-streaming engine for `CalciteV7LM` (Probe 1)."""
+
+    def __init__(self, model: CalciteV7LM):
+        self.model = model
+        self.cfg: CalciteV7Config = model.cfg
+
+    def init_state(
+        self,
+        batch_size: int = 1,
+        device: Optional[torch.device] = None,
+        dtype: Optional[torch.dtype] = None,
+    ) -> CalciteV7StreamState:
+        dev = device or self.model.tok_emb.weight.device
+        dt = dtype or self.model.tok_emb.weight.dtype
+        with torch.inference_mode(False), torch.no_grad():
+            if batch_size > 1:
+                items = [self.init_state(1, dev, dt) for _ in range(batch_size)]
+                first = items[0]
+                return CalciteV7StreamState(
+                    chunker=first.chunker,
+                    swa_k_rings=first.swa_k_rings,
+                    swa_v_rings=first.swa_v_rings,
+                    dp_states=first.dp_states,
+                    chunk_pos=0,
+                    total_bytes=0,
+                    backbone_ticks=0,
+                    store_state=first.store_state,
+                    item_states=items,
+                )
+
+            W = self.cfg.window_size
+            H = self.cfg.n_heads
+            Dh = self.cfg.d_model // H
+            k_rings = [torch.zeros(1, W, H, Dh, device=dev, dtype=dt) for _ in self.model.swa_blocks]
+            v_rings = [torch.zeros(1, W, H, Dh, device=dev, dtype=dt) for _ in self.model.swa_blocks]
+            dp_states = [dp.init_stream_state(1, dev, dt) for dp in self.model.dp_layers]
+            store_state = (
+                self.model.semantic_store.init_stream_state(1, dev, dt)
+                if self.model.semantic_store is not None
+                else None
+            )
+            return CalciteV7StreamState(
+                chunker=self.model.byte_chunker.init_stream_state(1, dev, dt),
+                swa_k_rings=k_rings,
+                swa_v_rings=v_rings,
+                dp_states=dp_states,
+                chunk_pos=0,
+                total_bytes=0,
+                backbone_ticks=0,
+                store_state=store_state,
+                item_states=None,
+            )
+
+    @torch.no_grad()
+    def _step_backbone(
+        self,
+        z_in_t: torch.Tensor,
+        h_lex_t: torch.Tensor,
+        state: CalciteV7StreamState,
+    ) -> Tuple[torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]:
+        m = self.model
+        pos = state.chunk_pos
+        h = z_in_t
+        use_dca = m.dca_mixers is not None
+        hist: List[torch.Tensor] = [h] if use_dca else []
+        dca_idx = 0
+        u_w_parts: List[torch.Tensor] = []
+        u_q_parts: List[torch.Tensor] = []
+
+        def _mix(h_cur: torch.Tensor) -> torch.Tensor:
+            nonlocal dca_idx
+            if use_dca and m.dca_mixers is not None and len(hist) >= 2:
+                h_cur = m.dca_mixers[dca_idx](h_cur, hist)
+                dca_idx += 1
+            return h_cur
+
+        for swa_i, blk in enumerate(m.swa_blocks):
+            h = _mix(h)
+            h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.step(
+                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i], pos
+            )
+            if use_dca:
+                hist.append(h)
+
+            mem_i = m._mem_at_swa[swa_i]
+            if mem_i >= 0:
+                h = _mix(h)
+                dp_layer = m.dp_layers[mem_i]
+                h = h + dp_layer.step(
+                    m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i]
+                )
+                if dp_layer.last_write_surprise is not None:
+                    u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
+                if dp_layer.last_query_surprise is not None:
+                    u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                if use_dca:
+                    hist.append(h)
+                h = _mix(h)
+                h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                if use_dca:
+                    hist.append(h)
+
+        h = _mix(h)
+        state.chunk_pos += 1
+        state.backbone_ticks += 1
+        u_w_t = torch.stack(u_w_parts, dim=-1) if u_w_parts else None
+        u_q_t = torch.stack(u_q_parts, dim=-1) if u_q_parts else None
+        return h, u_w_t, u_q_t
+
+    @torch.no_grad()
+    def step(
+        self,
+        token_t: torch.Tensor,
+        state: CalciteV7StreamState,
+    ) -> Tuple[torch.Tensor, CalciteV7StreamState]:
+        """Consumes ONE byte `(B,)` and returns `(logits_t, state)`."""
+        if token_t.ndim == 0:
+            token_t = token_t.unsqueeze(0)
+        B = token_t.size(0)
+        if state.item_states is not None:
+            outs: List[torch.Tensor] = []
+            for b in range(B):
+                lg_b, _ = self.step(token_t[b : b + 1], state.item_states[b])
+                outs.append(lg_b)
+            state.total_bytes = state.item_states[0].total_bytes
+            state.backbone_ticks = sum(s.backbone_ticks for s in state.item_states)
+            state.chunk_pos = max(s.chunk_pos for s in state.item_states)
+            return torch.cat(outs, dim=0), state
+
+        m = self.model
+        ch = m.byte_chunker
+        was_training = m.training
+        if was_training:
+            m.train(False)
+        try:
+            e_tok_t = m.tok_emb(token_t)
+            fire_t, p_t, h_byte_t, c_norm_t, win8_t, offset_t, _ = ch.encode_byte_step(
+                token_t, e_tok_t, state.chunker, compute_lex=False
+            )
+            if m.semantic_store is not None and state.store_state is not None:
+                m.semantic_store.push_byte_step(token_t, h_byte_t, state.store_state)
+
+            if bool(fire_t[0].item()):
+                h_lex_t = ch.compute_lex_from_win8(win8_t)
+                z_hat_new, u_w_t, u_q_t = self._step_backbone(h_byte_t, h_lex_t, state)
+                if (
+                    m.semantic_store is not None
+                    and state.store_state is not None
+                    and u_w_t is not None
+                    and u_q_t is not None
+                ):
+                    m.semantic_store.write_chunk_step(
+                        z_hat_new,
+                        u_w_t,
+                        u_q_t,
+                        state.chunk_pos - 1,
+                        state.total_bytes,
+                        state.store_state,
+                    )
+            else:
+                z_hat_new = None
+
+            if m.semantic_store is not None and state.store_state is not None:
+                dec_pre_t = ch.decode_byte_step_pre_mlp(
+                    z_hat_new, fire_t, p_t, h_byte_t, c_norm_t, offset_t, state.chunker
+                )
+                mem_res_t, copy_probs_t, c_hit_t, g_copy_t = m.semantic_store.read_byte_step(
+                    dec_pre_t,
+                    state.chunk_pos - 1,
+                    state.total_bytes,
+                    state.store_state,
+                    m.tok_emb.weight,
+                )
+                h_dec_t = ch.decode_byte_step_post_mlp(dec_pre_t + mem_res_t)
+                lm_logits_t = m.lm_head(m.norm_f(h_dec_t))
+                miss_logits_t = m.semantic_store.compute_miss_logits(dec_pre_t, c_hit_t, g_copy_t)
+                logits_t = m.semantic_store.fuse_logits(
+                    lm_logits_t, copy_probs_t, c_hit_t, g_copy_t, miss_logits=miss_logits_t
+                )
+            else:
+                h_dec_t = ch.decode_byte_step(
+                    z_hat_new,
+                    fire_t,
+                    p_t,
+                    h_byte_t,
+                    c_norm_t,
+                    offset_t,
+                    state.chunker,
+                    mem_residual_t=None,
+                )
+                logits_t = m.lm_head(m.norm_f(h_dec_t))
+
+            state.total_bytes += 1
+            if state.store_state is not None:
+                state.store_state.byte_pos = state.total_bytes
+            return logits_t, state
+        finally:
+            if was_training:
+                m.train(True)
+
+    @torch.no_grad()
+    def _prefill_vectorized_b1(
+        self,
+        token_ids: torch.Tensor,
+        state: CalciteV7StreamState,
+        return_all_logits: bool,
+    ) -> Tuple[torch.Tensor, CalciteV7StreamState]:
+        m = self.model
+        ch = m.byte_chunker
+        B, T = token_ids.shape
+        assert B == 1
+
+        was_training = m.training
+        if was_training:
+            m.train(False)
+        try:
+            e_tok = m.tok_emb(token_ids)
+            z_in, h_lex_chunk, ctx = ch.prefill_encode_with_state(e_tok, token_ids, state.chunker)
+            M_valid = z_in.size(1)
+
+            h = z_in
+            use_dca = m.dca_mixers is not None
+            hist: List[torch.Tensor] = [h] if use_dca else []
+            dca_idx = 0
+
+            def _mix(h_cur: torch.Tensor) -> torch.Tensor:
+                nonlocal dca_idx
+                if use_dca and m.dca_mixers is not None and len(hist) >= 2:
+                    h_cur = m.dca_mixers[dca_idx](h_cur, hist)
+                    dca_idx += 1
+                return h_cur
+
+            for swa_i, blk in enumerate(m.swa_blocks):
+                h = _mix(h)
+                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.prefill_with_state(
+                    h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i]
+                )
+                if use_dca:
+                    hist.append(h)
+
+                mem_i = m._mem_at_swa[swa_i]
+                if mem_i >= 0:
+                    h = _mix(h)
+                    dp_layer = m.dp_layers[mem_i]
+                    h = h + dp_layer.prefill_with_state(
+                        m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                    )
+                    if use_dca:
+                        hist.append(h)
+                    h = _mix(h)
+                    h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                    if use_dca:
+                        hist.append(h)
+
+            h = _mix(h)
+            state.chunk_pos += M_valid
+            state.backbone_ticks += M_valid
+
+            q_surps = [
+                dp.last_query_surprise.mean(dim=-1)
+                for dp in m.dp_layers
+                if dp.last_query_surprise is not None
+            ]
+            w_surps = [
+                dp.last_write_surprise.mean(dim=-1)
+                for dp in m.dp_layers
+                if dp.last_write_surprise is not None
+            ]
+
+            dec_pre = ch.prefill_decode_pre_mlp_with_state(h, ctx, state.chunker)
+            if m.semantic_store is not None and state.store_state is not None and q_surps and w_surps:
+                u_w_stack = torch.stack(w_surps, dim=-1)
+                u_q_stack = torch.stack(q_surps, dim=-1)
+                store_ctx = m.semantic_store.build_batch_store(h, u_w_stack, u_q_stack, ctx)
+                m.semantic_store.prefill_populate_state(
+                    store_ctx, u_q_stack, token_ids, ctx.slot_idx, state.store_state
+                )
+                if return_all_logits:
+                    mem_res, copy_probs, c_hit, g_copy = m.semantic_store.read_batch(
+                        dec_pre, store_ctx, ctx, u_q_stack, m.tok_emb.weight
+                    )
+                    h_byte = ch.decode_post_mlp(dec_pre + mem_res)
+                    lm_logits = m.lm_head(m.norm_f(h_byte))
+                    miss_logits = m.semantic_store.compute_miss_logits(dec_pre, c_hit, g_copy)
+                    out_logits = m.semantic_store.fuse_logits(
+                        lm_logits, copy_probs, c_hit, g_copy, miss_logits=miss_logits
+                    )
+                else:
+                    last_dec_pre = dec_pre[:, -1]
+                    mem_res_t, copy_probs_t, c_hit_t, g_copy_t = m.semantic_store.read_byte_step(
+                        last_dec_pre,
+                        state.chunk_pos - 1,
+                        T - 1,
+                        state.store_state,
+                        m.tok_emb.weight,
+                    )
+                    h_dec_t = ch.decode_byte_step_post_mlp(last_dec_pre + mem_res_t)
+                    lm_logits_t = m.lm_head(m.norm_f(h_dec_t))
+                    miss_logits_t = m.semantic_store.compute_miss_logits(
+                        last_dec_pre, c_hit_t, g_copy_t
+                    )
+                    out_logits = m.semantic_store.fuse_logits(
+                        lm_logits_t, copy_probs_t, c_hit_t, g_copy_t, miss_logits=miss_logits_t
+                    )
+            else:
+                if return_all_logits:
+                    out_logits = m.lm_head(m.norm_f(ch.decode_post_mlp(dec_pre)))
+                else:
+                    out_logits = m.lm_head(m.norm_f(ch.decode_byte_step_post_mlp(dec_pre[:, -1])))
+
+            state.total_bytes += T
+            if state.store_state is not None:
+                state.store_state.byte_pos = state.total_bytes
+            return out_logits, state
+        finally:
+            if was_training:
+                m.train(True)
+
+    @torch.no_grad()
+    def prefill(
+        self,
+        token_ids: torch.Tensor,
+        state: Optional[CalciteV7StreamState] = None,
+        return_all_logits: bool = False,
+    ) -> Tuple[torch.Tensor, CalciteV7StreamState]:
+        """Vectorized zero-growth prefill from fresh state (byte loop fallback if extending state)."""
+        if token_ids.ndim == 1:
+            token_ids = token_ids.unsqueeze(0)
+        B, T = token_ids.shape
+        if state is None:
+            state = self.init_state(batch_size=B, device=token_ids.device)
+        if T == 0:
+            raise ValueError("prefill requires T >= 1")
+
+        if state.item_states is not None:
+            outs: List[torch.Tensor] = []
+            for b in range(B):
+                lg_b, _ = self.prefill(
+                    token_ids[b : b + 1],
+                    state=state.item_states[b],
+                    return_all_logits=return_all_logits,
+                )
+                outs.append(lg_b)
+            state.total_bytes = state.item_states[0].total_bytes
+            state.backbone_ticks = sum(s.backbone_ticks for s in state.item_states)
+            state.chunk_pos = max(s.chunk_pos for s in state.item_states)
+            return torch.cat(outs, dim=0), state
+
+        if state.total_bytes == 0 and T > 1:
+            return self._prefill_vectorized_b1(token_ids, state, return_all_logits)
+
+        all_logits: List[torch.Tensor] = []
+        last_logits: Optional[torch.Tensor] = None
+        for t in range(T):
+            lg, state = self.step(token_ids[:, t], state)
+            last_logits = lg
+            if return_all_logits:
+                all_logits.append(lg)
+        if return_all_logits:
+            return torch.stack(all_logits, dim=1), state
+        assert last_logits is not None
+        return last_logits, state
+
+    @torch.no_grad()
+    def generate(
+        self,
+        prompt_ids: torch.Tensor,
+        max_new_bytes: int = 64,
+        temperature: float = 0.0,
+        eos_token_id: Optional[int] = None,
+    ) -> Tuple[torch.Tensor, CalciteV7StreamState]:
+        if prompt_ids.ndim == 1:
+            prompt_ids = prompt_ids.unsqueeze(0)
+        logits, state = self.prefill(prompt_ids, return_all_logits=False)
+        generated = [prompt_ids]
+        for _ in range(int(max_new_bytes)):
+            if temperature <= 0.0:
+                next_tok = logits.argmax(dim=-1)
+            else:
+                probs = F.softmax(logits.float() / float(temperature), dim=-1)
+                next_tok = torch.multinomial(probs, num_samples=1).squeeze(-1)
+            generated.append(next_tok.unsqueeze(1))
+            if eos_token_id is not None and bool((next_tok == int(eos_token_id)).all().item()):
+                break
+            logits, state = self.step(next_tok, state)
+        return torch.cat(generated, dim=1), state
