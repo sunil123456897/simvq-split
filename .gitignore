@@ -78,3 +78,7 @@ benchmarks/phase_n_needle/*_fp.pt
 benchmarks/phase_n_needle/smoke_*.json
 checkpoints/smoke_*.pt
 checkpoints/phase_p_fp/
+
+# Phase Q (Calcite v5) heavy FP checkpoints (>24-94 MiB) & transient smoke JSONs
+benchmarks/phase_q_v5/*.pt
+benchmarks/phase_q_v5/smoke_*.json
