@@ -334,6 +334,30 @@ class CalciteV7StreamEngine:
                 )
                 block_hist.append(h_coda)
                 h = m.attnres_final(block_hist)
+        elif m.trunk_mode == "p4b_pure_dp":
+            hist_ar_p4b: List[torch.Tensor] = [h]
+            ar_idx_p4b = 0
+
+            def _mix_ar_p4b(h_cur: torch.Tensor) -> torch.Tensor:
+                nonlocal ar_idx_p4b
+                if len(hist_ar_p4b) >= 2:
+                    h_cur = m.attnres_mixers[ar_idx_p4b](hist_ar_p4b)
+                    ar_idx_p4b += 1
+                return h_cur
+
+            for mem_i in range(len(m.dp_layers)):
+                h = _mix_ar_p4b(h)
+                dp_layer = m.dp_layers[mem_i]
+                h = h + dp_layer.step(m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i])
+                if dp_layer.last_write_surprise is not None:
+                    u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
+                if dp_layer.last_query_surprise is not None:
+                    u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                hist_ar_p4b.append(h)
+                h = _mix_ar_p4b(h)
+                h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                hist_ar_p4b.append(h)
+            h = _mix_ar_p4b(h)
         else:
             for swa_i, blk in enumerate(m.swa_blocks):
                 h = _mix(h)
@@ -700,6 +724,28 @@ class CalciteV7StreamEngine:
                     )
                     block_hist.append(h_coda)
                     h = m.attnres_final(block_hist)
+            elif m.trunk_mode == "p4b_pure_dp":
+                hist_ar_p4b: List[torch.Tensor] = [h]
+                ar_idx_p4b = 0
+
+                def _mix_ar_p4b(h_cur: torch.Tensor) -> torch.Tensor:
+                    nonlocal ar_idx_p4b
+                    if len(hist_ar_p4b) >= 2:
+                        h_cur = m.attnres_mixers[ar_idx_p4b](hist_ar_p4b)
+                        ar_idx_p4b += 1
+                    return h_cur
+
+                for mem_i in range(len(m.dp_layers)):
+                    h = _mix_ar_p4b(h)
+                    dp_layer = m.dp_layers[mem_i]
+                    h = h + dp_layer.prefill_with_state(
+                        m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                    )
+                    hist_ar_p4b.append(h)
+                    h = _mix_ar_p4b(h)
+                    h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                    hist_ar_p4b.append(h)
+                h = _mix_ar_p4b(h)
             else:
                 for swa_i, blk in enumerate(m.swa_blocks):
                     h = _mix(h)

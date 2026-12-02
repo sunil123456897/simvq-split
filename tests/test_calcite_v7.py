@@ -49,6 +49,7 @@ from calcite_v7 import (
     build_calcite_v7_probe2a_config,
     build_calcite_v7_probe3_config,
     build_calcite_v7_probe4_config,
+    build_calcite_v7_probe4b_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
@@ -1934,3 +1935,148 @@ def test_v7_probe4_full_model_gate2_causality_and_fp64_1e11_parity(use_byte_engr
     err_s64 = float((lg_b64 - lg_s64).abs().max().item())
     assert err_f64 < 1e-11, f"Probe 4 (eng={use_byte_engram}) FP64 full parity failed: {err_f64:.3e}"
     assert err_s64 < 1e-11, f"Probe 4 (eng={use_byte_engram}) FP64 split parity failed: {err_s64:.3e}"
+
+
+# ---------------------------------------------------------------------------
+# Probe 4B: Pure Zero-SWA/Zero-RoPE 4x DeltaProduct + HNetV2 Forensic Fixes
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("arm", ["pure_dp_v5", "hnet_v2_swa_dp", "pure_dp_hnet_v2"])
+def test_v7_probe4b_puredp_and_hnet_v2_gate2_causality_and_fp64_parity(arm: str):
+    from scripts.muon_opt import MuonAdamWHybrid
+
+    # 1. Exact S1_5M param budget (±1.2% of P3 IsoParam), byte-accurate RAM, and Muon routing
+    cfg_p3 = build_calcite_v7_probe3_config("isoparam_t1", "S1_5M", store_max_entries=1024)
+    p3_params = sum(p.numel() for p in CalciteV7LM(cfg_p3).parameters())
+
+    cfg_full = build_calcite_v7_probe4b_config(arm, "S1_5M", store_max_entries=1024)
+    m_full = CalciteV7LM(cfg_full)
+    n_p = sum(p.numel() for p in m_full.parameters())
+    assert abs(n_p - p3_params) / p3_params < 0.012, f"Probe 4B ({arm}) param drift: {n_p} vs {p3_params}"
+    if arm.startswith("pure_dp"):
+        assert len(m_full.swa_blocks) == 0 and len(m_full.dp_layers) == 4
+
+    st_bf16 = CalciteV7StreamEngine(m_full).init_state(1, torch.device("cpu"), torch.bfloat16)
+    f_kb = compute_v7_state_cache_kb(cfg_full, 32768, dtype_bytes=2, int_bytes=8)
+    assert abs(st_bf16.memory_bytes() / 1024.0 - f_kb) < 0.05
+
+    opt = MuonAdamWHybrid(
+        m_full,
+        base_lr=1.8e-3,
+        weight_decay=0.04,
+        muon_lr_mult=6.0,
+        device="cpu",
+        woodbury_lr_mult=1.0,
+        protect_crystal=False,
+    )
+    muon_ids = {id(p) for g in opt.param_groups if g.get("is_muon", False) for p in g["params"]}
+    for nm, p in m_full.named_parameters():
+        if any(k in nm for k in ("router_", ".a_down.", ".a_up.", ".conv4.", "attnres_", "semantic_store.")):
+            assert id(p) not in muon_ids, f"Probe 4B ({arm}) AdamW-only param `{nm}` leaked into Muon!"
+    del m_full, opt
+
+    # 2. Gate-2 live grads, 0% mid-UTF8 cuts, forced-cut p_ema == 1.0, causality, and streaming parity
+    torch.manual_seed(450 + len(arm))
+    cfg = build_calcite_v7_probe4b_config(arm, "S1_5M", store_max_entries=16, smoke=True)
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+    if cfg.chunker_mode == "v5":
+        router_p = ROOT_DIR / "benchmarks" / "phase_l_v2" / "frozen_utf8_router.pt"
+        if router_p.is_file():
+            model.byte_chunker.load_frozen_router(
+                torch.load(router_p, map_location="cpu", weights_only=True)
+            )
+        else:
+            model.byte_chunker.lock_router(True)
+
+    model.train()
+    model.zero_grad(set_to_none=True)
+    s_u = "Calcite v7 Probe 4B Via Negativa: Привет мир! 東京 🚀 [Key Orion -> 76NT9F6M]. " * 3
+    enc = [b + 3 for b in s_u.encode("utf-8")[:160]]
+    xb_tr = torch.tensor([enc, enc[::-1]], dtype=torch.long)
+    logits = model(xb_tr)
+    loss = F.cross_entropy(logits[:, :-1].reshape(-1, cfg.vocab_size), xb_tr[:, 1:].reshape(-1))
+    loss = loss + 1.0 * model.get_sparsity_loss()
+    loss.backward()
+
+    dead = [
+        nm
+        for nm, p in model.named_parameters()
+        if p.requires_grad
+        and (p.grad is None or not torch.isfinite(p.grad).all() or float(p.grad.abs().max().item()) == 0.0)
+    ]
+    assert not dead, f"Probe 4B ({arm}) dead/non-finite Step-0 grads: {dead}"
+
+    # Verify 0 mid-UTF8 cuts + forced-span p_ema == 1.0 in HNetV2
+    model.eval()
+    with torch.no_grad():
+        if isinstance(model.byte_chunker, HNetByteChunker):
+            # Force all router probs < 0.5 by making router_k == router_q on identical repeated char
+            xb_rep = torch.full((1, 32), ord("a") + 3, dtype=torch.long)
+            _, _, ctx_r = model.byte_chunker.encode_to_chunks(model.tok_emb(xb_rep), xb_rep)
+            # Every forced cut (p_prob < 0.5 at fired pos) must have p_chunk == 1.0!
+            p_raw_g = torch.gather(ctx_r.p_prob, 1, ctx_r.gather_pos)
+            forced_c = (p_raw_g < 0.5) & ctx_r.valid_chunk
+            if bool(forced_c.any().item()):
+                assert torch.all(ctx_r.p_chunk[forced_c] == 1.0), "HNetV2 forced cut p_chunk != 1.0!"
+
+        for dp in model.dp_layers:
+            nn.init.normal_(dp.conv_q.weight, std=0.2)
+            nn.init.normal_(dp.conv_k.weight, std=0.2)
+        if isinstance(model.byte_chunker, HNetByteChunker):
+            for blk in list(model.byte_chunker.enc_blocks) + list(model.byte_chunker.dec_blocks):
+                nn.init.normal_(blk.conv4.weight, std=0.2)
+        assert model.semantic_store is not None
+        model.semantic_store.null_bias.fill_(0.0)
+        model.semantic_store.miss_fc2.weight.normal_(std=0.15)
+
+        xb_a = xb_tr[:, :128].clone()
+        xb_b = xb_a.clone()
+        xb_b[:, 72:] = ((xb_b[:, 72:] + 19) % 200) + 3
+        caus_err = float((model(xb_a).float()[:, :72] - model(xb_b).float()[:, :72]).abs().max().item())
+    assert caus_err < 2e-6, f"Probe 4B ({arm}) causality violation: {caus_err:.3e}"
+
+    s1 = "Calcite v7 Probe 4B stream one: Привет мир! 東京 2026 [Vault Orion -> 76NT9F6M]. " * 4
+    s2 = "Unsynced Probe 4B stream item two: 漢字 🚀 Sector Vega cipher #9Z4Q2L8P! " * 4
+    e1 = [b + 3 for b in s1.encode("utf-8")[:224]]
+    e2 = [b + 3 for b in s2.encode("utf-8")[:224]]
+
+    for bs in (1, 2):
+        xb = torch.tensor([e1] if bs == 1 else [e1, e2], dtype=torch.long)
+        with torch.inference_mode():
+            lg_batch = model(xb).float()
+            eng = CalciteV7StreamEngine(model)
+            lg_full, _ = eng.prefill(xb, return_all_logits=True)
+            full_err = float((lg_batch - lg_full.float()).abs().max().item())
+            arg_full = float((lg_batch.argmax(-1) == lg_full.float().argmax(-1)).float().mean().item())
+
+            st_sp = eng.init_state(batch_size=bs, device=xb.device, dtype=model.tok_emb.weight.dtype)
+            outs_sp = [eng.prefill(xb[:, :112], state=st_sp, return_all_logits=True)[0]]
+            for t in range(112, 224):
+                lt, st_sp = eng.step(xb[:, t], st_sp)
+                outs_sp.append(lt.unsqueeze(1))
+            lg_sp = torch.cat(outs_sp, dim=1).float()
+            sp_err = float((lg_batch - lg_sp).abs().max().item())
+            arg_sp = float((lg_batch.argmax(-1) == lg_sp.argmax(-1)).float().mean().item())
+        assert full_err < 2e-5 and sp_err < 2e-5, f"Probe 4B ({arm}, B={bs}): full={full_err:.3e}, sp={sp_err:.3e}"
+        assert arg_full == 1.0 and arg_sp == 1.0
+
+    # 3. Full-model CPU FP64 parity (< 1e-11 for HNetV2 arms!)
+    xb_1 = torch.tensor([e1[:160]], dtype=torch.long)
+    model_64 = model.double().eval()
+    eng_64 = CalciteV7StreamEngine(model_64)
+    with torch.inference_mode():
+        lg_b64 = model_64(xb_1)
+        lg_f64, _ = eng_64.prefill(xb_1, return_all_logits=True)
+        st64 = eng_64.init_state(1, torch.device("cpu"), torch.float64)
+        outs64 = [eng_64.prefill(xb_1[:, :80], state=st64, return_all_logits=True)[0]]
+        for t in range(80, 160):
+            lt, st64 = eng_64.step(xb_1[:, t], st64)
+            outs64.append(lt.unsqueeze(1))
+        lg_s64 = torch.cat(outs64, dim=1)
+    err_f64 = float((lg_b64 - lg_f64).abs().max().item())
+    err_s64 = float((lg_b64 - lg_s64).abs().max().item())
+    assert err_f64 < 1e-11, f"Probe 4B ({arm}) FP64 full parity failed: {err_f64:.3e}"
+    sp_tol = 1e-11 if cfg.chunker_mode == "hnet" else 1e-7
+    assert err_s64 < sp_tol, f"Probe 4B ({arm}) FP64 split parity failed: {err_s64:.3e}"

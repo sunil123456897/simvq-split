@@ -94,6 +94,7 @@ class CalciteV7Config:
     chunker_mode: str = "v5"
     hnet_d_ssm: int = 224
     hnet_ratio_weight: float = 0.03
+    hnet_v2: bool = False
     use_fast_kernels: bool = True
 
 
@@ -120,6 +121,7 @@ class CalciteV7LM(nn.Module):
                 engram_slots=cfg.engram_slots,
                 engram_dim=cfg.engram_dim,
                 ratio_loss_weight=cfg.hnet_ratio_weight,
+                hnet_v2=cfg.hnet_v2,
                 use_fast_kernels=cfg.use_fast_kernels,
             )
         elif self.chunker_mode == "v5":
@@ -388,13 +390,52 @@ class CalciteV7LM(nn.Module):
                 )
                 self.attnres_pre_coda = BlockAttnRes(cfg.d_model)
                 self.attnres_final = BlockAttnRes(cfg.d_model)
+        elif self.trunk_mode == "p4b_pure_dp":
+            n_mem = max(1, len(cfg.mem_after_swa))
+            modes = [
+                "fast_mid" if i == 0 else ("mid_slow" if i == n_mem - 1 else "multiband")
+                for i in range(n_mem)
+            ]
+            self.swa_blocks = nn.ModuleList([])
+            self.bea_blocks = nn.ModuleList([])
+            self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.dp_layers = nn.ModuleList(
+                [
+                    GatedDeltaProductLayer(
+                        d_model=cfg.d_model,
+                        mem_heads=cfg.mem_heads,
+                        mem_dim=cfg.mem_dim,
+                        n_h=cfg.n_h,
+                        alpha_rank=cfg.alpha_rank,
+                        out_gate_rank=cfg.out_gate_rank,
+                        timescale_mode=modes[i],
+                        block_size=cfg.dp_block_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for i in range(n_mem)
+                ]
+            )
+            self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.mem_mlps = nn.ModuleList(
+                [SwiGLU(cfg.d_model, int(cfg.d_ff)) for _ in range(n_mem)]
+            )
+            self._mem_at_swa = ()
+            n_dca_stages = 0
+            self.attnres_mixers = nn.ModuleList(
+                [BlockAttnRes(cfg.d_model) for _ in range(2 * n_mem)]
+            )
+            self.pass_emb = None
+            self.mor_routers = nn.ModuleList([])
+            self.attnres_pre_pass = nn.ModuleList([])
+            self.attnres_pre_coda = None
+            self.attnres_final = None
         else:
             raise ValueError(
                 f"Unknown trunk_mode `{self.trunk_mode}`: expected "
-                "('p1_swa_dp', 'p2_3to1_episodic', 'p2a_bea_dp_ptr', 'p3_mor_attnres')"
+                "('p1_swa_dp', 'p2_3to1_episodic', 'p2a_bea_dp_ptr', 'p3_mor_attnres', 'p4b_pure_dp')"
             )
 
-        if self.trunk_mode != "p3_mor_attnres":
+        if self.trunk_mode not in ("p3_mor_attnres", "p4b_pure_dp"):
             self.attnres_mixers = nn.ModuleList([])
             self.pass_emb = None
             self.mor_routers = nn.ModuleList([])
@@ -402,7 +443,7 @@ class CalciteV7LM(nn.Module):
             self.attnres_pre_coda = None
             self.attnres_final = None
 
-        if cfg.use_dca and self.trunk_mode != "p3_mor_attnres":
+        if cfg.use_dca and self.trunk_mode not in ("p3_mor_attnres", "p4b_pure_dp"):
             self.dca_mixers = nn.ModuleList(
                 [
                     DeepCrossAttentionMix(cfg.d_model, max_depth=depth)
@@ -679,6 +720,25 @@ class CalciteV7LM(nn.Module):
                 h_coda = self.swa_blocks[3](self.attnres_pre_coda(block_hist))
                 block_hist.append(h_coda)
                 h = self.attnres_final(block_hist)
+        elif self.trunk_mode == "p4b_pure_dp":
+            hist_ar_p4b: list[torch.Tensor] = [h]
+            ar_idx_p4b = 0
+
+            def _mix_ar_p4b(h_cur: torch.Tensor) -> torch.Tensor:
+                nonlocal ar_idx_p4b
+                if len(hist_ar_p4b) >= 2:
+                    h_cur = self.attnres_mixers[ar_idx_p4b](hist_ar_p4b)
+                    ar_idx_p4b += 1
+                return h_cur
+
+            for mem_i in range(len(self.dp_layers)):
+                h = _mix_ar_p4b(h)
+                h = h + self.dp_layers[mem_i](self.dp_norms[mem_i](h), h_lex=h_lex_chunk)
+                hist_ar_p4b.append(h)
+                h = _mix_ar_p4b(h)
+                h = h + self.mem_mlps[mem_i](self.mem_mlp_norms[mem_i](h))
+                hist_ar_p4b.append(h)
+            h = _mix_ar_p4b(h)
         else:
             for swa_i, blk in enumerate(self.swa_blocks):
                 h = _mix(h)
@@ -1382,5 +1442,124 @@ def build_calcite_v7_probe4_config(
         chunker_mode="hnet",
         hnet_d_ssm=hnet_d_ssm,
         hnet_ratio_weight=float(hnet_ratio_weight),
+        use_fast_kernels=True,
+    )
+
+
+def build_calcite_v7_probe4b_config(
+    arm: str = "pure_dp_hnet_v2",
+    tier_name: str = "S1_5M",
+    *,
+    store_max_entries: int | None = 1024,
+    n_h: int = 4,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """
+    Builds Probe 4B (`Via Negativa`: Pure Zero-SWA `4x DeltaProduct` + Forensic `HNetV2`) configs:
+    - `pure_dp_v5`: `4x DP(H=4, n_h=4) + SwiGLU + BlockAttnRes` (ZERO chunk SWA / trunk RoPE) + `CalciteV5Chunker`.
+    - `hnet_v2_swa_dp`: `4 SWA + 2 DP(H=5, n_h=4) + BlockAttnRes` + `HNetV2 (NoEngram, max_span=10, offset_emb, forced p=1)`.
+    - `pure_dp_hnet_v2`: `4x DP(H=4, n_h=4) + BlockAttnRes` + `HNetV2 (NoEngram)` — ZERO attention, ZERO RoPE,
+      ZERO frozen router, ZERO ByteEngram anywhere in the model (`~340.8 KB` 32K RAM).
+    """
+    arm_l = str(arm).lower()
+    if arm_l not in ("pure_dp_v5", "hnet_v2_swa_dp", "pure_dp_hnet_v2"):
+        raise ValueError(
+            f"Unknown Probe 4B arm `{arm}`: expected ('pure_dp_v5', 'hnet_v2_swa_dp', 'pure_dp_hnet_v2')"
+        )
+    nh = int(n_h)
+    if nh not in (1, 2, 3, 4):
+        raise ValueError(f"Unsupported n_h={nh}: expected one of (1, 2, 3, 4)")
+
+    is_pure_dp = arm_l in ("pure_dp_v5", "pure_dp_hnet_v2")
+    is_hnet_v2 = arm_l in ("hnet_v2_swa_dp", "pure_dp_hnet_v2")
+
+    if tier_name == "S1_5M":
+        d_model, n_heads, alpha_rank, out_gate_rank, store_latent = 256, 4, 24, 24, 64
+        if is_pure_dp:
+            trunk_mode = "p4b_pure_dp"
+            n_swa = 0
+            mem_after: tuple[int, ...] = (0, 1, 2, 3)
+            m_heads, m_dim = 4, 32
+            d_ff, mem_dff = 928, 928
+        else:
+            trunk_mode = "p3_mor_attnres"
+            n_swa = 4
+            mem_after = (1, 2)
+            m_heads, m_dim = 5, 32
+            d_ff, mem_dff = 560, 416
+        if is_hnet_v2:
+            chunker_mode, use_engram, hnet_d_ssm, b_dff, b_dim, max_u8 = "hnet", False, 256, 352, 32, 10
+        else:
+            chunker_mode, use_engram, hnet_d_ssm, b_dff, b_dim, max_u8 = "v5", True, 224, 256, 32, 16
+    elif tier_name == "S2_25M":
+        d_model, n_heads, alpha_rank, out_gate_rank, store_latent = 448, 7, 24, 24, 96
+        if is_pure_dp:
+            trunk_mode = "p4b_pure_dp"
+            n_swa = 0
+            mem_after = (0, 1, 2, 3, 4, 5)
+            m_heads, m_dim = 6, 32
+            d_ff, mem_dff = 1344, 1344
+        else:
+            trunk_mode = "p3_mor_attnres"
+            n_swa = 6
+            mem_after = (1, 3, 4)
+            m_heads, m_dim = 8, 32
+            d_ff, mem_dff = 1024, 896
+        if is_hnet_v2:
+            chunker_mode, use_engram, hnet_d_ssm, b_dff, b_dim, max_u8 = "hnet", False, 416, 512, 48, 10
+        else:
+            chunker_mode, use_engram, hnet_d_ssm, b_dff, b_dim, max_u8 = "v5", True, 384, 448, 48, 16
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+
+    eff_store_cap = int(store_max_entries) if store_max_entries is not None else None
+    if smoke:
+        d_model, n_heads, d_ff, mem_dff, b_dim, b_dff, hnet_d_ssm = 128, 2, 256, 224, 16, 128, 96
+        m_heads, m_dim = 4, 16
+        alpha_rank, out_gate_rank = 16, 16
+        eff_store_cap = min(eff_store_cap, 16) if eff_store_cap is not None else None
+
+    return CalciteV7Config(
+        vocab_size=259,
+        d_model=d_model,
+        n_heads=n_heads,
+        d_ff=d_ff,
+        mem_d_ff=mem_dff,
+        trunk_mode=trunk_mode,
+        n_swa_blocks=n_swa,
+        mem_after_swa=mem_after,
+        window_size=8,
+        mem_heads=m_heads,
+        mem_dim=m_dim,
+        n_h=nh,
+        alpha_rank=alpha_rank,
+        out_gate_rank=out_gate_rank,
+        dp_block_size=8,
+        byte_char_dim=b_dim,
+        byte_d_ff=b_dff,
+        byte_router_char_dim=16,
+        byte_router_hidden=96,
+        target_chunk_bytes=4.6,
+        max_chunk_bytes=10,
+        byte_chunk_mode="utf8",
+        max_utf8_bytes=max_u8,
+        use_static_m_cap=True,
+        pad_token_id=0,
+        byte_swa_window=24,
+        byte_swa_dim=64,
+        use_byte_engram=use_engram,
+        engram_slots=4096,
+        engram_dim=32,
+        dw_bottleneck_ratio=0.5,
+        use_dca=False,
+        use_semantic_store=True,
+        store_version="v3",
+        store_latent_dim=store_latent,
+        store_max_entries=eff_store_cap,
+        mor_max_passes=1,
+        chunker_mode=chunker_mode,
+        hnet_d_ssm=hnet_d_ssm,
+        hnet_ratio_weight=0.05 if is_hnet_v2 else 0.03,
+        hnet_v2=is_hnet_v2,
         use_fast_kernels=True,
     )

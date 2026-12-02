@@ -62,31 +62,37 @@ def _hnet_enforce_max_span_jit(
     valid_mask: torch.Tensor,
     can_fire: torch.Tensor,
     max_span: int,
-) -> tuple[torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     Enforces causal max-span safety strictly on `can_fire` bytes (`0.00%` mid-UTF8 cuts) and
-    returns `(b_mask, final_run_len)` for exact batch/prefill/step parity.
+    returns `(b_mask, forced_mask, offset_in_chunk, final_run_len)` for exact parity.
     """
     B, T = b_raw.shape
     b_out = torch.zeros_like(b_raw)
+    forced_out = torch.zeros_like(b_raw)
+    off_out = torch.zeros((B, T), device=b_raw.device, dtype=torch.long)
     run_len = torch.zeros((B,), device=b_raw.device, dtype=torch.long)
     span_lim = max(1, int(max_span))
     for t in range(T):
         if t == 0:
             fire = torch.ones((B,), device=b_raw.device, dtype=torch.bool)
             b_out[:, 0] = fire
+            off_out[:, 0] = 0
             run_len = torch.ones((B,), device=b_raw.device, dtype=torch.long)
         else:
             vt = valid_mask[:, t]
             cf = can_fire[:, t]
+            is_forced = cf & (~b_raw[:, t]) & (run_len >= span_lim)
             fire = cf & (b_raw[:, t] | (run_len >= span_lim))
             b_out[:, t] = fire
+            forced_out[:, t] = is_forced
+            off_out[:, t] = torch.where(fire, torch.zeros_like(run_len), run_len).clamp(0, span_lim)
             run_len = torch.where(
                 vt,
                 torch.where(fire, torch.ones_like(run_len), run_len + 1),
                 run_len,
             )
-    return b_out, run_len
+    return b_out, forced_out, off_out, run_len
 
 
 class CausalByteSSMBlock(nn.Module):
@@ -95,7 +101,13 @@ class CausalByteSSMBlock(nn.Module):
     decay gate -> ShortConv4 -> associative EMA scan -> RMSNorm * SiLU(g) -> out_proj`).
     """
 
-    def __init__(self, d_model: int, d_ssm: int, a_rank: int = 16):
+    def __init__(
+        self,
+        d_model: int,
+        d_ssm: int,
+        a_rank: int = 16,
+        tau_range: tuple[float, float] = (2.0, 32.0),
+    ):
         super().__init__()
         self.d_model = int(d_model)
         self.d_ssm = int(d_ssm)
@@ -108,7 +120,8 @@ class CausalByteSSMBlock(nn.Module):
         self.a_down = nn.Linear(self.d_model, self.a_rank, bias=False)
         self.a_up = nn.Linear(self.a_rank, self.d_ssm, bias=True)
         with torch.no_grad():
-            taus = torch.logspace(math.log10(2.0), math.log10(32.0), self.d_ssm)
+            t_lo, t_hi = float(tau_range[0]), float(tau_range[1])
+            taus = torch.logspace(math.log10(t_lo), math.log10(t_hi), self.d_ssm)
             a0 = torch.exp(-1.0 / taus).clamp(1e-4, 1.0 - 1e-4)
             self.a_up.bias.copy_(torch.log(a0 / (1.0 - a0)))
 
@@ -234,6 +247,7 @@ class HNetByteChunker(nn.Module):
         engram_slots: int = 4096,
         engram_dim: int = 32,
         ratio_loss_weight: float = 0.03,
+        hnet_v2: bool = False,
         use_fast_kernels: bool = True,
     ):
         super().__init__()
@@ -248,11 +262,13 @@ class HNetByteChunker(nn.Module):
         self.engram_slots = int(engram_slots)
         self.engram_dim = int(engram_dim)
         self.ratio_loss_weight = float(ratio_loss_weight)
+        self.hnet_v2 = bool(hnet_v2)
         self.use_fast_kernels = bool(use_fast_kernels)
 
         # Symmetric 2-layer causal SSM byte encoder + SwiGLU
+        enc_tau = (1.5, 16.0) if self.hnet_v2 else (2.0, 32.0)
         self.enc_blocks = nn.ModuleList(
-            [CausalByteSSMBlock(self.d_model, self.d_ssm) for _ in range(2)]
+            [CausalByteSSMBlock(self.d_model, self.d_ssm, tau_range=enc_tau) for _ in range(2)]
         )
         self.enc_mlp_norm = V5RMSNorm(self.d_model)
         self.enc_mlp = SwiGLU(self.d_model, int(byte_d_ff))
@@ -268,6 +284,13 @@ class HNetByteChunker(nn.Module):
 
         # Exact EMA dechunker + symmetric 2-layer causal SSM byte decoder + optional ByteEngram
         self.dechunk_norm = V5RMSNorm(self.d_model)
+        if self.hnet_v2:
+            self.byte_offset_emb: nn.Embedding | None = nn.Embedding(
+                self.max_utf8_bytes + 1, self.d_model
+            )
+            nn.init.normal_(self.byte_offset_emb.weight, std=0.02)
+        else:
+            self.byte_offset_emb = None
         self.dechunk_proj = nn.Linear(self.d_model, self.d_model, bias=False)
         with torch.no_grad():
             self.dechunk_proj.weight.mul_(0.5)
@@ -405,7 +428,9 @@ class HNetByteChunker(nn.Module):
 
         b_raw = (p_prob >= 0.5) & can_fire
         b_raw[:, 0] = True
-        b_mask, _ = _hnet_enforce_max_span_jit(b_raw, valid_mask, can_fire, self.max_utf8_bytes)
+        b_mask, forced_mask, offset_in_chunk, _ = _hnet_enforce_max_span_jit(
+            b_raw, valid_mask, can_fire, self.max_utf8_bytes
+        )
 
         chunk_counts_raw = b_mask.long().sum(dim=1)
         M_max = min(T, max(1, int(chunk_counts_raw.max().item())))
@@ -422,7 +447,17 @@ class HNetByteChunker(nn.Module):
             h_byte.contiguous().view(B * T, D).index_select(0, flat_pos).view(B, M_max, D)
             * chunk_mask_f
         )
-        p_chunk = torch.gather(p_prob, 1, gather_pos) * valid_chunk.to(acc)
+        if self.hnet_v2:
+            e_tok_chunk = (
+                e_tok.contiguous().view(B * T, D).index_select(0, flat_pos).view(B, M_max, D)
+                * chunk_mask_f
+            )
+            h_lex_chunk = 0.5 * z_in + 0.5 * e_tok_chunk
+            p_ema = torch.where(forced_mask, torch.ones_like(p_prob), p_prob)
+        else:
+            h_lex_chunk = z_in
+            p_ema = p_prob
+        p_chunk = torch.gather(p_ema, 1, gather_pos) * valid_chunk.to(acc)
 
         # H-Net Ratio Loss (arXiv:2507.07955 Eq. 10) strictly during training
         if self.training and T > 1:
@@ -462,13 +497,13 @@ class HNetByteChunker(nn.Module):
             h_byte=h_byte,
             c_win8=h_byte,
             slot_idx=slot_idx,
-            offset_in_chunk=slot_idx,
+            offset_in_chunk=offset_in_chunk if self.hnet_v2 else slot_idx,
             valid_chunk=valid_chunk,
             token_ids=token_ids,
             chunk_counts=chunk_counts,
             gather_pos=gather_pos,
         )
-        return z_in, z_in, ctx
+        return z_in, h_lex_chunk, ctx
 
     def decode_pre_mlp(self, z_hat: torch.Tensor, ctx: ChunkContext) -> torch.Tensor:
         B, T, D = ctx.h_byte.shape
@@ -490,6 +525,8 @@ class HNetByteChunker(nn.Module):
             c_conf = torch.where(ctx.b_mask, ctx.p_prob, 1.0 - ctx.p_prob)
             ste_c = (c_conf + (1.0 - c_conf).detach()).to(dt).unsqueeze(-1)
             z_normed = z_normed * ste_c
+        if self.byte_offset_emb is not None:
+            z_normed = z_normed + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
 
         dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
         for blk in self.dec_blocks:
@@ -576,7 +613,7 @@ class HNetByteChunker(nn.Module):
 
         b_raw = (p_prob >= 0.5) & can_fire
         b_raw[:, 0] = True
-        b_mask, final_run_len = _hnet_enforce_max_span_jit(
+        b_mask, forced_mask, offset_in_chunk, final_run_len = _hnet_enforce_max_span_jit(
             b_raw, valid_mask, can_fire, self.max_utf8_bytes
         )
         state.run_len.copy_(final_run_len)
@@ -602,7 +639,17 @@ class HNetByteChunker(nn.Module):
             h_byte.contiguous().view(T, D).index_select(0, flat_pos).view(1, M_valid, D)
             * chunk_mask_f
         )
-        p_chunk = torch.gather(p_prob, 1, gather_pos) * valid_chunk.to(acc)
+        if self.hnet_v2:
+            e_tok_chunk = (
+                e_tok.contiguous().view(T, D).index_select(0, flat_pos).view(1, M_valid, D)
+                * chunk_mask_f
+            )
+            h_lex_chunk = 0.5 * z_in + 0.5 * e_tok_chunk
+            p_ema = torch.where(forced_mask, torch.ones_like(p_prob), p_prob)
+        else:
+            h_lex_chunk = z_in
+            p_ema = p_prob
+        p_chunk = torch.gather(p_ema, 1, gather_pos) * valid_chunk.to(acc)
 
         ctx = ChunkContext(
             b_mask=b_mask,
@@ -612,13 +659,13 @@ class HNetByteChunker(nn.Module):
             h_byte=h_byte,
             c_win8=h_byte,
             slot_idx=slot_idx,
-            offset_in_chunk=slot_idx,
+            offset_in_chunk=offset_in_chunk if self.hnet_v2 else slot_idx,
             valid_chunk=valid_chunk,
             token_ids=token_ids,
             chunk_counts=chunk_counts,
             gather_pos=gather_pos,
         )
-        return z_in, z_in, ctx
+        return z_in, h_lex_chunk, ctx
 
     @torch.no_grad()
     def prefill_decode_pre_mlp_with_state(
@@ -643,7 +690,10 @@ class HNetByteChunker(nn.Module):
 
         flat_slot = ctx.slot_idx.reshape(-1)
         z_up = z_bar.contiguous().view(M_max, D).index_select(0, flat_slot).view(1, T, D).to(dt)
-        dec_in = ctx.h_byte + self.dechunk_proj(self.dechunk_norm(z_up))
+        z_normed = self.dechunk_norm(z_up)
+        if self.byte_offset_emb is not None:
+            z_normed = z_normed + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
+        dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
 
         for i, blk in enumerate(self.dec_blocks):
             dec_in, state.dec_s[i], state.dec_u_rings[i] = blk.prefill_with_state(
@@ -699,18 +749,26 @@ class HNetByteChunker(nn.Module):
         if state.step_idx == 0:
             vt = torch.ones_like(vt)
             fire_t = vt
+            offset_t = torch.zeros_like(state.run_len)
             state.run_len = torch.ones_like(state.run_len)
+            p_ema_t = p_t
         else:
             is_cont_t = self._utf8_cont_mask(token_t)
             can_fire_t = vt & (~is_cont_t)
+            is_forced_t = can_fire_t & (~(p_t >= 0.5)) & (state.run_len >= self.max_utf8_bytes)
             fire_t = can_fire_t & ((p_t >= 0.5) | (state.run_len >= self.max_utf8_bytes))
+            offset_t = torch.where(fire_t, torch.zeros_like(state.run_len), state.run_len).clamp(
+                0, self.max_utf8_bytes
+            )
             state.run_len = torch.where(
                 vt,
                 torch.where(fire_t, torch.ones_like(state.run_len), state.run_len + 1),
                 state.run_len,
             )
+            p_ema_t = torch.where(is_forced_t, torch.ones_like(p_t), p_t) if self.hnet_v2 else p_t
         state.step_idx += 1
-        return fire_t, p_t, h_byte_t, h_byte_t, h_byte_t, state.run_len, vt
+        h_lex_t = (0.5 * h_byte_t + 0.5 * e_tok_t) if self.hnet_v2 else h_byte_t
+        return fire_t, p_ema_t, h_byte_t, h_byte_t, h_lex_t, offset_t, vt
 
     @torch.no_grad()
     def decode_byte_step_pre_mlp(
@@ -723,7 +781,7 @@ class HNetByteChunker(nn.Module):
         offset_t: torch.Tensor,
         state: HNetStreamState,
     ) -> torch.Tensor:
-        del c_norm_t, offset_t
+        del c_norm_t
         dt = h_byte_t.dtype
         acc = _acc_dtype_for(dt)
 
@@ -733,7 +791,10 @@ class HNetByteChunker(nn.Module):
                 z_bar_new = pc * z_hat_new.to(acc) + (1.0 - pc) * state.cur_z_bar
                 state.cur_z_bar = torch.where(fire_t.unsqueeze(-1), z_bar_new, state.cur_z_bar)
 
-        dec_in = h_byte_t + self.dechunk_proj(self.dechunk_norm(state.cur_z_bar.to(dt)))
+        z_normed = self.dechunk_norm(state.cur_z_bar.to(dt))
+        if self.byte_offset_emb is not None:
+            z_normed = z_normed + self.byte_offset_emb(offset_t).to(dt)
+        dec_in = h_byte_t + self.dechunk_proj(z_normed)
         for i, blk in enumerate(self.dec_blocks):
             dec_in, state.dec_ptrs[i] = blk.step(
                 dec_in, state.dec_s[i], state.dec_u_rings[i], state.dec_ptrs[i]
