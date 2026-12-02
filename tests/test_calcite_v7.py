@@ -37,14 +37,18 @@ from calcite_v7 import (
     BoundedEpisodicAttention,
     CalciteV7LM,
     CalciteV7StreamEngine,
+    CausalByteSSMBlock,
     DensePtrV4Store,
     GatedDeltaProductLayer,
+    HNetByteChunker,
     MoRDepthRouter,
     SharedKVLocalSWABlock,
     StoreForwardDiagnostics,
+    associative_ema_scan,
     build_calcite_v7_probe2_config,
     build_calcite_v7_probe2a_config,
     build_calcite_v7_probe3_config,
+    build_calcite_v7_probe4_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
@@ -1651,3 +1655,282 @@ def test_v7_probe3_gate2_causality_dynamic_skip_and_stream_parity(arm: str):
             h_trunk_s = torch.stack(h_steps, dim=1)
         trunk_err64 = float((h_trunk_b - h_trunk_s).abs().max().item())
         assert trunk_err64 < 1e-12, f"Isolated Probe 3 MoR trunk FP64 parity failed: {trunk_err64:.3e}"
+
+
+# ---------------------------------------------------------------------------
+# Probe 4: H-Net Dynamic Chunking + 1-line UTF-8 Mask + A/B ByteEngram
+# ---------------------------------------------------------------------------
+
+
+def test_v7_probe4_associative_ema_and_byte_ssm_fp64_parity():
+    torch.manual_seed(401)
+    # 1. associative_ema_scan exactness (including a_t == 0.0 zero-NaN fwd+bwd)
+    B, L, D = 2, 37, 24
+    a = torch.sigmoid(torch.randn(B, L, D, dtype=torch.float64))
+    a[:, 0, :] = 0.0  # matches H-Net EMA m=0 (p_0 = 1.0 -> 1 - p_0 = 0.0)
+    a[:, 13, :5] = 0.0
+    a.requires_grad_(True)
+    b = torch.randn(B, L, D, dtype=torch.float64, requires_grad=True)
+
+    s_par = associative_ema_scan(a, b)
+    g_out = torch.randn_like(s_par)
+    (s_par * g_out).sum().backward()
+    assert a.grad is not None and torch.isfinite(a.grad).all()
+    assert b.grad is not None and torch.isfinite(b.grad).all()
+
+    # Compare against exact sequential recurrence
+    a2 = a.detach().clone().requires_grad_(True)
+    b2 = b.detach().clone().requires_grad_(True)
+    s_list = []
+    s_cur = torch.zeros(B, D, dtype=torch.float64)
+    for t in range(L):
+        s_cur = a2[:, t] * s_cur + b2[:, t]
+        s_list.append(s_cur)
+    s_seq = torch.stack(s_list, dim=1)
+    (s_seq * g_out).sum().backward()
+
+    assert float((s_par.detach() - s_seq.detach()).abs().max().item()) < 1e-13
+    assert float((a.grad - a2.grad).abs().max().item()) < 1e-12
+    assert float((b.grad - b2.grad).abs().max().item()) < 1e-12
+
+    # 2. CausalByteSSMBlock batch vs prefill+step FP64 parity (< 1e-12)
+    blk = CausalByteSSMBlock(d_model=64, d_ssm=48, a_rank=16).double().eval()
+    with torch.no_grad():
+        nn.init.normal_(blk.conv4.weight, std=0.2)
+        nn.init.normal_(blk.conv4.bias, std=0.05)
+    x = torch.randn(2, 41, 64, dtype=torch.float64)
+    with torch.no_grad():
+        y_batch = blk(x)
+        s_st = torch.zeros(2, 48, dtype=torch.float64)
+        ring_u = torch.zeros(2, 3, 48, dtype=torch.float64)
+        y_pre, s_st, ring_u = blk.prefill_with_state(x[:, :20], s_st, ring_u)
+        ptr = 0
+        outs = [y_pre]
+        for t in range(20, 41):
+            yt, ptr = blk.step(x[:, t], s_st, ring_u, ptr)
+            outs.append(yt.unsqueeze(1))
+        y_split = torch.cat(outs, dim=1)
+    err_ssm = float((y_batch - y_split).abs().max().item())
+    assert err_ssm < 1e-12, f"CausalByteSSMBlock FP64 split parity failed: {err_ssm:.3e}"
+
+
+def test_v7_probe4_hnet_utf8_zero_mid_cuts_ratio_loss_and_muon_routing():
+    from scripts.muon_opt import MuonAdamWHybrid
+
+    # 1. Exact iso-parameter budget vs P3 IsoParam (5,861,372) and between Engram / NoEngram
+    cfg_p3 = build_calcite_v7_probe3_config("isoparam_t1", "S1_5M", store_max_entries=1024)
+    p3_params = sum(p.numel() for p in CalciteV7LM(cfg_p3).parameters())
+
+    cfg_eng = build_calcite_v7_probe4_config(use_byte_engram=True, tier_name="S1_5M")
+    cfg_no = build_calcite_v7_probe4_config(use_byte_engram=False, tier_name="S1_5M")
+    m_eng = CalciteV7LM(cfg_eng)
+    m_no = CalciteV7LM(cfg_no)
+    assert isinstance(m_eng.byte_chunker, HNetByteChunker)
+    assert isinstance(m_no.byte_chunker, HNetByteChunker)
+
+    p_eng = sum(p.numel() for p in m_eng.parameters())
+    p_no = sum(p.numel() for p in m_no.parameters())
+    assert abs(p_eng - p3_params) / p3_params < 0.01, f"HNet_Engram param drift: {p_eng} vs {p3_params}"
+    assert abs(p_no - p3_params) / p3_params < 0.01, f"HNet_NoEngram param drift: {p_no} vs {p3_params}"
+    assert abs(p_no - p_eng) / p_eng < 0.01, f"A/B Engram param drift: {p_no} vs {p_eng}"
+
+    # 2. Zero H-Net router / SSM decay / conv4 / BlockAttnRes / store params in Muon
+    opt = MuonAdamWHybrid(
+        m_eng,
+        base_lr=1.8e-3,
+        weight_decay=0.04,
+        muon_lr_mult=6.0,
+        device="cpu",
+        woodbury_lr_mult=1.0,
+        protect_crystal=False,
+    )
+    muon_ids = {id(p) for g in opt.param_groups if g.get("is_muon", False) for p in g["params"]}
+    adamw_markers = (
+        "router_",
+        ".a_down.",
+        ".a_up.",
+        ".conv4.",
+        "attnres_",
+        "semantic_store.",
+    )
+    for nm, p in m_eng.named_parameters():
+        if any(k in nm for k in adamw_markers):
+            assert id(p) not in muon_ids, f"Probe 4 AdamW-only param `{nm}` leaked into Muon!"
+
+    # 3. Adversarial multilingual + 4-byte Emoji + PAD: exact 0 mid-UTF8 cuts in batch AND streaming
+    torch.manual_seed(405)
+    cfg_sm = build_calcite_v7_probe4_config(use_byte_engram=True, tier_name="S1_5M", smoke=True)
+    cfg_sm.use_fast_kernels = False
+    model = CalciteV7LM(cfg_sm)
+    adv_txt = "🚀🌌🧪😀🎉🔥 Привет мир! 東京日本語テスト αβγ∑∏∫ 𐍈 " * 4
+    ids_adv = [b + 3 for b in adv_txt.encode("utf-8")[:224]] + [0] * 16
+    xb_adv = torch.tensor([ids_adv], dtype=torch.long)
+
+    model.train()
+    model.zero_grad(set_to_none=True)
+    e_tok = model.tok_emb(xb_adv)
+    _, _, ctx = model.byte_chunker.encode_to_chunks(e_tok, xb_adv)
+    raw_b = (xb_adv - 3).clamp(min=0)
+    is_cont = (xb_adv >= 3) & ((raw_b & 0xC0) == 0x80)
+    mid_cuts_batch = int((ctx.b_mask[:, 1:] & is_cont[:, 1:]).sum().item())
+    assert mid_cuts_batch == 0, f"HNet batch made {mid_cuts_batch} mid-UTF8 cuts!"
+    assert 0.08 <= model.byte_chunker._last_fire_rate <= 0.60, (
+        f"Init fire rate out of healthy range [0.08, 0.60]: {model.byte_chunker._last_fire_rate:.3f}"
+    )
+
+    # Streaming 0 mid-UTF8 cuts check
+    model.eval()
+    st_ch = model.byte_chunker.init_stream_state(1, torch.device("cpu"), torch.float32)
+    fires_s = []
+    with torch.no_grad():
+        for t in range(xb_adv.size(1)):
+            ft, _, _, _, _, _, _ = model.byte_chunker.encode_byte_step(
+                xb_adv[:, t], model.tok_emb(xb_adv[:, t]), st_ch, compute_lex=False
+            )
+            fires_s.append(bool(ft[0].item()))
+    b_mask_s = torch.tensor([fires_s], dtype=torch.bool)
+    assert torch.equal(b_mask_s, ctx.b_mask), "Streaming b_mask diverged from batch b_mask!"
+    assert int((b_mask_s[:, 1:] & is_cont[:, 1:]).sum().item()) == 0
+
+    # 4. Ratio loss flows live grads into router_q/router_k, while semantic_store.last_sparsity_loss stays isolated
+    model.train()
+    model.zero_grad(set_to_none=True)
+    _ = model(xb_adv[:, :128])
+    assert model.byte_chunker.last_ratio_loss is not None
+    r_loss = model.get_sparsity_loss()
+    r_loss.backward()
+    assert model.byte_chunker.router_q.weight.grad is not None
+    assert float(model.byte_chunker.router_q.weight.grad.abs().max().item()) > 0.0
+    assert model.byte_chunker.router_k.weight.grad is not None
+    assert float(model.byte_chunker.router_k.weight.grad.abs().max().item()) > 0.0
+
+    # Store trunk isolation check (using semantic_store.last_sparsity_loss, NOT global ratio_loss)
+    model.zero_grad(set_to_none=True)
+    e_t = model.tok_emb(xb_adv[:, :128])
+    z_in, h_lex, ctx_i = model.byte_chunker.encode_to_chunks(e_t, xb_adv[:, :128])
+    h_t = model.swa_blocks[0](z_in)
+    u_w = torch.rand(1, h_t.size(1), 2)
+    u_q = torch.rand(1, h_t.size(1), 2)
+    assert model.semantic_store is not None
+    s_ctx = model.semantic_store.build_batch_store(h_t, u_w, u_q, ctx_i)
+    dec_pre = model.byte_chunker.decode_pre_mlp(h_t, ctx_i)
+    _, cp, ch, gc = model.semantic_store.read_batch(
+        dec_pre, s_ctx, ctx_i, u_q, model.tok_emb.weight
+    )
+    ml = model.semantic_store.compute_miss_logits(dec_pre, ch, gc)
+    store_only = cp.pow(2).sum() + ch.pow(2).sum() + gc.pow(2).sum() + ml.pow(2).sum()
+    if model.semantic_store.last_sparsity_loss is not None:
+        store_only = store_only + model.semantic_store.last_sparsity_loss
+    store_only.backward()
+    tok_g = 0.0 if model.tok_emb.weight.grad is None else float(model.tok_emb.weight.grad.abs().max().item())
+    assert tok_g == 0.0, f"SemanticStore leaked gradient into tok_emb: {tok_g:.3e}"
+
+
+@pytest.mark.parametrize("use_byte_engram", [True, False])
+def test_v7_probe4_full_model_gate2_causality_and_fp64_1e11_parity(use_byte_engram: bool):
+    torch.manual_seed(420 + int(use_byte_engram))
+    cfg = build_calcite_v7_probe4_config(
+        use_byte_engram=use_byte_engram,
+        tier_name="S1_5M",
+        store_max_entries=16,
+        smoke=True,
+    )
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+
+    # 1. Gate-2: 100% live finite Step-0 grads (NO frozen_utf8_router.pt!)
+    model.train()
+    model.zero_grad(set_to_none=True)
+    s_u = "Calcite v7 Probe 4 H-Net 1-phase: Привет мир! 東京 🚀 [Key Orion -> 76NT9F6M]. " * 3
+    enc = [b + 3 for b in s_u.encode("utf-8")[:160]]
+    xb_tr = torch.tensor([enc, enc[::-1]], dtype=torch.long)
+    logits = model(xb_tr)
+    loss = F.cross_entropy(logits[:, :-1].reshape(-1, cfg.vocab_size), xb_tr[:, 1:].reshape(-1))
+    loss = loss + 1.0 * model.get_sparsity_loss()
+    loss.backward()
+
+    dead = []
+    for nm, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if p.grad is None or not torch.isfinite(p.grad).all() or float(p.grad.abs().max().item()) == 0.0:
+            dead.append(nm)
+    assert not dead, f"Probe 4 (engram={use_byte_engram}) dead/non-finite Step-0 grads: {dead}"
+
+    # 2. Strict causality check
+    model.eval()
+    with torch.no_grad():
+        for dp in model.dp_layers:
+            nn.init.normal_(dp.conv_q.weight, std=0.2)
+            nn.init.normal_(dp.conv_k.weight, std=0.2)
+        assert isinstance(model.byte_chunker, HNetByteChunker)
+        for blk in list(model.byte_chunker.enc_blocks) + list(model.byte_chunker.dec_blocks):
+            nn.init.normal_(blk.conv4.weight, std=0.2)
+        assert model.semantic_store is not None
+        model.semantic_store.null_bias.fill_(0.0)
+        model.semantic_store.miss_fc2.weight.normal_(std=0.15)
+
+        xb_a = xb_tr[:, :128].clone()
+        xb_b = xb_a.clone()
+        xb_b[:, 72:] = ((xb_b[:, 72:] + 19) % 200) + 3
+        lg_a = model(xb_a).float()
+        lg_b = model(xb_b).float()
+        caus_err = float((lg_a[:, :72] - lg_b[:, :72]).abs().max().item())
+    assert caus_err < 2e-6, f"Probe 4 (engram={use_byte_engram}) causality violation: {caus_err:.3e}"
+
+    # 3. Full + split streaming parity (B=1,2 FP32) + O(1) RAM invariance
+    s1 = "Calcite v7 Probe 4 H-Net stream one: Привет мир! 東京 2026 [Vault Orion -> 76NT9F6M]. " * 4
+    s2 = "Unsynced Probe 4 stream item two: 漢字 🚀 Sector Vega cipher #9Z4Q2L8P! " * 4
+    e1 = [b + 3 for b in s1.encode("utf-8")[:224]]
+    e2 = [b + 3 for b in s2.encode("utf-8")[:224]]
+
+    for bs in (1, 2):
+        xb = torch.tensor([e1] if bs == 1 else [e1, e2], dtype=torch.long)
+        with torch.inference_mode():
+            lg_batch = model(xb).float()
+            eng = CalciteV7StreamEngine(model)
+            lg_full, _ = eng.prefill(xb, return_all_logits=True)
+            full_err = float((lg_batch - lg_full.float()).abs().max().item())
+            arg_full = float((lg_batch.argmax(-1) == lg_full.float().argmax(-1)).float().mean().item())
+
+            st_sp = eng.init_state(batch_size=bs, device=xb.device, dtype=model.tok_emb.weight.dtype)
+            outs_sp = [eng.prefill(xb[:, :112], state=st_sp, return_all_logits=True)[0]]
+            for t in range(112, 224):
+                lt, st_sp = eng.step(xb[:, t], st_sp)
+                outs_sp.append(lt.unsqueeze(1))
+            lg_sp = torch.cat(outs_sp, dim=1).float()
+            sp_err = float((lg_batch - lg_sp).abs().max().item())
+            arg_sp = float((lg_batch.argmax(-1) == lg_sp.argmax(-1)).float().mean().item())
+
+        assert full_err < 2e-5, f"Probe 4 (eng={use_byte_engram}, B={bs}) full parity: {full_err:.3e}"
+        assert sp_err < 2e-5, f"Probe 4 (eng={use_byte_engram}, B={bs}) split parity: {sp_err:.3e}"
+        assert arg_full == 1.0 and arg_sp == 1.0
+
+    xb_1 = torch.tensor([e1], dtype=torch.long)
+    xb_1k = torch.cat([xb_1] * 4, dim=1)
+    eng = CalciteV7StreamEngine(model)
+    with torch.inference_mode():
+        _, st_128 = eng.prefill(xb_1k[:, :128])
+        _, st_896 = eng.prefill(xb_1k)
+    assert st_128.memory_bytes() == st_896.memory_bytes()
+    cfg_kb = compute_v7_state_cache_kb(
+        cfg, 32768, dtype_bytes=model.tok_emb.weight.element_size(), int_bytes=8
+    )
+    assert abs(st_896.memory_bytes() / 1024.0 - cfg_kb) < 0.05
+
+    # 4. FULL-MODEL CPU FP64 B=1 full AND split parity < 1e-11 (zero Byte-SWA float32 RoPE drift!)
+    model_64 = model.double().eval()
+    eng_64 = CalciteV7StreamEngine(model_64)
+    with torch.inference_mode():
+        lg_b64 = model_64(xb_1[:, :160])
+        lg_f64, _ = eng_64.prefill(xb_1[:, :160], return_all_logits=True)
+        st64 = eng_64.init_state(1, torch.device("cpu"), torch.float64)
+        outs64 = [eng_64.prefill(xb_1[:, :80], state=st64, return_all_logits=True)[0]]
+        for t in range(80, 160):
+            lt, st64 = eng_64.step(xb_1[:, t], st64)
+            outs64.append(lt.unsqueeze(1))
+        lg_s64 = torch.cat(outs64, dim=1)
+    err_f64 = float((lg_b64 - lg_f64).abs().max().item())
+    err_s64 = float((lg_b64 - lg_s64).abs().max().item())
+    assert err_f64 < 1e-11, f"Probe 4 (eng={use_byte_engram}) FP64 full parity failed: {err_f64:.3e}"
+    assert err_s64 < 1e-11, f"Probe 4 (eng={use_byte_engram}) FP64 split parity failed: {err_s64:.3e}"

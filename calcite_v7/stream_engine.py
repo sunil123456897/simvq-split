@@ -18,13 +18,14 @@ from calcite_v5.semantic_store import SemanticStoreStreamState
 
 from .delta_product import DeltaProductStreamState
 from .episodic_attn import EpisodicKVStreamState
+from .hnet_chunker import HNetStreamState
 from .model import CalciteV7Config, CalciteV7LM
 from .recurrent import rms_match
 
 
 @dataclass
 class CalciteV7StreamState:
-    chunker: ChunkerV5StreamState
+    chunker: ChunkerV5StreamState | HNetStreamState
     swa_k_rings: List[torch.Tensor]
     swa_v_rings: List[torch.Tensor]
     dp_states: List[DeltaProductStreamState]

@@ -30,6 +30,7 @@ from simvq_split.baselines import SwiGLU
 from .delta_product import GatedDeltaProductLayer
 from .dense_ptr import DensePtrV4Store
 from .episodic_attn import BoundedEpisodicAttentionBlock
+from .hnet_chunker import HNetByteChunker
 from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, rms_match
 
 
@@ -90,6 +91,9 @@ class CalciteV7Config:
     mor_tau: float = 0.35
     mor_budget_weight: float = 0.02
     loopcd_omega: float = 0.0
+    chunker_mode: str = "v5"
+    hnet_d_ssm: int = 224
+    hnet_ratio_weight: float = 0.03
     use_fast_kernels: bool = True
 
 
@@ -102,27 +106,48 @@ class CalciteV7LM(nn.Module):
         self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.d_model)
         nn.init.normal_(self.tok_emb.weight, std=0.02)
 
-        self.byte_chunker = CalciteV5Chunker(
-            vocab_size=cfg.vocab_size,
-            d_model=cfg.d_model,
-            d_byte=cfg.byte_char_dim,
-            d_rchar=cfg.byte_router_char_dim,
-            r_hidden=cfg.byte_router_hidden,
-            byte_d_ff=cfg.byte_d_ff,
-            target_chunk_bytes=cfg.target_chunk_bytes,
-            max_chunk_bytes=cfg.max_chunk_bytes,
-            pad_token_id=cfg.pad_token_id,
-            byte_chunk_mode=cfg.byte_chunk_mode,
-            max_utf8_bytes=cfg.max_utf8_bytes,
-            use_static_m_cap=cfg.use_static_m_cap,
-            byte_swa_window=cfg.byte_swa_window,
-            byte_swa_dim=cfg.byte_swa_dim,
-            use_byte_engram=cfg.use_byte_engram,
-            engram_slots=cfg.engram_slots,
-            engram_dim=cfg.engram_dim,
-            dw_bottleneck_ratio=cfg.dw_bottleneck_ratio,
-            use_fast_kernels=cfg.use_fast_kernels,
-        )
+        self.chunker_mode = str(cfg.chunker_mode)
+        if self.chunker_mode == "hnet":
+            self.byte_chunker: CalciteV5Chunker | HNetByteChunker = HNetByteChunker(
+                vocab_size=cfg.vocab_size,
+                d_model=cfg.d_model,
+                d_ssm=cfg.hnet_d_ssm,
+                byte_d_ff=cfg.byte_d_ff,
+                target_chunk_bytes=cfg.target_chunk_bytes,
+                max_utf8_bytes=cfg.max_utf8_bytes,
+                pad_token_id=cfg.pad_token_id,
+                use_byte_engram=cfg.use_byte_engram,
+                engram_slots=cfg.engram_slots,
+                engram_dim=cfg.engram_dim,
+                ratio_loss_weight=cfg.hnet_ratio_weight,
+                use_fast_kernels=cfg.use_fast_kernels,
+            )
+        elif self.chunker_mode == "v5":
+            self.byte_chunker = CalciteV5Chunker(
+                vocab_size=cfg.vocab_size,
+                d_model=cfg.d_model,
+                d_byte=cfg.byte_char_dim,
+                d_rchar=cfg.byte_router_char_dim,
+                r_hidden=cfg.byte_router_hidden,
+                byte_d_ff=cfg.byte_d_ff,
+                target_chunk_bytes=cfg.target_chunk_bytes,
+                max_chunk_bytes=cfg.max_chunk_bytes,
+                pad_token_id=cfg.pad_token_id,
+                byte_chunk_mode=cfg.byte_chunk_mode,
+                max_utf8_bytes=cfg.max_utf8_bytes,
+                use_static_m_cap=cfg.use_static_m_cap,
+                byte_swa_window=cfg.byte_swa_window,
+                byte_swa_dim=cfg.byte_swa_dim,
+                use_byte_engram=cfg.use_byte_engram,
+                engram_slots=cfg.engram_slots,
+                engram_dim=cfg.engram_dim,
+                dw_bottleneck_ratio=cfg.dw_bottleneck_ratio,
+                use_fast_kernels=cfg.use_fast_kernels,
+            )
+        else:
+            raise ValueError(
+                f"Unknown chunker_mode `{self.chunker_mode}`: expected ('v5', 'hnet')"
+            )
 
         self.trunk_mode = str(cfg.trunk_mode)
         if self.trunk_mode == "p2_3to1_episodic":
@@ -423,6 +448,8 @@ class CalciteV7LM(nn.Module):
             total = total + self.semantic_store.last_sparsity_loss
         if self._last_mor_loss is not None:
             total = total + self._last_mor_loss
+        if self.byte_chunker.last_ratio_loss is not None:
+            total = total + self.byte_chunker.last_ratio_loss
         return total
 
     def set_loopcd_omega(self, omega: float) -> None:
@@ -784,19 +811,29 @@ def compute_v7_state_cache_kb(
         + cfg.d_model * acc_bytes
     )
 
-    d_byte = min(cfg.byte_char_dim, cfg.d_model)
-    d_dw = resolve_dw_dim(cfg.d_model, cfg.dw_bottleneck_ratio)
-    chunker_b = (
-        7 * d_byte * dtype_bytes
-        + 3 * cfg.byte_router_char_dim * dtype_bytes
-        + 32 * 4
-        + 4
-        + 2 * cfg.d_model * dtype_bytes
-        + 27 * d_dw * dtype_bytes
-        + 2 * cfg.byte_swa_window * cfg.byte_swa_dim * dtype_bytes
-        + ((3 * int_bytes) if cfg.use_byte_engram else 0)
-        + 4 * int_bytes
-    )
+    if str(cfg.chunker_mode) == "hnet":
+        chunker_b = (
+            4 * int(cfg.hnet_d_ssm) * acc_bytes
+            + 4 * 3 * int(cfg.hnet_d_ssm) * dtype_bytes
+            + 24 * acc_bytes
+            + cfg.d_model * acc_bytes
+            + int_bytes
+            + ((3 * int_bytes) if cfg.use_byte_engram else 0)
+        )
+    else:
+        d_byte = min(cfg.byte_char_dim, cfg.d_model)
+        d_dw = resolve_dw_dim(cfg.d_model, cfg.dw_bottleneck_ratio)
+        chunker_b = (
+            7 * d_byte * dtype_bytes
+            + 3 * cfg.byte_router_char_dim * dtype_bytes
+            + 32 * 4
+            + 4
+            + 2 * cfg.d_model * dtype_bytes
+            + 27 * d_dw * dtype_bytes
+            + 2 * cfg.byte_swa_window * cfg.byte_swa_dim * dtype_bytes
+            + ((3 * int_bytes) if cfg.use_byte_engram else 0)
+            + 4 * int_bytes
+        )
 
     store_b = 0
     if cfg.use_semantic_store:
@@ -1249,5 +1286,101 @@ def build_calcite_v7_probe3_config(
         mor_tau=float(mor_tau),
         mor_budget_weight=float(mor_budget_weight),
         loopcd_omega=float(loopcd_omega),
+        use_fast_kernels=True,
+    )
+
+
+def build_calcite_v7_probe4_config(
+    use_byte_engram: bool = True,
+    tier_name: str = "S1_5M",
+    *,
+    store_max_entries: int | None = 1024,
+    n_h: int = 4,
+    hnet_ratio_weight: float = 0.03,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """
+    Builds Probe 4 (`H-Net Dynamic Chunking` + 1-line UTF-8 mask, iso-parameter A/B
+    `ByteEngram` vs `NoEngram`) on our Probe 3 champion trunk (`BlockAttnRes` + `DP n_h=4`
+    + `SharedKVLocalSWABlock` + `DensePtr v3 Ring1024`, zero `frozen_utf8_router.pt`).
+    """
+    nh = int(n_h)
+    if nh not in (1, 2, 3, 4):
+        raise ValueError(f"Unsupported n_h={nh}: expected one of (1, 2, 3, 4)")
+
+    if tier_name == "S1_5M":
+        d_model, n_heads, d_ff, mem_dff, n_swa, mem_after, m_heads, m_dim = (
+            256,
+            4,
+            560,
+            416,
+            4,
+            (1, 2),
+            5,
+            32,
+        )
+        alpha_rank, out_gate_rank, store_latent = 24, 24, 64
+        if use_byte_engram:
+            hnet_d_ssm, b_dff = 224, 256
+        else:
+            hnet_d_ssm, b_dff = 256, 352
+    elif tier_name == "S2_25M":
+        d_model, n_heads, d_ff, mem_dff, n_swa, mem_after, m_heads, m_dim = (
+            448,
+            7,
+            1024,
+            896,
+            6,
+            (1, 3, 4),
+            8,
+            32,
+        )
+        alpha_rank, out_gate_rank, store_latent = 24, 24, 96
+        if use_byte_engram:
+            hnet_d_ssm, b_dff = 384, 448
+        else:
+            hnet_d_ssm, b_dff = 416, 512
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+
+    eff_store_cap = int(store_max_entries) if store_max_entries is not None else None
+    if smoke:
+        d_model, n_heads, d_ff, mem_dff, b_dff, hnet_d_ssm = 128, 2, 256, 224, 128, 96
+        m_heads, m_dim = 4, 16
+        alpha_rank, out_gate_rank = 16, 16
+        eff_store_cap = min(eff_store_cap, 16) if eff_store_cap is not None else None
+
+    return CalciteV7Config(
+        vocab_size=259,
+        d_model=d_model,
+        n_heads=n_heads,
+        d_ff=d_ff,
+        mem_d_ff=mem_dff,
+        trunk_mode="p3_mor_attnres",
+        n_swa_blocks=n_swa,
+        mem_after_swa=mem_after,
+        window_size=8,
+        mem_heads=m_heads,
+        mem_dim=m_dim,
+        n_h=nh,
+        alpha_rank=alpha_rank,
+        out_gate_rank=out_gate_rank,
+        dp_block_size=8,
+        byte_d_ff=b_dff,
+        target_chunk_bytes=4.6,
+        max_utf8_bytes=16,
+        pad_token_id=0,
+        use_byte_engram=bool(use_byte_engram),
+        engram_slots=4096,
+        engram_dim=32,
+        use_dca=False,
+        use_semantic_store=True,
+        store_version="v3",
+        store_latent_dim=store_latent,
+        store_max_entries=eff_store_cap,
+        mor_max_passes=1,
+        chunker_mode="hnet",
+        hnet_d_ssm=hnet_d_ssm,
+        hnet_ratio_weight=float(hnet_ratio_weight),
         use_fast_kernels=True,
     )
