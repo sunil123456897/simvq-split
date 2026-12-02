@@ -33,18 +33,29 @@ if str(ROOT_DIR) not in sys.path:
 
 from calcite_v5 import CalciteV5LM, build_calcite_v5_tier_config
 from calcite_v7 import (
+    BlockAttnRes,
     BoundedEpisodicAttention,
     CalciteV7LM,
     CalciteV7StreamEngine,
     DensePtrV4Store,
+    GatedDeltaProductLayer,
+    MoRDepthRouter,
+    SharedKVLocalSWABlock,
     StoreForwardDiagnostics,
     build_calcite_v7_probe2_config,
     build_calcite_v7_probe2a_config,
+    build_calcite_v7_probe3_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
+    rms_match,
 )
-from calcite_v7.delta_product import _CheckpointedDPMatrixScanFn, _dp_block_scan_jit
+from calcite_v7.delta_product import (
+    _CheckpointedDPMatrixScanFn,
+    _CheckpointedDPMatrixScanWithHistFn,
+    _dp_block_scan_jit,
+)
+from calcite_v7.dp_triton import dp_matrix_scan_triton_with_hist, is_dp_triton_available
 from calcite_v7.episodic_attn import _compute_kv_ring_lifetime_jit
 
 
@@ -1267,3 +1278,376 @@ def test_v7_probe2a_gate2_100pct_live_grads_causality_and_stream_parity(
         assert abs(st_1024.memory_bytes() / 1024.0 - cfg_kb) < 0.05, (
             f"Probe 2A live RAM ({st_1024.memory_bytes()/1024.0:.2f} KB) != formula ({cfg_kb:.2f} KB)"
         )
+
+
+# ---------------------------------------------------------------------------
+# Probe 3: Middle-Cycle MoR + Pass-1 Commit/Read-Only + BlockAttnRes + LoopCD
+# ---------------------------------------------------------------------------
+
+
+def test_v7_probe3_dp_triton_hist_and_readonly_fp64_parity():
+    # 1. Isolated FP64 Pass-1 Commit + Read-Only Passes 2..3 exact parity + zero state mutation
+    torch.manual_seed(301)
+    dp = GatedDeltaProductLayer(
+        d_model=64,
+        mem_heads=4,
+        mem_dim=16,
+        n_h=4,
+        alpha_rank=16,
+        out_gate_rank=16,
+        block_size=4,
+        use_fast_kernels=False,
+    ).double().eval()
+    with torch.no_grad():
+        nn.init.normal_(dp.conv_q.weight, std=0.2)
+        nn.init.normal_(dp.conv_k.weight, std=0.2)
+
+    B, M, D = 2, 19, 64
+    x1 = torch.randn(B, M, D, dtype=torch.float64)
+    h_lex = torch.randn(B, M, D, dtype=torch.float64)
+    x2 = torch.randn(B, M, D, dtype=torch.float64)
+    x3 = torch.randn(B, M, D, dtype=torch.float64)
+
+    with torch.no_grad():
+        y1_b, s_hist = dp.forward_commit(x1, h_lex=h_lex, need_s_hist=True)
+        assert s_hist is not None and s_hist.shape == (B, M, 4, 16, 16)
+        y2_b = dp.forward_readonly(x2, s_hist)
+        y3_b = dp.forward_readonly(x3, s_hist)
+
+        st = dp.init_stream_state(B, torch.device("cpu"), torch.float64)
+        y1_s, y2_s, y3_s = [], [], []
+        for t in range(M):
+            y1_t = dp.step(x1[:, t], h_lex[:, t], st)
+            s_snap = st.S_mat.clone()
+            rz_snap = st.ring_z.clone()
+            rs_snap = st.running_z_sum.clone()
+            sc_snap = st.step_count
+            y2_t = dp.read_only_step(x2[:, t], st)
+            y3_t = dp.read_only_step(x3[:, t], st)
+            assert torch.equal(st.S_mat, s_snap), "read_only_step mutated S_mat!"
+            assert torch.equal(st.ring_z, rz_snap), "read_only_step mutated ring_z!"
+            assert torch.equal(st.running_z_sum, rs_snap), "read_only_step mutated running_z_sum!"
+            assert st.step_count == sc_snap, "read_only_step mutated step_count!"
+            y1_s.append(y1_t)
+            y2_s.append(y2_t)
+            y3_s.append(y3_t)
+
+        err1 = float((y1_b - torch.stack(y1_s, dim=1)).abs().max().item())
+        err2 = float((y2_b - torch.stack(y2_s, dim=1)).abs().max().item())
+        err3 = float((y3_b - torch.stack(y3_s, dim=1)).abs().max().item())
+    assert err1 < 1e-12, f"DP commit FP64 parity failed: {err1:.3e}"
+    assert err2 < 1e-12, f"DP readonly pass-2 FP64 parity failed: {err2:.3e}"
+    assert err3 < 1e-12, f"DP readonly pass-3 FP64 parity failed: {err3:.3e}"
+
+    # 2. Triton `dp_matrix_scan_triton_with_hist` forward + backward parity (when CUDA available)
+    if torch.cuda.is_available() and is_dp_triton_available(torch.device("cuda"), 32, 4):
+        dev = torch.device("cuda")
+        torch.manual_seed(302)
+        M_t, BH_t, nh_t, D_t = 17, 8, 4, 32
+        q = F.normalize(torch.randn(M_t, BH_t, D_t, device=dev, dtype=torch.float32), dim=-1).requires_grad_(True)
+        k = F.normalize(torch.randn(M_t, BH_t, nh_t, D_t, device=dev, dtype=torch.float32), dim=-1).requires_grad_(True)
+        v = torch.randn(M_t, BH_t, nh_t, D_t, device=dev, dtype=torch.float32).requires_grad_(True)
+        a = torch.sigmoid(torch.randn(M_t, BH_t, D_t, device=dev, dtype=torch.float32)).requires_grad_(True)
+        b = (2.0 * torch.sigmoid(torch.randn(M_t, BH_t, nh_t, device=dev, dtype=torch.float32))).requires_grad_(True)
+
+        out_tr, u_tr, sh_tr = dp_matrix_scan_triton_with_hist(q, k, v, b, a, Bc=8)
+        go = torch.randn_like(out_tr)
+        (out_tr * go).sum().backward()
+        g_tr = [t.grad.detach().clone() for t in (q, k, v, b, a)]
+
+        q2, k2, v2, b2, a2 = [t.detach().clone().requires_grad_(True) for t in (q, k, v, b, a)]
+        out_ref, u_ref, sh_ref = _CheckpointedDPMatrixScanWithHistFn.apply(q2, k2, v2, b2, a2, 8)
+        (out_ref * go).sum().backward()
+        g_ref = [t.grad.detach().clone() for t in (q2, k2, v2, b2, a2)]
+
+        assert float((out_tr - out_ref).abs().max().item()) < 1e-5
+        assert float((u_tr - u_ref).abs().max().item()) < 1e-5
+        assert float((sh_tr - sh_ref).abs().max().item()) < 1e-5
+        for idx, (gt, gr) in enumerate(zip(g_tr, g_ref)):
+            err_g = float((gt - gr).abs().max().item())
+            assert err_g < 2e-4, f"Triton hist backward grad[{idx}] drift: {err_g:.3e}"
+
+
+def test_v7_probe3_shared_kv_swa_and_block_attnres_fp64_parity():
+    torch.manual_seed(305)
+    # 1. SharedKVLocalSWABlock commit + readonly FP64 parity + zero ring mutation
+    blk = SharedKVLocalSWABlock(d_model=64, n_heads=4, d_ff=128, window_size=8).double().eval()
+    B, M, D = 2, 21, 64
+    x1 = torch.randn(B, M, D, dtype=torch.float64)
+    x2 = torch.randn(B, M, D, dtype=torch.float64)
+    with torch.no_grad():
+        y1_b, k_st, v_st = blk.forward_commit(x1)
+        y2_b = blk.forward_readonly(x2, k_st, v_st)
+
+        k_ring = torch.zeros(B, 8, 4, 16, dtype=torch.float64)
+        v_ring = torch.zeros(B, 8, 4, 16, dtype=torch.float64)
+        y1_s, y2_s = [], []
+        for pos in range(M):
+            y1_t, k_ring, v_ring = blk.step_commit(x1[:, pos], k_ring, v_ring, pos)
+            kr_snap, vr_snap = k_ring.clone(), v_ring.clone()
+            y2_t = blk.step_readonly(x2[:, pos], k_ring, v_ring, pos)
+            assert torch.equal(k_ring, kr_snap), "step_readonly mutated k_ring!"
+            assert torch.equal(v_ring, vr_snap), "step_readonly mutated v_ring!"
+            y1_s.append(y1_t)
+            y2_s.append(y2_t)
+
+        err1 = float((y1_b - torch.stack(y1_s, dim=1)).abs().max().item())
+        err2 = float((y2_b - torch.stack(y2_s, dim=1)).abs().max().item())
+    assert err1 < 1e-12, f"SharedKV SWA commit FP64 parity failed: {err1:.3e}"
+    assert err2 < 1e-12, f"SharedKV SWA readonly FP64 parity failed: {err2:.3e}"
+
+    # 2. BlockAttnRes live Step-0 grads + rms_match exact norm + MoRDepthRouter exact 0 skipping
+    ar = BlockAttnRes(d_model=64)
+    s0 = torch.randn(2, 8, 64, requires_grad=True)
+    s1 = torch.randn(2, 8, 64, requires_grad=True)
+    s2 = torch.randn(2, 8, 64, requires_grad=True)
+    out_ar = ar([s0, s1, s2])
+    out_ar.pow(2).sum().backward()
+    assert ar.query.grad is not None and float(ar.query.grad.abs().max().item()) > 0.0
+    assert (
+        ar.key_norm.weight.grad is not None
+        and float(ar.key_norm.weight.grad.abs().max().item()) > 0.0
+    )
+
+    x_cd = torch.randn(2, 8, 64, dtype=torch.float64) * 3.0
+    ref_cd = torch.randn(2, 8, 64, dtype=torch.float64) * 0.5
+    matched_exact = rms_match(x_cd, ref_cd, eps=1e-12)
+    rms_me = torch.sqrt(matched_exact.pow(2).mean(dim=-1) + 1e-12)
+    rms_re = torch.sqrt(ref_cd.pow(2).mean(dim=-1) + 1e-12)
+    assert float((rms_me - rms_re).abs().max().item()) < 1e-10
+    matched_def = rms_match(x_cd, ref_cd)
+    rms_md = torch.sqrt(matched_def.pow(2).mean(dim=-1) + 1e-6)
+    rms_rd = torch.sqrt(ref_cd.pow(2).mean(dim=-1) + 1e-6)
+    assert float((rms_md - rms_rd).abs().max().item()) < 5e-6
+
+    router = MoRDepthRouter(d_model=64, tau=0.35, init_bias=-4.0)
+    with torch.no_grad():
+        p_low, g_low = router(torch.zeros(2, 8, 64))
+    assert float(p_low.max().item()) < 0.35
+    assert float(g_low.abs().max().item()) == 0.0, "MoRDepthRouter failed exact 0.0 skipping!"
+
+
+def test_v7_probe3_mor_zero_byte_ram_delta_param_budget_and_muon_routing():
+    from scripts.muon_opt import MuonAdamWHybrid
+
+    v5_ref = CalciteV5LM(build_calcite_v5_tier_config("S1_5M", use_semantic_store=True))
+    v5_params = sum(p.numel() for p in v5_ref.parameters())
+
+    cfg_iso = build_calcite_v7_probe3_config("isoparam_t1", "S1_5M", store_max_entries=1024)
+    cfg_mor = build_calcite_v7_probe3_config("mor_t3", "S1_5M", store_max_entries=1024)
+    cfg_flp = build_calcite_v7_probe3_config("isoflop_t1", "S1_5M", store_max_entries=1024)
+
+    m_iso = CalciteV7LM(cfg_iso)
+    m_mor = CalciteV7LM(cfg_mor)
+    m_flp = CalciteV7LM(cfg_flp)
+
+    p_iso = sum(p.numel() for p in m_iso.parameters())
+    p_mor = sum(p.numel() for p in m_mor.parameters())
+    assert abs(p_iso - v5_params) / v5_params < 0.015
+    assert abs(p_mor - v5_params) / v5_params < 0.015
+    assert len(m_flp.swa_blocks) == 7 and len(m_flp.dp_layers) == 4
+
+    # Exact +0 B streaming RAM delta between MoR T=3 and IsoParam T=1!
+    st_iso = CalciteV7StreamEngine(m_iso).init_state(1, torch.device("cpu"), torch.bfloat16)
+    st_mor = CalciteV7StreamEngine(m_mor).init_state(1, torch.device("cpu"), torch.bfloat16)
+    assert st_mor.memory_bytes() == st_iso.memory_bytes(), (
+        f"MoR added streaming RAM! {st_mor.memory_bytes()} vs {st_iso.memory_bytes()}"
+    )
+    kb_formula = compute_v7_state_cache_kb(cfg_mor, 32768, dtype_bytes=2, int_bytes=8)
+    assert abs(st_mor.memory_bytes() / 1024.0 - kb_formula) < 0.05
+
+    # Zero MoR / BlockAttnRes / pass_emb / semantic_store params in Muon
+    opt = MuonAdamWHybrid(
+        m_mor,
+        base_lr=1.8e-3,
+        weight_decay=0.04,
+        muon_lr_mult=6.0,
+        device="cpu",
+        woodbury_lr_mult=1.0,
+        protect_crystal=False,
+    )
+    muon_ids = {id(p) for g in opt.param_groups if g.get("is_muon", False) for p in g["params"]}
+    adamw_prefixes = (
+        "semantic_store.",
+        "mor_routers.",
+        "attnres_",
+        "pass_emb",
+    )
+    for nm, p in m_mor.named_parameters():
+        if nm.startswith(adamw_prefixes):
+            assert id(p) not in muon_ids, f"Probe 3 control param `{nm}` leaked into Muon!"
+
+
+@pytest.mark.parametrize("arm", ["isoparam_t1", "mor_t3", "isoflop_t1"])
+def test_v7_probe3_gate2_causality_dynamic_skip_and_stream_parity(arm: str):
+    torch.manual_seed(320 + len(arm))
+    cfg = build_calcite_v7_probe3_config(arm, "S1_5M", store_max_entries=16, smoke=True)
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+    router_p = ROOT_DIR / "benchmarks" / "phase_l_v2" / "frozen_utf8_router.pt"
+    if router_p.is_file():
+        model.byte_chunker.load_frozen_router(
+            torch.load(router_p, map_location="cpu", weights_only=True)
+        )
+    else:
+        model.byte_chunker.lock_router(True)
+
+    # 1. Gate-2: 100% live finite gradients on Step 0 + 0% mid-UTF8 cuts
+    model.train()
+    model.zero_grad(set_to_none=True)
+    s_u = "Calcite v7 Probe 3 MoR+AttnRes: Привет мир! Tokyo 東京 🚀 [Key Orion -> 76NT9F6M]. " * 3
+    enc = [b + 3 for b in s_u.encode("utf-8")[:160]]
+    xb_tr = torch.tensor([enc, enc[::-1]], dtype=torch.long)
+    logits = model(xb_tr)
+    loss = F.cross_entropy(logits[:, :-1].reshape(-1, cfg.vocab_size), xb_tr[:, 1:].reshape(-1))
+    loss = loss + 1.0 * model.get_sparsity_loss()
+    loss.backward()
+
+    dead = []
+    for nm, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if p.grad is None or not torch.isfinite(p.grad).all() or float(p.grad.abs().max().item()) == 0.0:
+            dead.append(nm)
+    assert not dead, f"Probe 3 ({arm}) dead/non-finite Step-0 grads: {dead}"
+
+    # 2. Strict causality check
+    model.eval()
+    with torch.no_grad():
+        for dp in model.dp_layers:
+            nn.init.normal_(dp.conv_q.weight, std=0.2)
+            nn.init.normal_(dp.conv_k.weight, std=0.2)
+        assert model.semantic_store is not None
+        model.semantic_store.null_bias.fill_(0.0)
+        model.semantic_store.miss_fc2.weight.normal_(std=0.15)
+        if arm == "mor_t3":
+            # Force a genuine mix of T=1 (skip P2+P3), T=2 (skip P3), and T=3 chunks!
+            nn.init.normal_(model.mor_routers[0].proj.weight, std=1.2)
+            model.mor_routers[0].proj.bias.fill_(-0.55)
+            nn.init.normal_(model.mor_routers[1].proj.weight, std=1.2)
+            model.mor_routers[1].proj.bias.fill_(-0.65)
+
+        xb_a = xb_tr[:, :128].clone()
+        xb_b = xb_a.clone()
+        xb_b[:, 72:] = ((xb_b[:, 72:] + 19) % 200) + 3
+        lg_a = model(xb_a).float()
+        lg_b = model(xb_b).float()
+        caus_err = float((lg_a[:, :72] - lg_b[:, :72]).abs().max().item())
+    assert caus_err < 2e-6, f"Probe 3 ({arm}) causality violation: {caus_err:.3e}"
+
+    # 3. Full + split streaming parity (B=1,2 FP32) + LoopCD-Hidden + exact FP64 B=1 (< 1e-11)
+    s1 = "Calcite v7 Probe 3 stream item one: Привет мир! 東京 2026 [Vault Orion -> 76NT9F6M]. " * 4
+    s2 = "Unsynced Probe 3 stream item two: 漢字 🚀 Sector Vega cipher #9Z4Q2L8P! " * 4
+    e1 = [b + 3 for b in s1.encode("utf-8")[:224]]
+    e2 = [b + 3 for b in s2.encode("utf-8")[:224]]
+
+    omegas = (0.0, 0.25) if arm == "mor_t3" else (0.0,)
+    for omega in omegas:
+        model.set_loopcd_omega(omega)
+        for bs in (1, 2):
+            xb = torch.tensor([e1] if bs == 1 else [e1, e2], dtype=torch.long)
+            with torch.inference_mode():
+                lg_batch = model(xb).float()
+                if arm == "mor_t3" and bs == 2 and omega == 0.0:
+                    # Confirm mixed dynamic skipping actually exercised both skipped & active chunks
+                    assert 0.05 < model._last_mor_p2_active_frac < 0.95, (
+                        f"Expected mixed P2 skipping, got active_frac={model._last_mor_p2_active_frac:.3f}"
+                    )
+                eng = CalciteV7StreamEngine(model)
+                lg_full, _ = eng.prefill(xb, return_all_logits=True)
+                full_err = float((lg_batch - lg_full.float()).abs().max().item())
+                arg_full = float((lg_batch.argmax(-1) == lg_full.float().argmax(-1)).float().mean().item())
+
+                st_sp = eng.init_state(batch_size=bs, device=xb.device, dtype=model.tok_emb.weight.dtype)
+                outs_sp = [eng.prefill(xb[:, :112], state=st_sp, return_all_logits=True)[0]]
+                for t in range(112, 224):
+                    lt, st_sp = eng.step(xb[:, t], st_sp)
+                    outs_sp.append(lt.unsqueeze(1))
+                lg_sp = torch.cat(outs_sp, dim=1).float()
+                sp_err = float((lg_batch - lg_sp).abs().max().item())
+                arg_sp = float((lg_batch.argmax(-1) == lg_sp.argmax(-1)).float().mean().item())
+
+            assert full_err < 2e-5, f"Probe 3 ({arm}, w={omega}, B={bs}) full parity: {full_err:.3e}"
+            assert sp_err < 2e-5, f"Probe 3 ({arm}, w={omega}, B={bs}) split parity: {sp_err:.3e}"
+            assert arg_full == 1.0 and arg_sp == 1.0
+
+    # 4. O(1) RAM invariance + full-model CPU FP64 parity (< 1e-11) on mor_t3 (with omega=0.25!)
+    if arm == "mor_t3":
+        xb_1 = torch.tensor([e1], dtype=torch.long)
+        xb_1k = torch.cat([xb_1] * 4, dim=1)
+        eng = CalciteV7StreamEngine(model)
+        with torch.inference_mode():
+            _, st_128 = eng.prefill(xb_1k[:, :128])
+            _, st_896 = eng.prefill(xb_1k)
+        assert st_128.memory_bytes() == st_896.memory_bytes()
+        cfg_kb = compute_v7_state_cache_kb(
+            cfg, 32768, dtype_bytes=model.tok_emb.weight.element_size(), int_bytes=8
+        )
+        assert abs(st_896.memory_bytes() / 1024.0 - cfg_kb) < 0.05
+
+        model_64 = model.double().eval()
+        eng_64 = CalciteV7StreamEngine(model_64)
+        with torch.inference_mode():
+            lg_b64 = model_64(xb_1[:, :160])
+            lg_f64, _ = eng_64.prefill(xb_1[:, :160], return_all_logits=True)
+            st64 = eng_64.init_state(1, torch.device("cpu"), torch.float64)
+            outs64 = [eng_64.prefill(xb_1[:, :80], state=st64, return_all_logits=True)[0]]
+            for t in range(80, 160):
+                lt, st64 = eng_64.step(xb_1[:, t], st64)
+                outs64.append(lt.unsqueeze(1))
+            lg_s64 = torch.cat(outs64, dim=1)
+        err_f64 = float((lg_b64 - lg_f64).abs().max().item())
+        err_s64 = float((lg_b64 - lg_s64).abs().max().item())
+        assert err_f64 < 1e-11, f"Probe 3 MoR FP64 full parity failed: {err_f64:.3e}"
+        # Frozen `calcite_v5.chunker` byte_swa uses float32 RoPE cache (~2.3e-8 on split byte steps)
+        assert err_s64 < 1e-7, f"Probe 3 MoR FP64 split parity failed: {err_s64:.3e}"
+
+        # Isolated Probe-3 MoR trunk (`_step_backbone` vs batch trunk, omega=0.25, mixed T=1/2/3): < 1e-12!
+        with torch.inference_mode():
+            e_t = model_64.tok_emb(xb_1[:, :160])
+            z_in64, h_lex64, _ = model_64.byte_chunker.encode_to_chunks(e_t, xb_1[:, :160])
+            B_c, M_c, _ = z_in64.shape
+            h_pre = model_64.swa_blocks[0](z_in64)
+            bh_b = [z_in64, h_pre]
+            h_c = model_64.attnres_pre_pass[0](bh_b) + model_64.pass_emb[0].to(torch.float64)
+            h_c, k1, v1 = model_64.swa_blocks[1].forward_commit(h_c)
+            dp0_o, s0 = model_64.dp_layers[0].forward_commit(
+                model_64.dp_norms[0](h_c), h_lex=h_lex64, need_s_hist=True
+            )
+            h_c = h_c + dp0_o
+            h_c = h_c + model_64.mem_mlps[0](model_64.mem_mlp_norms[0](h_c))
+            h_c, k2, v2 = model_64.swa_blocks[2].forward_commit(h_c)
+            dp1_o, s1 = model_64.dp_layers[1].forward_commit(
+                model_64.dp_norms[1](h_c), h_lex=h_lex64, need_s_hist=True
+            )
+            h_c = h_c + dp1_o
+            h_c = h_c + model_64.mem_mlps[1](model_64.mem_mlp_norms[1](h_c))
+            m1_b = h_c
+            mp_b = m1_b
+            bh_b.append(m1_b)
+            cg_b = torch.ones((B_c, M_c, 1), dtype=torch.float64)
+            for p_i in range(1, int(cfg.mor_max_passes)):
+                _, gr_b = model_64.mor_routers[p_i - 1](mp_b)
+                cg_b = cg_b * gr_b
+                hi_b = model_64.attnres_pre_pass[p_i](bh_b) + model_64.pass_emb[p_i].to(torch.float64)
+                hp_b = model_64.swa_blocks[1].forward_readonly(hi_b, k1, v1)
+                hp_b = hp_b + model_64.dp_layers[0].forward_readonly(model_64.dp_norms[0](hp_b), s0)
+                hp_b = hp_b + model_64.mem_mlps[0](model_64.mem_mlp_norms[0](hp_b))
+                hp_b = model_64.swa_blocks[2].forward_readonly(hp_b, k2, v2)
+                hp_b = hp_b + model_64.dp_layers[1].forward_readonly(model_64.dp_norms[1](hp_b), s1)
+                hp_b = hp_b + model_64.mem_mlps[1](model_64.mem_mlp_norms[1](hp_b))
+                mc_b = mp_b + cg_b * (hp_b - mp_b)
+                bh_b.append(mc_b)
+                mp_b = mc_b
+            bh_b[-1] = rms_match(mp_b + float(cfg.loopcd_omega) * (mp_b - m1_b), mp_b)
+            bh_b.append(model_64.swa_blocks[3](model_64.attnres_pre_coda(bh_b)))
+            h_trunk_b = model_64.attnres_final(bh_b)
+
+            st_tr = eng_64.init_state(1, torch.device("cpu"), torch.float64)
+            h_steps = []
+            for t_c in range(M_c):
+                ht_c, _, _ = eng_64._step_backbone(z_in64[:, t_c], h_lex64[:, t_c], st_tr)
+                h_steps.append(ht_c)
+            h_trunk_s = torch.stack(h_steps, dim=1)
+        trunk_err64 = float((h_trunk_b - h_trunk_s).abs().max().item())
+        assert trunk_err64 < 1e-12, f"Isolated Probe 3 MoR trunk FP64 parity failed: {trunk_err64:.3e}"

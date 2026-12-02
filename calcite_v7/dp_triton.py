@@ -58,6 +58,7 @@ if _HAS_TRITON:
         out_ptr,
         u_ptr,
         S_starts_ptr,
+        S_hist_ptr,
         M_len,
         n_blocks,
         BH,
@@ -65,6 +66,7 @@ if _HAS_TRITON:
         BLOCK_D: tl.constexpr,
         N_H: tl.constexpr,
         Bc: tl.constexpr,
+        STORE_HIST: tl.constexpr,
     ):
         bh = tl.program_id(0).to(tl.int64)
         BH_i64 = tl.cast(BH, tl.int64)
@@ -109,6 +111,10 @@ if _HAS_TRITON:
                         r = v_eff - p
                         u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
                         S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+
+                    if STORE_HIST:
+                        hist_off = (m_i64 * BH_i64 + bh) * stride_mat + mat_offs
+                        tl.store(S_hist_ptr + hist_off, S, mask=m2)
 
                     y = tl.sum(S * qm[None, :], axis=1)
                     tl.store(out_ptr + vec_off, y, mask=m1)
@@ -291,6 +297,7 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
             out = torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32)
             u_m = torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32)
             S_starts = torch.empty((n_blocks, BH, D, D), device=q_m.device, dtype=torch.float32)
+            dummy_hist = S_starts
 
             _dp_fwd_triton_kernel[(BH,)](
                 q_f,
@@ -301,6 +308,7 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
                 out,
                 u_m,
                 S_starts,
+                dummy_hist,
                 M_len,
                 n_blocks,
                 BH,
@@ -308,6 +316,7 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
                 BLOCK_D=BLOCK_D,
                 N_H=N_H,
                 Bc=Bc_i,
+                STORE_HIST=False,
                 num_warps=num_warps,
             )
 
@@ -375,3 +384,83 @@ def dp_matrix_scan_triton(
     Bc: int = 8,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     return _TritonDPMatrixScanFn.apply(q_m, k_m, v_m, b_m, a_m, int(Bc))
+
+
+class _TritonDPMatrixScanWithHistFn(torch.autograd.Function):
+    @staticmethod
+    def forward(
+        ctx,
+        q_m: torch.Tensor,
+        k_m: torch.Tensor,
+        v_m: torch.Tensor,
+        b_m: torch.Tensor,
+        a_m: torch.Tensor,
+        Bc: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        _ensure_triton_cuda_env()
+        with torch.amp.autocast(q_m.device.type, enabled=False):
+            M_len, BH, D = q_m.shape
+            N_H = k_m.shape[2]
+            q_f = q_m.float().contiguous()
+            k_f = k_m.float().contiguous()
+            v_f = v_m.float().contiguous()
+            b_f = b_m.float().contiguous()
+            a_f = a_m.float().contiguous()
+
+            Bc_i = int(Bc)
+            n_blocks = max(1, (M_len + Bc_i - 1) // Bc_i)
+            BLOCK_D = triton.next_power_of_2(D)
+            num_warps = 4 if BLOCK_D <= 32 else 8
+
+            out = torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32)
+            u_m = torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32)
+            S_starts = torch.empty((n_blocks, BH, D, D), device=q_m.device, dtype=torch.float32)
+            S_hist = torch.empty((M_len, BH, D, D), device=q_m.device, dtype=torch.float32)
+
+            _dp_fwd_triton_kernel[(BH,)](
+                q_f,
+                k_f,
+                v_f,
+                b_f,
+                a_f,
+                out,
+                u_m,
+                S_starts,
+                S_hist,
+                M_len,
+                n_blocks,
+                BH,
+                D=D,
+                BLOCK_D=BLOCK_D,
+                N_H=N_H,
+                Bc=Bc_i,
+                STORE_HIST=True,
+                num_warps=num_warps,
+            )
+
+        ctx.save_for_backward(q_f, k_f, v_f, b_f, a_f, S_starts)
+        ctx.Bc = Bc_i
+        ctx.N_H = N_H
+        ctx.mark_non_differentiable(u_m, S_hist)
+        return out, u_m, S_hist
+
+    @staticmethod
+    def backward(
+        ctx,
+        grad_out: torch.Tensor,
+        grad_u: torch.Tensor | None,
+        grad_s_hist: torch.Tensor | None,
+    ):
+        del grad_s_hist
+        return _TritonDPMatrixScanFn.backward(ctx, grad_out, grad_u)
+
+
+def dp_matrix_scan_triton_with_hist(
+    q_m: torch.Tensor,
+    k_m: torch.Tensor,
+    v_m: torch.Tensor,
+    b_m: torch.Tensor,
+    a_m: torch.Tensor,
+    Bc: int = 8,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    return _TritonDPMatrixScanWithHistFn.apply(q_m, k_m, v_m, b_m, a_m, int(Bc))

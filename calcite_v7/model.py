@@ -1,5 +1,5 @@
 """
-Calcite v7 Language Model (`calcite_v7/model.py`, Probes 1 & 2).
+Calcite v7 Language Model (`calcite_v7/model.py`, Probes 1, 2 & 3).
 
 - Probe 1 (`trunk_mode="p1_swa_dp"`): replaces `UnifiedHouseholderWoodburyLayer` with
   `GatedDeltaProductLayer` (`n_h in {2, 4}` Householder reflections + KDA channel-wise
@@ -8,6 +8,10 @@ Calcite v7 Language Model (`calcite_v7/model.py`, Probes 1 & 2).
   layers : `1` In-Trunk `BoundedEpisodicAttention` over `[Null Sink U Local W U Evicted KV Ring]`)
   with detached `SemanticStore`, JL keys, `fuse_logits`, `compute_miss_logits`, and `LocalSWA(8)`
   completely disabled.
+- Probe 3 (`trunk_mode="p3_mor_attnres"`): native recurrent depth (`Middle-Cycle MoR`
+  `T in {1..3}` with `Pass-1 Commit / Read-Only Passes 2..T`, `+0 B` streaming RAM) +
+  Kimi `BlockAttnRes` depth aggregation + test-time `LoopCD-Hidden`, alongside `isoParam`
+  and `isoFLOP` `T=1` controls.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from simvq_split.baselines import SwiGLU
 from .delta_product import GatedDeltaProductLayer
 from .dense_ptr import DensePtrV4Store
 from .episodic_attn import BoundedEpisodicAttentionBlock
+from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, rms_match
 
 
 @dataclass
@@ -80,6 +85,11 @@ class CalciteV7Config:
     store_latent_dim: int = 64
     store_n_heads: int | None = None
     store_head_dim: int = 32
+    mor_max_passes: int = 1
+    mor_target_passes: float = 2.0
+    mor_tau: float = 0.35
+    mor_budget_weight: float = 0.02
+    loopcd_omega: float = 0.0
     use_fast_kernels: bool = True
 
 
@@ -270,13 +280,104 @@ class CalciteV7LM(nn.Module):
                 placement[swa_i] = mem_i
             self._mem_at_swa = tuple(placement)
             n_dca_stages = cfg.n_swa_blocks + 2 * n_mem
+        elif self.trunk_mode == "p3_mor_attnres":
+            if int(cfg.mor_max_passes) < 1:
+                raise ValueError(f"mor_max_passes must be >= 1, got {cfg.mor_max_passes}")
+            self.swa_blocks = nn.ModuleList(
+                [
+                    SharedKVLocalSWABlock(
+                        cfg.d_model,
+                        cfg.n_heads,
+                        int(cfg.d_ff),
+                        window_size=cfg.window_size,
+                    )
+                    for _ in range(cfg.n_swa_blocks)
+                ]
+            )
+            n_mem = len(cfg.mem_after_swa)
+            modes = [
+                "fast_mid" if i == 0 else ("mid_slow" if i == n_mem - 1 else "multiband")
+                for i in range(n_mem)
+            ]
+            self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.dp_layers = nn.ModuleList(
+                [
+                    GatedDeltaProductLayer(
+                        d_model=cfg.d_model,
+                        mem_heads=cfg.mem_heads,
+                        mem_dim=cfg.mem_dim,
+                        n_h=cfg.n_h,
+                        alpha_rank=cfg.alpha_rank,
+                        out_gate_rank=cfg.out_gate_rank,
+                        timescale_mode=modes[i],
+                        block_size=cfg.dp_block_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for i in range(n_mem)
+                ]
+            )
+            self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.mem_mlps = nn.ModuleList(
+                [SwiGLU(cfg.d_model, int(cfg.mem_d_ff)) for _ in range(n_mem)]
+            )
+            self.bea_blocks = nn.ModuleList([])
+            n_dca_stages = 0
+
+            if int(cfg.mor_max_passes) == 1:
+                placement_p3: list[int] = [-1] * cfg.n_swa_blocks
+                for mem_i, swa_i in enumerate(cfg.mem_after_swa):
+                    if swa_i < 0 or swa_i >= cfg.n_swa_blocks:
+                        raise ValueError(
+                            f"mem_after_swa index {swa_i} out of range [0, {cfg.n_swa_blocks})"
+                        )
+                    if placement_p3[swa_i] != -1:
+                        raise ValueError(f"Duplicate mem_after_swa index {swa_i}")
+                    placement_p3[swa_i] = mem_i
+                self._mem_at_swa = tuple(placement_p3)
+                n_ar_stages = cfg.n_swa_blocks + 2 * n_mem
+                self.attnres_mixers = nn.ModuleList(
+                    [BlockAttnRes(cfg.d_model) for _ in range(n_ar_stages)]
+                )
+                self.pass_emb: nn.Parameter | None = None
+                self.mor_routers = nn.ModuleList([])
+                self.attnres_pre_pass = nn.ModuleList([])
+                self.attnres_pre_coda: BlockAttnRes | None = None
+                self.attnres_final: BlockAttnRes | None = None
+            else:
+                if cfg.n_swa_blocks != 4 or tuple(cfg.mem_after_swa) != (1, 2):
+                    raise ValueError(
+                        "Middle-Cycle MoR (`mor_max_passes > 1`) requires "
+                        "n_swa_blocks=4 and mem_after_swa=(1, 2)"
+                    )
+                t_max = int(cfg.mor_max_passes)
+                self._mem_at_swa = ()
+                self.attnres_mixers = nn.ModuleList([])
+                self.pass_emb = nn.Parameter(
+                    torch.randn(t_max, cfg.d_model, dtype=torch.float32) * 0.02
+                )
+                self.mor_routers = nn.ModuleList(
+                    [MoRDepthRouter(cfg.d_model, tau=cfg.mor_tau) for _ in range(t_max - 1)]
+                )
+                self.attnres_pre_pass = nn.ModuleList(
+                    [BlockAttnRes(cfg.d_model) for _ in range(t_max)]
+                )
+                self.attnres_pre_coda = BlockAttnRes(cfg.d_model)
+                self.attnres_final = BlockAttnRes(cfg.d_model)
         else:
             raise ValueError(
                 f"Unknown trunk_mode `{self.trunk_mode}`: expected "
-                "('p1_swa_dp', 'p2_3to1_episodic', 'p2a_bea_dp_ptr')"
+                "('p1_swa_dp', 'p2_3to1_episodic', 'p2a_bea_dp_ptr', 'p3_mor_attnres')"
             )
 
-        if cfg.use_dca:
+        if self.trunk_mode != "p3_mor_attnres":
+            self.attnres_mixers = nn.ModuleList([])
+            self.pass_emb = None
+            self.mor_routers = nn.ModuleList([])
+            self.attnres_pre_pass = nn.ModuleList([])
+            self.attnres_pre_coda = None
+            self.attnres_final = None
+
+        if cfg.use_dca and self.trunk_mode != "p3_mor_attnres":
             self.dca_mixers = nn.ModuleList(
                 [
                     DeepCrossAttentionMix(cfg.d_model, max_depth=depth)
@@ -311,18 +412,30 @@ class CalciteV7LM(nn.Module):
 
         self.last_chunk_query_surprise: torch.Tensor | None = None
         self.last_chunk_write_surprise: torch.Tensor | None = None
+        self._last_mor_loss: torch.Tensor | None = None
+        self._last_mor_avg_passes: float = 1.0
+        self._last_mor_p2_active_frac: float = 0.0
+        self._last_mor_p3_active_frac: float = 0.0
 
     def get_sparsity_loss(self) -> torch.Tensor:
+        total = self.tok_emb.weight.new_zeros((), dtype=torch.float32)
         if self.semantic_store is not None and self.semantic_store.last_sparsity_loss is not None:
-            return self.semantic_store.last_sparsity_loss
-        return self.tok_emb.weight.new_zeros((), dtype=torch.float32)
+            total = total + self.semantic_store.last_sparsity_loss
+        if self._last_mor_loss is not None:
+            total = total + self._last_mor_loss
+        return total
+
+    def set_loopcd_omega(self, omega: float) -> None:
+        """Zero-retraining test-time toggle for `LoopCD-Hidden` hidden extrapolation."""
+        self.cfg.loopcd_omega = float(omega)
 
     def set_fast_kernels(self, enabled: bool) -> None:
         flag = bool(enabled)
         self.use_fast_kernels = flag
         self.byte_chunker.use_fast_kernels = flag
         for blk in self.swa_blocks:
-            blk.attn.use_fast_kernels = flag
+            if hasattr(blk.attn, "use_fast_kernels"):
+                blk.attn.use_fast_kernels = flag
         for dp in self.dp_layers:
             dp.use_fast_kernels = flag
 
@@ -338,6 +451,11 @@ class CalciteV7LM(nn.Module):
     ) -> torch.Tensor | tuple[torch.Tensor, StoreForwardDiagnostics]:
         e_tok = self.tok_emb(token_ids)
         z_in, h_lex_chunk, ctx = self.byte_chunker.encode_to_chunks(e_tok, token_ids)
+
+        self._last_mor_loss = None
+        self._last_mor_avg_passes = 1.0
+        self._last_mor_p2_active_frac = 0.0
+        self._last_mor_p3_active_frac = 0.0
 
         h = z_in
         use_dca = self.dca_mixers is not None
@@ -423,6 +541,117 @@ class CalciteV7LM(nn.Module):
             h = self.bea_blocks[1](h, u_dp=u_stage_p, valid_chunk=ctx.valid_chunk)
             if use_dca:
                 hist.append(h)
+        elif self.trunk_mode == "p3_mor_attnres":
+            if int(self.cfg.mor_max_passes) == 1:
+                hist_ar: list[torch.Tensor] = [h]
+                ar_idx = 0
+
+                def _mix_ar(h_cur: torch.Tensor) -> torch.Tensor:
+                    nonlocal ar_idx
+                    if len(hist_ar) >= 2:
+                        h_cur = self.attnres_mixers[ar_idx](hist_ar)
+                        ar_idx += 1
+                    return h_cur
+
+                for swa_i, blk in enumerate(self.swa_blocks):
+                    h = _mix_ar(h)
+                    h = blk(h)
+                    hist_ar.append(h)
+
+                    mem_i = self._mem_at_swa[swa_i]
+                    if mem_i >= 0:
+                        h = _mix_ar(h)
+                        h = h + self.dp_layers[mem_i](
+                            self.dp_norms[mem_i](h), h_lex=h_lex_chunk
+                        )
+                        hist_ar.append(h)
+                        h = _mix_ar(h)
+                        h = h + self.mem_mlps[mem_i](self.mem_mlp_norms[mem_i](h))
+                        hist_ar.append(h)
+                h = _mix_ar(h)
+            else:
+                assert (
+                    self.pass_emb is not None
+                    and self.attnres_pre_coda is not None
+                    and self.attnres_final is not None
+                )
+                B_c, M_c, _ = h.shape
+                acc_dt = torch.float64 if h.dtype == torch.float64 else torch.float32
+
+                # Prelude (1x SWA)
+                h_pre = self.swa_blocks[0](h)
+                block_hist: list[torch.Tensor] = [h, h_pre]
+
+                # Pass 1 (Commit): writes SWA_1, DP_0, SWA_2, DP_1 states once
+                h_cur = self.attnres_pre_pass[0](block_hist) + self.pass_emb[0].to(h.dtype)
+                h_cur, k1, v1 = self.swa_blocks[1].forward_commit(h_cur)
+                dp0_o, s0 = self.dp_layers[0].forward_commit(
+                    self.dp_norms[0](h_cur), h_lex=h_lex_chunk, need_s_hist=True
+                )
+                assert s0 is not None
+                h_cur = h_cur + dp0_o
+                h_cur = h_cur + self.mem_mlps[0](self.mem_mlp_norms[0](h_cur))
+
+                h_cur, k2, v2 = self.swa_blocks[2].forward_commit(h_cur)
+                dp1_o, s1 = self.dp_layers[1].forward_commit(
+                    self.dp_norms[1](h_cur), h_lex=h_lex_chunk, need_s_hist=True
+                )
+                assert s1 is not None
+                h_cur = h_cur + dp1_o
+                h_cur = h_cur + self.mem_mlps[1](self.mem_mlp_norms[1](h_cur))
+
+                m_1 = h_cur
+                m_prev = m_1
+                block_hist.append(m_1)
+
+                # Passes 2..T (Read-Only, MoR-gated)
+                cum_p = torch.ones((B_c, M_c, 1), device=h.device, dtype=acc_dt)
+                cum_g = torch.ones((B_c, M_c, 1), device=h.device, dtype=acc_dt)
+                exp_passes = torch.ones((B_c, M_c, 1), device=h.device, dtype=acc_dt)
+                valid_f = ctx.valid_chunk.to(acc_dt).unsqueeze(-1)
+                valid_denom = valid_f.sum().clamp_min(1.0)
+                active_fracs: list[float] = []
+
+                for p in range(1, int(self.cfg.mor_max_passes)):
+                    p_cont, g_raw = self.mor_routers[p - 1](m_prev)
+                    cum_p = cum_p * p_cont
+                    cum_g = cum_g * g_raw
+                    exp_passes = exp_passes + cum_p
+
+                    h_in = self.attnres_pre_pass[p](block_hist) + self.pass_emb[p].to(h.dtype)
+                    hp = self.swa_blocks[1].forward_readonly(h_in, k1, v1)
+                    hp = hp + self.dp_layers[0].forward_readonly(self.dp_norms[0](hp), s0)
+                    hp = hp + self.mem_mlps[0](self.mem_mlp_norms[0](hp))
+                    hp = self.swa_blocks[2].forward_readonly(hp, k2, v2)
+                    hp = hp + self.dp_layers[1].forward_readonly(self.dp_norms[1](hp), s1)
+                    hp = hp + self.mem_mlps[1](self.mem_mlp_norms[1](hp))
+
+                    m_cur = m_prev + cum_g.to(m_prev.dtype) * (hp - m_prev)
+                    block_hist.append(m_cur)
+                    m_prev = m_cur
+                    with torch.no_grad():
+                        act = ((cum_g.squeeze(-1) > 0.0) & ctx.valid_chunk).to(acc_dt).sum()
+                        active_fracs.append(float((act / valid_denom).item()))
+
+                exp_passes_mean = (exp_passes * valid_f).sum() / valid_denom
+                self._last_mor_loss = (
+                    float(self.cfg.mor_budget_weight)
+                    * (exp_passes_mean - float(self.cfg.mor_target_passes)).pow(2)
+                ).to(torch.float32)
+                self._last_mor_avg_passes = float(exp_passes_mean.detach().item())
+                self._last_mor_p2_active_frac = active_fracs[0] if len(active_fracs) >= 1 else 0.0
+                self._last_mor_p3_active_frac = active_fracs[1] if len(active_fracs) >= 2 else 0.0
+
+                if float(self.cfg.loopcd_omega) != 0.0:
+                    m_cd = rms_match(
+                        m_prev + float(self.cfg.loopcd_omega) * (m_prev - m_1), m_prev
+                    )
+                    block_hist[-1] = m_cd
+
+                # Coda (1x SWA) + final BlockAttnRes readout
+                h_coda = self.swa_blocks[3](self.attnres_pre_coda(block_hist))
+                block_hist.append(h_coda)
+                h = self.attnres_final(block_hist)
         else:
             for swa_i, blk in enumerate(self.swa_blocks):
                 h = _mix(h)
@@ -881,5 +1110,144 @@ def build_calcite_v7_probe2a_config(
         use_semantic_store=True,
         store_version="v4",
         store_max_entries=eff_store_cap,
+        use_fast_kernels=True,
+    )
+
+
+def build_calcite_v7_probe3_config(
+    arm: str = "mor_t3",
+    tier_name: str = "S1_5M",
+    *,
+    store_max_entries: int | None = 1024,
+    n_h: int = 4,
+    mor_target_passes: float = 2.0,
+    mor_tau: float = 0.35,
+    mor_budget_weight: float = 0.02,
+    loopcd_omega: float = 0.0,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """
+    Builds Probe 3 (`Middle-Cycle MoR + BlockAttnRes + LoopCD-Hidden`) configs on `v7-P1 n_h=4`:
+    - `isoparam_t1`: `T=1`, `4 SWA + 2 DP(n_h=4)` + `BlockAttnRes` (param-matched to `5.83M`, `347.14 KB`).
+    - `mor_t3`: `T in {1..3}`, `4 SWA + 2 DP(n_h=4)` + `Pass-1 Commit / Read-Only Passes 2..T`
+      + `BlockAttnRes` + `LoopCD-Hidden` (exact `+0 B` RAM vs `isoparam_t1`).
+    - `isoflop_t1`: `T=1`, deeper unique trunk `7 SWA + 4 DP(n_h=4)` + `BlockAttnRes`
+      matching `mor_t3` worst-case full-unroll training FLOPs (`~16.2M` FLOPs/chunk).
+    """
+    arm_l = str(arm).lower()
+    if arm_l not in ("isoparam_t1", "mor_t3", "isoflop_t1"):
+        raise ValueError(
+            f"Unknown Probe 3 arm `{arm}`: expected ('isoparam_t1', 'mor_t3', 'isoflop_t1')"
+        )
+    nh = int(n_h)
+    if nh not in (1, 2, 3, 4):
+        raise ValueError(f"Unsupported n_h={nh}: expected one of (1, 2, 3, 4)")
+
+    if tier_name == "S1_5M":
+        d_model, n_heads, mem_dff, m_heads, m_dim, b_dim, b_dff = (
+            256,
+            4,
+            416,
+            5,
+            32,
+            32,
+            256,
+        )
+        alpha_rank, out_gate_rank = 24, 24
+        store_latent = 64
+        if arm_l == "isoflop_t1":
+            d_ff = 560
+            n_swa = 7
+            mem_after: tuple[int, ...] = (1, 2, 4, 5)
+            mor_max = 1
+        elif arm_l == "mor_t3":
+            d_ff = 560
+            n_swa = 4
+            mem_after = (1, 2)
+            mor_max = 3
+        else:
+            d_ff = 560
+            n_swa = 4
+            mem_after = (1, 2)
+            mor_max = 1
+    elif tier_name == "S2_25M":
+        d_model, n_heads, mem_dff, m_heads, m_dim, b_dim, b_dff = (
+            448,
+            7,
+            896,
+            8,
+            32,
+            48,
+            448,
+        )
+        alpha_rank, out_gate_rank = 24, 24
+        store_latent = 96
+        if arm_l == "isoflop_t1":
+            d_ff = 1024
+            n_swa = 7
+            mem_after = (1, 2, 4, 5)
+            mor_max = 1
+        elif arm_l == "mor_t3":
+            d_ff = 1024
+            n_swa = 4
+            mem_after = (1, 2)
+            mor_max = 3
+        else:
+            d_ff = 1024
+            n_swa = 4
+            mem_after = (1, 2)
+            mor_max = 1
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+
+    eff_store_cap = int(store_max_entries) if store_max_entries is not None else None
+    if smoke:
+        d_model, n_heads, d_ff, mem_dff, b_dim, b_dff = 128, 2, 256, 224, 16, 128
+        m_heads, m_dim = 4, 16
+        alpha_rank, out_gate_rank = 16, 16
+        eff_store_cap = min(eff_store_cap, 16) if eff_store_cap is not None else None
+
+    return CalciteV7Config(
+        vocab_size=259,
+        d_model=d_model,
+        n_heads=n_heads,
+        d_ff=d_ff,
+        mem_d_ff=mem_dff,
+        trunk_mode="p3_mor_attnres",
+        n_swa_blocks=n_swa,
+        mem_after_swa=mem_after,
+        window_size=8,
+        mem_heads=m_heads,
+        mem_dim=m_dim,
+        n_h=nh,
+        alpha_rank=alpha_rank,
+        out_gate_rank=out_gate_rank,
+        dp_block_size=8,
+        byte_char_dim=b_dim,
+        byte_d_ff=b_dff,
+        byte_router_char_dim=16,
+        byte_router_hidden=96,
+        target_chunk_bytes=4.6,
+        max_chunk_bytes=10,
+        byte_chunk_mode="utf8",
+        max_utf8_bytes=16,
+        use_static_m_cap=True,
+        pad_token_id=0,
+        byte_swa_window=24,
+        byte_swa_dim=64,
+        use_byte_engram=True,
+        engram_slots=4096,
+        engram_dim=32,
+        dw_bottleneck_ratio=0.5,
+        use_dca=False,
+        use_semantic_store=True,
+        store_version="v3",
+        store_latent_dim=store_latent,
+        store_max_entries=eff_store_cap,
+        mor_max_passes=mor_max,
+        mor_target_passes=float(mor_target_passes),
+        mor_tau=float(mor_tau),
+        mor_budget_weight=float(mor_budget_weight),
+        loopcd_omega=float(loopcd_omega),
         use_fast_kernels=True,
     )

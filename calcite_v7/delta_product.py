@@ -20,7 +20,11 @@ import torch.nn.functional as F
 
 from calcite_v5.norm import V5RMSNorm
 
-from .dp_triton import dp_matrix_scan_triton, is_dp_triton_available
+from .dp_triton import (
+    dp_matrix_scan_triton,
+    dp_matrix_scan_triton_with_hist,
+    is_dp_triton_available,
+)
 
 
 def _acc_dtype_for(dtype: torch.dtype) -> torch.dtype:
@@ -173,6 +177,105 @@ class _CheckpointedDPMatrixScanFn(torch.autograd.Function):
         return dq, dk, dv, db, da, None
 
 
+@torch.jit.script
+def _dp_block_scan_with_hist_jit(
+    S0: torch.Tensor,     # (BH, D, D) acc_dt
+    q_blk: torch.Tensor,  # (L, BH, D) acc_dt
+    k_blk: torch.Tensor,  # (L, BH, N_H, D) acc_dt
+    v_blk: torch.Tensor,  # (L, BH, N_H, D) acc_dt
+    b_blk: torch.Tensor,  # (L, BH, N_H) acc_dt
+    a_blk: torch.Tensor,  # (L, BH, D) acc_dt
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Reference Gated DeltaProduct block scan also emitting per-chunk `S_t` history."""
+    blen = q_blk.size(0)
+    bh = q_blk.size(1)
+    d = q_blk.size(2)
+    n_h = k_blk.size(2)
+    inv_d = 1.0 / float(d)
+    inv_nh = 1.0 / float(n_h)
+    S_mat = S0
+
+    outs: list[torch.Tensor] = []
+    us: list[torch.Tensor] = []
+    s_hist: list[torch.Tensor] = []
+
+    for m in range(blen):
+        S_mat = S_mat * a_blk[m].unsqueeze(1)
+        u_acc = torch.zeros(bh, device=S0.device, dtype=S0.dtype)
+        for j in range(n_h):
+            kj = k_blk[m, :, j, :]
+            vj = v_blk[m, :, j, :]
+            bj = b_blk[m, :, j]
+            sv = torch.rsqrt(1.0 + vj.pow(2).sum(dim=-1, keepdim=True) * inv_d)
+            v_eff = vj * sv
+            p = torch.bmm(S_mat, kj.unsqueeze(-1)).squeeze(-1)
+            r = v_eff - p
+            u_acc = u_acc + torch.sqrt(r.detach().pow(2).sum(dim=-1) * inv_d + 1e-8)
+            S_mat = S_mat + torch.bmm((bj.unsqueeze(-1) * r).unsqueeze(-1), kj.unsqueeze(1))
+        s_hist.append(S_mat)
+        y = torch.bmm(S_mat, q_blk[m].unsqueeze(-1)).squeeze(-1)
+        outs.append(y)
+        us.append((u_acc * inv_nh).clamp(max=1.5))
+
+    return (
+        torch.stack(outs, dim=0),
+        torch.stack(us, dim=0),
+        torch.stack(s_hist, dim=0),
+        S_mat,
+    )
+
+
+class _CheckpointedDPMatrixScanWithHistFn(torch.autograd.Function):
+    @staticmethod
+    def forward(
+        ctx,
+        q_m: torch.Tensor,
+        k_m: torch.Tensor,
+        v_m: torch.Tensor,
+        b_m: torch.Tensor,
+        a_m: torch.Tensor,
+        Bc: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        acc_dt = _acc_dtype_for(q_m.dtype)
+        with torch.amp.autocast(q_m.device.type, enabled=False):
+            q_f = q_m.to(acc_dt)
+            k_f = k_m.to(acc_dt)
+            v_f = v_m.to(acc_dt)
+            b_f = b_m.to(acc_dt)
+            a_f = a_m.to(acc_dt)
+            M_len, BH, D = q_f.shape
+            n_blocks = max(1, (M_len + Bc - 1) // Bc)
+            S_starts = torch.empty(n_blocks, BH, D, D, device=q_f.device, dtype=acc_dt)
+            S_hist = torch.empty(M_len, BH, D, D, device=q_f.device, dtype=acc_dt)
+            S_cur = torch.zeros(BH, D, D, device=q_f.device, dtype=acc_dt)
+            out_all = torch.empty(M_len, BH, D, device=q_f.device, dtype=acc_dt)
+            u_all = torch.empty(M_len, BH, device=q_f.device, dtype=acc_dt)
+            for bi in range(n_blocks):
+                s = bi * Bc
+                e = min(M_len, s + Bc)
+                S_starts[bi].copy_(S_cur)
+                o_b, u_b, h_b, S_cur = _dp_block_scan_with_hist_jit(
+                    S_cur, q_f[s:e], k_f[s:e], v_f[s:e], b_f[s:e], a_f[s:e]
+                )
+                out_all[s:e].copy_(o_b)
+                u_all[s:e].copy_(u_b)
+                S_hist[s:e].copy_(h_b)
+        ctx.save_for_backward(q_f, k_f, v_f, b_f, a_f, S_starts)
+        ctx.Bc = Bc
+        ctx.mark_non_differentiable(u_all, S_hist)
+        return out_all, u_all, S_hist
+
+    @staticmethod
+    def backward(
+        ctx,
+        grad_out: torch.Tensor,
+        grad_u: torch.Tensor | None,
+        grad_s_hist: torch.Tensor | None,
+    ):
+        del grad_s_hist
+        return _CheckpointedDPMatrixScanFn.backward(ctx, grad_out, grad_u)
+
+
 class GatedDeltaProductLayer(nn.Module):
     """Gated DeltaProduct (`n_h` Householder reflections/chunk) + KDA channel-wise decay."""
 
@@ -296,6 +399,17 @@ class GatedDeltaProductLayer(nn.Module):
     def forward(
         self, x: torch.Tensor, h_lex: torch.Tensor | None = None
     ) -> torch.Tensor:
+        out, _ = self.forward_commit(x, h_lex=h_lex, need_s_hist=False)
+        return out
+
+    def forward_commit(
+        self,
+        x: torch.Tensor,
+        h_lex: torch.Tensor | None = None,
+        *,
+        need_s_hist: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Pass-1 commit forward; when `need_s_hist=True` also returns detached `(B, M, H, D, D)` `S_hist`."""
         B, M, _ = x.shape
         dt = x.dtype
         acc_dt = _acc_dtype_for(dt)
@@ -333,20 +447,38 @@ class GatedDeltaProductLayer(nn.Module):
         b_m = b_seq.permute(1, 0, 2, 3).reshape(M, BH, self.n_h).contiguous()
         a_m = a_seq.permute(1, 0, 2, 3).reshape(M, BH, self.D).contiguous()
 
+        use_triton = (
+            self.use_fast_kernels
+            and x.is_cuda
+            and dt != torch.float64
+            and is_dp_triton_available(x.device, self.D, self.n_h)
+        )
+        s_hist_out: torch.Tensor | None = None
         with torch.amp.autocast(x.device.type, enabled=False):
-            if (
-                self.use_fast_kernels
-                and x.is_cuda
-                and dt != torch.float64
-                and is_dp_triton_available(x.device, self.D, self.n_h)
-            ):
-                out_m, u_m = dp_matrix_scan_triton(
-                    q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
+            if need_s_hist:
+                if use_triton:
+                    out_m, u_m, s_hist_m = dp_matrix_scan_triton_with_hist(
+                        q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
+                    )
+                else:
+                    out_m, u_m, s_hist_m = _CheckpointedDPMatrixScanWithHistFn.apply(
+                        q_m, k_m, v_m, b_m, a_m, self.block_size
+                    )
+                s_hist_out = (
+                    s_hist_m.detach()
+                    .view(M, B, self.H, self.D, self.D)
+                    .permute(1, 0, 2, 3, 4)
+                    .contiguous()
                 )
             else:
-                out_m, u_m = _CheckpointedDPMatrixScanFn.apply(
-                    q_m, k_m, v_m, b_m, a_m, self.block_size
-                )
+                if use_triton:
+                    out_m, u_m = dp_matrix_scan_triton(
+                        q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
+                    )
+                else:
+                    out_m, u_m = _CheckpointedDPMatrixScanFn.apply(
+                        q_m, k_m, v_m, b_m, a_m, self.block_size
+                    )
 
         u_surp = u_m.detach().view(M, B, self.H).permute(1, 0, 2)  # (B, M, H)
         self.last_query_surprise = u_surp
@@ -360,6 +492,20 @@ class GatedDeltaProductLayer(nn.Module):
         read_seq = (
             out_m.view(M, B, self.H, self.D).permute(1, 0, 2, 3).reshape(B, M, self.total_dim)
         )
+        normed_read = self.out_norm(read_seq.to(dt)) * g_out
+        return self.out_proj(normed_read), s_hist_out
+
+    def forward_readonly(self, x: torch.Tensor, s_hist: torch.Tensor) -> torch.Tensor:
+        """Read-only Pass `2..T` query against committed Pass-1 `s_hist` `(B, M, H, D, D)`."""
+        B, M, _ = x.shape
+        dt = x.dtype
+        acc_dt = _acc_dtype_for(dt)
+        q_ro = self._safe_unit(self.q_proj(self.qk_norm(x)).view(B, M, self.H, self.D))
+        g_out = torch.sigmoid(self.g_up(F.silu(self.g_down(x)))).to(dt)
+        with torch.amp.autocast(x.device.type, enabled=False):
+            read_seq = torch.einsum(
+                "bmhij,bmhj->bmhi", s_hist.to(acc_dt), q_ro.to(acc_dt)
+            ).reshape(B, M, self.total_dim)
         normed_read = self.out_norm(read_seq.to(dt)) * g_out
         return self.out_proj(normed_read)
 
@@ -468,12 +614,48 @@ class GatedDeltaProductLayer(nn.Module):
         return self.out_proj(normed_read)
 
     @torch.no_grad()
+    def read_only_step(
+        self,
+        x_t: torch.Tensor,
+        state: DeltaProductStreamState,
+    ) -> torch.Tensor:
+        """Read-only Pass `2..T` chunk query against `state.S_mat` (ZERO state mutation, +0 B RAM)."""
+        B = x_t.size(0)
+        dt = x_t.dtype
+        acc_dt = _acc_dtype_for(dt)
+        BH = B * self.H
+        qt = self._safe_unit(self.q_proj(self.qk_norm(x_t)).view(B, self.H, self.D)).reshape(
+            BH, self.D
+        )
+        g_out_t = torch.sigmoid(self.g_up(F.silu(self.g_down(x_t)))).to(dt)
+        with torch.amp.autocast(x_t.device.type, enabled=False):
+            read_t = (
+                torch.bmm(state.S_mat.to(acc_dt), qt.to(acc_dt).unsqueeze(-1))
+                .squeeze(-1)
+                .reshape(B, self.total_dim)
+            )
+        normed_read = self.out_norm(read_t.to(dt)) * g_out_t
+        return self.out_proj(normed_read)
+
+    @torch.no_grad()
     def prefill_with_state(
         self,
         x: torch.Tensor,
         h_lex: torch.Tensor | None,
         state: DeltaProductStreamState,
     ) -> torch.Tensor:
+        out, _ = self.prefill_commit_with_state(x, h_lex, state, need_s_hist=False)
+        return out
+
+    @torch.no_grad()
+    def prefill_commit_with_state(
+        self,
+        x: torch.Tensor,
+        h_lex: torch.Tensor | None,
+        state: DeltaProductStreamState,
+        *,
+        need_s_hist: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
         """Vectorized causal prefill populating `DeltaProductStreamState` matching `step()`."""
         B, M, _ = x.shape
         if B != 1:
@@ -523,19 +705,33 @@ class GatedDeltaProductLayer(nn.Module):
         b_m = b_seq.permute(1, 0, 2, 3).reshape(M, BH, self.n_h).contiguous()
         a_m = a_seq.permute(1, 0, 2, 3).reshape(M, BH, self.D).contiguous()
 
+        s_hist_out: torch.Tensor | None = None
         with torch.amp.autocast(x.device.type, enabled=False):
             S_cur = state.S_mat
             out_m = torch.empty(M, BH, self.D, device=x.device, dtype=acc_dt)
             u_m = torch.empty(M, BH, device=x.device, dtype=acc_dt)
+            s_hist_m = (
+                torch.empty(M, BH, self.D, self.D, device=x.device, dtype=acc_dt)
+                if need_s_hist
+                else None
+            )
             Bc = self.block_size
             for s in range(0, M, Bc):
                 e = min(M, s + Bc)
-                o_b, u_b, S_cur = _dp_block_scan_jit(
-                    S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
-                )
+                if need_s_hist and s_hist_m is not None:
+                    o_b, u_b, h_b, S_cur = _dp_block_scan_with_hist_jit(
+                        S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
+                    )
+                    s_hist_m[s:e].copy_(h_b)
+                else:
+                    o_b, u_b, S_cur = _dp_block_scan_jit(
+                        S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
+                    )
                 out_m[s:e].copy_(o_b)
                 u_m[s:e].copy_(u_b)
             state.S_mat.copy_(S_cur)
+            if s_hist_m is not None:
+                s_hist_out = s_hist_m.view(M, 1, self.H, self.D, self.D).permute(1, 0, 2, 3, 4).contiguous()
 
         u_surp = u_m.view(M, 1, self.H).permute(1, 0, 2)
         self.last_query_surprise = u_surp
@@ -545,4 +741,4 @@ class GatedDeltaProductLayer(nn.Module):
             out_m.view(M, 1, self.H, self.D).permute(1, 0, 2, 3).reshape(1, M, self.total_dim)
         )
         normed_read = self.out_norm(read_seq.to(dt)) * g_out
-        return self.out_proj(normed_read)
+        return self.out_proj(normed_read), s_hist_out

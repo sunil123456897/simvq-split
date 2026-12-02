@@ -19,6 +19,7 @@ from calcite_v5.semantic_store import SemanticStoreStreamState
 from .delta_product import DeltaProductStreamState
 from .episodic_attn import EpisodicKVStreamState
 from .model import CalciteV7Config, CalciteV7LM
+from .recurrent import rms_match
 
 
 @dataclass
@@ -219,6 +220,119 @@ class CalciteV7StreamEngine:
             h = m.bea_blocks[1].step(h, u_stage_t, state.bea_states[1])
             if use_dca:
                 hist.append(h)
+        elif m.trunk_mode == "p3_mor_attnres":
+            if int(m.cfg.mor_max_passes) == 1:
+                hist_ar: List[torch.Tensor] = [h]
+                ar_idx = 0
+
+                def _mix_ar(h_cur: torch.Tensor) -> torch.Tensor:
+                    nonlocal ar_idx
+                    if len(hist_ar) >= 2:
+                        h_cur = m.attnres_mixers[ar_idx](hist_ar)
+                        ar_idx += 1
+                    return h_cur
+
+                for swa_i, blk in enumerate(m.swa_blocks):
+                    h = _mix_ar(h)
+                    h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = blk.step(
+                        h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i], pos
+                    )
+                    hist_ar.append(h)
+
+                    mem_i = m._mem_at_swa[swa_i]
+                    if mem_i >= 0:
+                        h = _mix_ar(h)
+                        dp_layer = m.dp_layers[mem_i]
+                        h = h + dp_layer.step(
+                            m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i]
+                        )
+                        if dp_layer.last_write_surprise is not None:
+                            u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
+                        if dp_layer.last_query_surprise is not None:
+                            u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                        hist_ar.append(h)
+                        h = _mix_ar(h)
+                        h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                        hist_ar.append(h)
+                h = _mix_ar(h)
+            else:
+                assert (
+                    m.pass_emb is not None
+                    and m.attnres_pre_coda is not None
+                    and m.attnres_final is not None
+                )
+                acc_dt = torch.float64 if h.dtype == torch.float64 else torch.float32
+
+                # Prelude
+                h_pre, state.swa_k_rings[0], state.swa_v_rings[0] = m.swa_blocks[0].step_commit(
+                    h, state.swa_k_rings[0], state.swa_v_rings[0], pos
+                )
+                block_hist: List[torch.Tensor] = [h, h_pre]
+
+                # Pass 1 (Commit)
+                h_cur = m.attnres_pre_pass[0](block_hist) + m.pass_emb[0].to(h.dtype)
+                h_cur, state.swa_k_rings[1], state.swa_v_rings[1] = m.swa_blocks[1].step_commit(
+                    h_cur, state.swa_k_rings[1], state.swa_v_rings[1], pos
+                )
+                dp0 = m.dp_layers[0]
+                h_cur = h_cur + dp0.step(m.dp_norms[0](h_cur), h_lex_t, state.dp_states[0])
+                if dp0.last_write_surprise is not None:
+                    u_w_parts.append(dp0.last_write_surprise[:, 0].mean(dim=-1))
+                if dp0.last_query_surprise is not None:
+                    u_q_parts.append(dp0.last_query_surprise[:, 0].mean(dim=-1))
+                h_cur = h_cur + m.mem_mlps[0](m.mem_mlp_norms[0](h_cur))
+
+                h_cur, state.swa_k_rings[2], state.swa_v_rings[2] = m.swa_blocks[2].step_commit(
+                    h_cur, state.swa_k_rings[2], state.swa_v_rings[2], pos
+                )
+                dp1 = m.dp_layers[1]
+                h_cur = h_cur + dp1.step(m.dp_norms[1](h_cur), h_lex_t, state.dp_states[1])
+                if dp1.last_write_surprise is not None:
+                    u_w_parts.append(dp1.last_write_surprise[:, 0].mean(dim=-1))
+                if dp1.last_query_surprise is not None:
+                    u_q_parts.append(dp1.last_query_surprise[:, 0].mean(dim=-1))
+                h_cur = h_cur + m.mem_mlps[1](m.mem_mlp_norms[1](h_cur))
+
+                m_1 = h_cur
+                m_prev = m_1
+                block_hist.append(m_1)
+
+                # Passes 2..T (Read-Only + real dynamic compute skipping when cum_g == 0)
+                cum_g = torch.ones((h.size(0), 1), device=h.device, dtype=acc_dt)
+                for p in range(1, int(m.cfg.mor_max_passes)):
+                    _, g_raw = m.mor_routers[p - 1](m_prev)
+                    cum_g = cum_g * g_raw
+                    if bool((cum_g > 0.0).any().item()):
+                        hp = m.attnres_pre_pass[p](block_hist) + m.pass_emb[p].to(h.dtype)
+                        hp = m.swa_blocks[1].step_readonly(
+                            hp, state.swa_k_rings[1], state.swa_v_rings[1], pos
+                        )
+                        hp = hp + dp0.read_only_step(m.dp_norms[0](hp), state.dp_states[0])
+                        hp = hp + m.mem_mlps[0](m.mem_mlp_norms[0](hp))
+                        hp = m.swa_blocks[2].step_readonly(
+                            hp, state.swa_k_rings[2], state.swa_v_rings[2], pos
+                        )
+                        hp = hp + dp1.read_only_step(m.dp_norms[1](hp), state.dp_states[1])
+                        hp = hp + m.mem_mlps[1](m.mem_mlp_norms[1](hp))
+                        m_cur = m_prev + cum_g.to(m_prev.dtype) * (hp - m_prev)
+                    else:
+                        m_cur = m_prev
+                    block_hist.append(m_cur)
+                    m_prev = m_cur
+
+                if float(m.cfg.loopcd_omega) != 0.0:
+                    m_cd = rms_match(
+                        m_prev + float(m.cfg.loopcd_omega) * (m_prev - m_1), m_prev
+                    )
+                    block_hist[-1] = m_cd
+
+                # Coda + final BlockAttnRes readout
+                h_coda_in = m.attnres_pre_coda(block_hist)
+                h_coda, state.swa_k_rings[3], state.swa_v_rings[3] = m.swa_blocks[3].step_commit(
+                    h_coda_in, state.swa_k_rings[3], state.swa_v_rings[3], pos
+                )
+                block_hist.append(h_coda)
+                h = m.attnres_final(block_hist)
         else:
             for swa_i, blk in enumerate(m.swa_blocks):
                 h = _mix(h)
@@ -456,6 +570,135 @@ class CalciteV7StreamEngine:
                 h = m.bea_blocks[1].prefill_with_state(h, u_stage_p, state.bea_states[1])
                 if use_dca:
                     hist.append(h)
+            elif m.trunk_mode == "p3_mor_attnres":
+                if int(m.cfg.mor_max_passes) == 1:
+                    hist_ar: List[torch.Tensor] = [h]
+                    ar_idx = 0
+
+                    def _mix_ar(h_cur: torch.Tensor) -> torch.Tensor:
+                        nonlocal ar_idx
+                        if len(hist_ar) >= 2:
+                            h_cur = m.attnres_mixers[ar_idx](hist_ar)
+                            ar_idx += 1
+                        return h_cur
+
+                    for swa_i, blk in enumerate(m.swa_blocks):
+                        h = _mix_ar(h)
+                        h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = (
+                            blk.prefill_with_state(
+                                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i]
+                            )
+                        )
+                        hist_ar.append(h)
+
+                        mem_i = m._mem_at_swa[swa_i]
+                        if mem_i >= 0:
+                            h = _mix_ar(h)
+                            dp_layer = m.dp_layers[mem_i]
+                            h = h + dp_layer.prefill_with_state(
+                                m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                            )
+                            hist_ar.append(h)
+                            h = _mix_ar(h)
+                            h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                            hist_ar.append(h)
+                    h = _mix_ar(h)
+                else:
+                    assert (
+                        m.pass_emb is not None
+                        and m.attnres_pre_coda is not None
+                        and m.attnres_final is not None
+                    )
+                    B_c, M_c, _ = h.shape
+                    acc_dt = torch.float64 if h.dtype == torch.float64 else torch.float32
+
+                    # Prelude
+                    h_pre, state.swa_k_rings[0], state.swa_v_rings[0] = (
+                        m.swa_blocks[0].prefill_with_state(
+                            h, state.swa_k_rings[0], state.swa_v_rings[0]
+                        )
+                    )
+                    block_hist: List[torch.Tensor] = [h, h_pre]
+
+                    # Pass 1 (Commit)
+                    h_cur = m.attnres_pre_pass[0](block_hist) + m.pass_emb[0].to(h.dtype)
+                    (
+                        h_cur,
+                        k1,
+                        v1,
+                        state.swa_k_rings[1],
+                        state.swa_v_rings[1],
+                    ) = m.swa_blocks[1].prefill_commit_with_state(
+                        h_cur, state.swa_k_rings[1], state.swa_v_rings[1]
+                    )
+                    dp0_o, s0 = m.dp_layers[0].prefill_commit_with_state(
+                        m.dp_norms[0](h_cur),
+                        h_lex_chunk,
+                        state.dp_states[0],
+                        need_s_hist=True,
+                    )
+                    assert s0 is not None
+                    h_cur = h_cur + dp0_o
+                    h_cur = h_cur + m.mem_mlps[0](m.mem_mlp_norms[0](h_cur))
+
+                    (
+                        h_cur,
+                        k2,
+                        v2,
+                        state.swa_k_rings[2],
+                        state.swa_v_rings[2],
+                    ) = m.swa_blocks[2].prefill_commit_with_state(
+                        h_cur, state.swa_k_rings[2], state.swa_v_rings[2]
+                    )
+                    dp1_o, s1 = m.dp_layers[1].prefill_commit_with_state(
+                        m.dp_norms[1](h_cur),
+                        h_lex_chunk,
+                        state.dp_states[1],
+                        need_s_hist=True,
+                    )
+                    assert s1 is not None
+                    h_cur = h_cur + dp1_o
+                    h_cur = h_cur + m.mem_mlps[1](m.mem_mlp_norms[1](h_cur))
+
+                    m_1 = h_cur
+                    m_prev = m_1
+                    block_hist.append(m_1)
+
+                    # Passes 2..T (Read-Only)
+                    cum_g = torch.ones((B_c, M_c, 1), device=h.device, dtype=acc_dt)
+                    for p in range(1, int(m.cfg.mor_max_passes)):
+                        _, g_raw = m.mor_routers[p - 1](m_prev)
+                        cum_g = cum_g * g_raw
+                        if bool((cum_g > 0.0).any().item()):
+                            h_in = m.attnres_pre_pass[p](block_hist) + m.pass_emb[p].to(h.dtype)
+                            hp = m.swa_blocks[1].forward_readonly(h_in, k1, v1)
+                            hp = hp + m.dp_layers[0].forward_readonly(m.dp_norms[0](hp), s0)
+                            hp = hp + m.mem_mlps[0](m.mem_mlp_norms[0](hp))
+                            hp = m.swa_blocks[2].forward_readonly(hp, k2, v2)
+                            hp = hp + m.dp_layers[1].forward_readonly(m.dp_norms[1](hp), s1)
+                            hp = hp + m.mem_mlps[1](m.mem_mlp_norms[1](hp))
+                            m_cur = m_prev + cum_g.to(m_prev.dtype) * (hp - m_prev)
+                        else:
+                            m_cur = m_prev
+                        block_hist.append(m_cur)
+                        m_prev = m_cur
+
+                    if float(m.cfg.loopcd_omega) != 0.0:
+                        m_cd = rms_match(
+                            m_prev + float(m.cfg.loopcd_omega) * (m_prev - m_1), m_prev
+                        )
+                        block_hist[-1] = m_cd
+
+                    # Coda + final BlockAttnRes readout
+                    h_coda, state.swa_k_rings[3], state.swa_v_rings[3] = (
+                        m.swa_blocks[3].prefill_with_state(
+                            m.attnres_pre_coda(block_hist),
+                            state.swa_k_rings[3],
+                            state.swa_v_rings[3],
+                        )
+                    )
+                    block_hist.append(h_coda)
+                    h = m.attnres_final(block_hist)
             else:
                 for swa_i, blk in enumerate(m.swa_blocks):
                     h = _mix(h)
