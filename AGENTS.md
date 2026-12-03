@@ -41,3 +41,17 @@
   `python -X utf8 -u scripts/inspect_phase_q.py ckpt benchmarks/phase_q_v5/stage3_25m_v5_cog.pt --probe`
   `python -X utf8 -u scripts/inspect_phase_q.py json benchmarks/phase_q_v5/stage3_25m_v6_denseptr_v3_tournament.json`
 - **Валидатор Фазы K:** `$env:CUDA_VISIBLE_DEVICES="-1"; python -X utf8 -u scripts/validators/validate_phase_k_results.py`.
+
+## Remaining Phases & Speedup Roadmap (`Phase S-Train / R-4 → U`)
+- **Фаза S-Train — Ускорение обучения `3–5×` при `0` потере качества (высший рычаг до `R-4` и `T`):**
+  - Живой профиль `S2_25M` (`B=64, mbs=16, L=512`, `RTX 5060 8 GB`): `6× SwiGLU MLP = 9.5 ms`, `adamw.step = 1.1 ms`, `muon.step = 20.0 ms`, `6× DeltaProduct (Triton) = 56.5 ms`, но `_spacebyte_enforce_max_span_jit` жжёт `141–382 ms` (`46%` forward), `clip_grad_norm_` — `40.2 ms`, `BlockAttnRes` — `27.2 ms`, `chunker.dec_pre` — `23.3 ms`, а выключение `semantic_store` ускоряет шаг в `1.70×` (`812 → 479 ms`).
+  - Конкретные правки: (1) заменить `_spacebyte_enforce_max_span_jit` на 1 Triton-ядро (`< 0.05 ms`), (2) убрать 4 `.item()` sync-столла из `encode_to_chunks`, (3) заменить `clip_grad_norm_` на `_foreach_norm` (`< 1 ms`), (4) сфузить `BlockAttnRes` и `dec_pre` SSM, (5) для длинного претрейна включать `.detach()`-изолированный `DensePtrV5Store` на хвосте `WSD` (`1.70×` быстрее + `mbs=32` без изменения градиентов ствола).
+- **Фаза R-4 — Дожим `ParaphrasedNeedle` / `OV` / `Zero-Shot ICL` на `S2_25M`:**
+  - Развести `Precision–Recall` конфликт `g_miss` vs `c_hit` на `d=448` (`v7_R3_25M`: `Trap = 81.2–87.5%`, `S_5 k16 = 61.3%`, `Val = 1.9039`, `OW6 = 2.2402`, но `Needle@1500 = 37.5%` против `v6_25M 75.0%` при `Trap = 56.2%`): проверить калибровку отказа без внимания или гибрид `CrispSpaceByte + 4 DP + 2 LocalSWA(8)` (`0` роутеров).
+  - Подтянуть 4-shot `ICL` (`22.3%` против `RoPE 36.2%`) без `OW6`-переобучения (`lag=8` ломает `OW6` на `+0.20 BPB`).
+- **Фаза S-Infer — Боевой стриминг и `2-bit LUT` рантайм:** убрать Python-dispatch оверхед `CalciteV7StreamEngine.step()` (`~120–138 B/s` → тысячи `B/s`) через CUDA Graphs / fused Triton/C++ `step()` и нативные 2-bit LUT ядра под `PackedLUT2BitLinear` (`8.05 MB` на `25M`).
+- **Фаза T — Полноразмерный претрейн (`20–80 B/param`), `SFT` и внешние бенчмарки:**
+  - Локальный `data_cache/train_utf8.u16.bin = 641.9 MB` (`641,881,325` байт) закрывает `S2_25M` до `1–3` эпох (`482 MB..1.93 GB`); для `S3_85M` (`1.71–6.83 GB`) нужен расширенный датасет.
+  - Алгоритмическое ускорение претрейна (`2–4×` поверх `S-Train`): surprise/excess-loss отбор сложных чанков (`u_t` / `Rho-1` с `S1_5M` как reference scorer), progressive length `L=256 → 512 → 2048` (без RoPE) и рост `5M → 25M`, затем `SFT` и `ARC / HellaSwag / GSM8K / HumanEval`.
+- **Фаза U — Энергетический `System-2` без BPTT поверх `Calcite v7`:** перенести проверенный в `experiments/` контур `CRAM+z / UEBR` (`Besag PL`, `0` шагов BPTT, в `40,058×` быстрее `BPTT` на графе ограничений) поверх обученной `Calcite v7-Minimal`.
+
