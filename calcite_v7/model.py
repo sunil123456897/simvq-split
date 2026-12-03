@@ -98,6 +98,7 @@ class CalciteV7Config:
     hnet_v2: bool = False
     spacebyte_n_ssm_layers: int = 1
     spacebyte_d_char: int = 32
+    spacebyte_crisp_win8: bool = False
     use_fast_kernels: bool = True
 
 
@@ -139,6 +140,7 @@ class CalciteV7LM(nn.Module):
                 d_char=cfg.spacebyte_d_char,
                 max_utf8_bytes=cfg.max_utf8_bytes,
                 pad_token_id=cfg.pad_token_id,
+                crisp_win8=cfg.spacebyte_crisp_win8,
                 use_fast_kernels=cfg.use_fast_kernels,
             )
         elif self.chunker_mode == "v5":
@@ -972,10 +974,11 @@ def compute_v7_state_cache_kb(
         )
     elif str(cfg.chunker_mode) == "spacebyte":
         n_ssm = max(1, int(cfg.spacebyte_n_ssm_layers))
+        n_tot = n_ssm if cfg.spacebyte_crisp_win8 else (2 * n_ssm)
         d_char = min(cfg.d_model, max(8, int(cfg.spacebyte_d_char)))
         chunker_b = (
-            2 * n_ssm * int(cfg.hnet_d_ssm) * acc_bytes
-            + 2 * n_ssm * 3 * int(cfg.hnet_d_ssm) * dtype_bytes
+            n_tot * int(cfg.hnet_d_ssm) * acc_bytes
+            + n_tot * 3 * int(cfg.hnet_d_ssm) * dtype_bytes
             + 8 * d_char * dtype_bytes
             + cfg.d_model * dtype_bytes
             + 2
@@ -1794,5 +1797,120 @@ def build_calcite_v7_probe4c_config(
         hnet_v2=False,
         spacebyte_n_ssm_layers=1,
         spacebyte_d_char=sb_d_char,
+        use_fast_kernels=True,
+    )
+
+
+def build_calcite_v7_probe4d_config(
+    arm: str = "crisp_sb_pure_dp_r512",
+    tier_name: str = "S1_5M",
+    *,
+    store_max_entries: int | None = None,
+    n_h: int = 4,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """
+    Builds Probe 4D (`CrispSpaceByte` — zero-blur `c_win8` encoder/decoder + zero-router
+    `SpaceByte` + compact `Ring512 (d_lex=24)`) configs:
+    - `crisp_sb_swa_dp_r512`: `CrispSpaceByte (0 enc SSM + 1 dec SSM, c_win8, max_span=8)`
+      + `4 SWA + 2 DP + BlockAttnRes` + `Ring512 (d_lex=24)` (`~173 KB` 32K RAM).
+    - `crisp_sb_pure_dp_r512`: `CrispSpaceByte (0 enc SSM + 1 dec SSM, c_win8, max_span=8)`
+      + `4x DP + BlockAttnRes` + `Ring512 (d_lex=24)` (`~183 KB` 32K RAM, ZERO attention/RoPE/router).
+    """
+    arm_l = str(arm).lower()
+    if arm_l not in ("crisp_sb_swa_dp_r512", "crisp_sb_pure_dp_r512"):
+        raise ValueError(
+            f"Unknown Probe 4D arm `{arm}`: expected ('crisp_sb_swa_dp_r512', 'crisp_sb_pure_dp_r512')"
+        )
+    nh = int(n_h)
+    if nh not in (1, 2, 3, 4):
+        raise ValueError(f"Unsupported n_h={nh}: expected one of (1, 2, 3, 4)")
+
+    if tier_name == "S1_5M":
+        d_model, n_heads, alpha_rank, out_gate_rank, store_latent = 256, 4, 24, 24, 64
+        hnet_d_ssm, b_dff, sb_d_char = 256, 384, 32
+        if arm_l == "crisp_sb_swa_dp_r512":
+            trunk_mode = "p3_mor_attnres"
+            n_swa = 4
+            mem_after: tuple[int, ...] = (1, 2)
+            m_heads, m_dim = 5, 32
+            d_ff, mem_dff = 656, 464
+        else:
+            trunk_mode = "p4b_pure_dp"
+            n_swa = 0
+            mem_after = (0, 1, 2, 3)
+            m_heads, m_dim = 4, 32
+            d_ff, mem_dff = 1040, 1040
+    elif tier_name == "S2_25M":
+        d_model, n_heads, alpha_rank, out_gate_rank, store_latent = 448, 7, 24, 24, 96
+        hnet_d_ssm, b_dff, sb_d_char = 448, 576, 48
+        if arm_l == "crisp_sb_swa_dp_r512":
+            trunk_mode = "p3_mor_attnres"
+            n_swa = 6
+            mem_after = (1, 3, 4)
+            m_heads, m_dim = 8, 32
+            d_ff, mem_dff = 1152, 992
+        else:
+            trunk_mode = "p4b_pure_dp"
+            n_swa = 0
+            mem_after = (0, 1, 2, 3, 4, 5)
+            m_heads, m_dim = 6, 32
+            d_ff, mem_dff = 2016, 2016
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+
+    eff_store_cap = int(store_max_entries) if store_max_entries is not None else None
+    if smoke:
+        d_model, n_heads, d_ff, mem_dff, b_dff, hnet_d_ssm, sb_d_char = 128, 2, 256, 224, 128, 96, 16
+        m_heads, m_dim = 4, 16
+        alpha_rank, out_gate_rank = 16, 16
+        eff_store_cap = min(eff_store_cap, 16) if eff_store_cap is not None else None
+
+    return CalciteV7Config(
+        vocab_size=259,
+        d_model=d_model,
+        n_heads=n_heads,
+        d_ff=d_ff,
+        mem_d_ff=mem_dff,
+        trunk_mode=trunk_mode,
+        n_swa_blocks=n_swa,
+        mem_after_swa=mem_after,
+        window_size=8,
+        mem_heads=m_heads,
+        mem_dim=m_dim,
+        n_h=nh,
+        alpha_rank=alpha_rank,
+        out_gate_rank=out_gate_rank,
+        dp_block_size=8,
+        byte_char_dim=sb_d_char,
+        byte_d_ff=b_dff,
+        byte_router_char_dim=16,
+        byte_router_hidden=96,
+        target_chunk_bytes=5.1,
+        max_chunk_bytes=8,
+        byte_chunk_mode="utf8",
+        max_utf8_bytes=8,
+        use_static_m_cap=True,
+        pad_token_id=0,
+        byte_swa_window=24,
+        byte_swa_dim=64,
+        use_byte_engram=False,
+        engram_slots=4096,
+        engram_dim=32,
+        dw_bottleneck_ratio=0.5,
+        use_dca=False,
+        use_semantic_store=True,
+        store_version="v3",
+        store_lex_dim_per_head=24,
+        store_latent_dim=store_latent,
+        store_max_entries=eff_store_cap,
+        mor_max_passes=1,
+        chunker_mode="spacebyte",
+        hnet_d_ssm=hnet_d_ssm,
+        hnet_ratio_weight=0.0,
+        hnet_v2=False,
+        spacebyte_n_ssm_layers=1,
+        spacebyte_d_char=sb_d_char,
+        spacebyte_crisp_win8=True,
         use_fast_kernels=True,
     )

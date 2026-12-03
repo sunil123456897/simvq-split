@@ -117,6 +117,7 @@ class SpaceByteSSMChunker(nn.Module):
         d_char: int = 32,
         max_utf8_bytes: int = 10,
         pad_token_id: int = 0,
+        crisp_win8: bool = False,
         use_fast_kernels: bool = True,
     ):
         super().__init__()
@@ -127,14 +128,22 @@ class SpaceByteSSMChunker(nn.Module):
         self.d_char = int(min(self.d_model, max(8, d_char)))
         self.max_utf8_bytes = int(max(4, max_utf8_bytes))
         self.pad_token_id = int(pad_token_id)
+        self.crisp_win8 = bool(crisp_win8)
         self.use_fast_kernels = bool(use_fast_kernels)
 
-        self.enc_blocks = nn.ModuleList(
-            [
-                CausalByteSSMBlock(self.d_model, self.d_ssm, tau_range=(1.5, 16.0))
-                for _ in range(self.n_ssm_layers)
-            ]
-        )
+        if self.crisp_win8:
+            self.enc_blocks = nn.ModuleList([])
+            self.enc_norm_in: V5RMSNorm | None = V5RMSNorm(8 * self.d_char)
+            self.enc_up: nn.Linear | None = nn.Linear(8 * self.d_char, self.d_model, bias=False)
+        else:
+            self.enc_blocks = nn.ModuleList(
+                [
+                    CausalByteSSMBlock(self.d_model, self.d_ssm, tau_range=(1.5, 16.0))
+                    for _ in range(self.n_ssm_layers)
+                ]
+            )
+            self.enc_norm_in = None
+            self.enc_up = None
         self.enc_mlp_norm = V5RMSNorm(self.d_model)
         self.enc_mlp = SwiGLU(self.d_model, int(byte_d_ff))
 
@@ -146,9 +155,20 @@ class SpaceByteSSMChunker(nn.Module):
         self.dechunk_norm = V5RMSNorm(self.d_model)
         self.byte_offset_emb = nn.Embedding(self.max_utf8_bytes + 1, self.d_model)
         nn.init.normal_(self.byte_offset_emb.weight, std=0.02)
-        self.dechunk_proj = nn.Linear(self.d_model, self.d_model, bias=False)
-        with torch.no_grad():
-            self.dechunk_proj.weight.mul_(0.5)
+        if self.crisp_win8:
+            self.dechunk_proj: nn.Linear | None = None
+            self.dec_fuse_norm: V5RMSNorm | None = V5RMSNorm(self.d_model + 8 * self.d_char)
+            self.dec_fuse: nn.Linear | None = nn.Linear(
+                self.d_model + 8 * self.d_char, self.d_model, bias=False
+            )
+            with torch.no_grad():
+                self.dec_fuse.weight.mul_(0.5)
+        else:
+            self.dechunk_proj = nn.Linear(self.d_model, self.d_model, bias=False)
+            with torch.no_grad():
+                self.dechunk_proj.weight.mul_(0.5)
+            self.dec_fuse_norm = None
+            self.dec_fuse = None
 
         self.dec_blocks = nn.ModuleList(
             [
@@ -187,10 +207,11 @@ class SpaceByteSSMChunker(nn.Module):
 
     def compute_state_bytes(self, dtype_bytes: int = 2, int_bytes: int = 8) -> int:
         acc_b = 8 if int(dtype_bytes) == 8 else 4
-        n = self.n_ssm_layers
+        n_enc = 0 if self.crisp_win8 else self.n_ssm_layers
+        n_tot = n_enc + self.n_ssm_layers
         return int(
-            2 * n * self.d_ssm * acc_b
-            + 2 * n * 3 * self.d_ssm * int(dtype_bytes)
+            n_tot * self.d_ssm * acc_b
+            + n_tot * 3 * self.d_ssm * int(dtype_bytes)
             + 8 * self.d_char * int(dtype_bytes)
             + self.d_model * int(dtype_bytes)
             + 2
@@ -209,10 +230,27 @@ class SpaceByteSSMChunker(nn.Module):
         dt = e_tok.dtype
         acc = _acc_dtype_for(dt)
 
-        h_byte = e_tok
-        for blk in self.enc_blocks:
-            h_byte = blk(h_byte)
-        h_byte = h_byte + self.enc_mlp(self.enc_mlp_norm(h_byte))
+        # Lossless 8-byte causal lexical snapshot `[t-7..t]`
+        c_char = e_tok[..., : self.d_char]
+        c_ext = F.pad(c_char, (0, 0, 7, 0))
+        c_win8 = (
+            c_ext.unfold(1, 8, 1)
+            .transpose(2, 3)
+            .contiguous()
+            .view(B, T, 8 * self.d_char)
+        )
+
+        if self.crisp_win8:
+            assert self.enc_norm_in is not None and self.enc_up is not None
+            c_norm = self.enc_norm_in(c_win8)
+            h_enc0 = e_tok + self.enc_up(c_norm)
+            h_byte = h_enc0 + self.enc_mlp(self.enc_mlp_norm(h_enc0))
+        else:
+            c_norm = c_win8
+            h_byte = e_tok
+            for blk in self.enc_blocks:
+                h_byte = blk(h_byte)
+            h_byte = h_byte + self.enc_mlp(self.enc_mlp_norm(h_byte))
 
         valid_mask = token_ids != self.pad_token_id
         valid_mask[:, 0] = True
@@ -248,15 +286,6 @@ class SpaceByteSSMChunker(nn.Module):
             * chunk_mask_f
         )
 
-        # Lossless 8-byte causal lexical snapshot `[t-7..t]` -> `h_lex_chunk`
-        c_char = e_tok[..., : self.d_char]
-        c_ext = F.pad(c_char, (0, 0, 7, 0))
-        c_win8 = (
-            c_ext.unfold(1, 8, 1)
-            .transpose(2, 3)
-            .contiguous()
-            .view(B, T, 8 * self.d_char)
-        )
         c_win8_chunk = (
             c_win8.view(B * T, 8 * self.d_char)
             .index_select(0, flat_pos)
@@ -286,7 +315,7 @@ class SpaceByteSSMChunker(nn.Module):
             p_prob=p_prob,
             p_chunk=p_chunk,
             h_byte=h_byte,
-            c_win8=c_win8,
+            c_win8=c_norm,
             slot_idx=slot_idx,
             offset_in_chunk=offset_in_chunk,
             valid_chunk=valid_chunk,
@@ -307,7 +336,13 @@ class SpaceByteSSMChunker(nn.Module):
         z_up = z_hat.contiguous().view(B * M_max, D).index_select(0, flat_slot).view(B, T, D)
 
         z_normed = self.dechunk_norm(z_up) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
-        dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
+        if self.crisp_win8:
+            assert self.dec_fuse_norm is not None and self.dec_fuse is not None
+            dec_cat = torch.cat((z_normed, ctx.c_win8.to(dt)), dim=-1)
+            dec_in = ctx.h_byte + self.dec_fuse(self.dec_fuse_norm(dec_cat))
+        else:
+            assert self.dechunk_proj is not None
+            dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
         for blk in self.dec_blocks:
             dec_in = blk(dec_in)
         return dec_in
@@ -334,20 +369,25 @@ class SpaceByteSSMChunker(nn.Module):
         self, batch_size: int, device: torch.device, dtype: torch.dtype
     ) -> SpaceByteStreamState:
         acc = _acc_dtype_for(dtype)
-        n = self.n_ssm_layers
+        n_enc = 0 if self.crisp_win8 else self.n_ssm_layers
+        n_dec = self.n_ssm_layers
         return SpaceByteStreamState(
-            enc_s=[torch.zeros(batch_size, self.d_ssm, device=device, dtype=acc) for _ in range(n)],
+            enc_s=[
+                torch.zeros(batch_size, self.d_ssm, device=device, dtype=acc) for _ in range(n_enc)
+            ],
             enc_u_rings=[
                 torch.zeros(batch_size, 3, self.d_ssm, device=device, dtype=dtype)
-                for _ in range(n)
+                for _ in range(n_enc)
             ],
-            enc_ptrs=[0 for _ in range(n)],
-            dec_s=[torch.zeros(batch_size, self.d_ssm, device=device, dtype=acc) for _ in range(n)],
+            enc_ptrs=[0 for _ in range(n_enc)],
+            dec_s=[
+                torch.zeros(batch_size, self.d_ssm, device=device, dtype=acc) for _ in range(n_dec)
+            ],
             dec_u_rings=[
                 torch.zeros(batch_size, 3, self.d_ssm, device=device, dtype=dtype)
-                for _ in range(n)
+                for _ in range(n_dec)
             ],
-            dec_ptrs=[0 for _ in range(n)],
+            dec_ptrs=[0 for _ in range(n_dec)],
             c_win8_ring=torch.zeros(batch_size, 8, self.d_char, device=device, dtype=dtype),
             cur_z_bar=torch.zeros(batch_size, self.d_model, device=device, dtype=dtype),
             prev_ws=torch.zeros(batch_size, device=device, dtype=torch.bool),
@@ -369,13 +409,31 @@ class SpaceByteSSMChunker(nn.Module):
         dt = e_tok.dtype
         acc = _acc_dtype_for(dt)
 
-        h_byte = e_tok
-        for i, blk in enumerate(self.enc_blocks):
-            h_byte, state.enc_s[i], state.enc_u_rings[i] = blk.prefill_with_state(
-                h_byte, state.enc_s[i], state.enc_u_rings[i]
-            )
-            state.enc_ptrs[i] = 0
-        h_byte = h_byte + self.enc_mlp(self.enc_mlp_norm(h_byte))
+        # Causal 8-byte lexical window prepended with prior 7 bytes from state.c_win8_ring
+        c_char = e_tok[..., : self.d_char]
+        c_ext = torch.cat((state.c_win8_ring[:, 1:], c_char), dim=1)
+        state.c_win8_ring.copy_(c_ext[:, -8:])
+        c_win8 = (
+            c_ext.unfold(1, 8, 1)
+            .transpose(2, 3)
+            .contiguous()
+            .view(1, T, 8 * self.d_char)
+        )
+
+        if self.crisp_win8:
+            assert self.enc_norm_in is not None and self.enc_up is not None
+            c_norm = self.enc_norm_in(c_win8)
+            h_enc0 = e_tok + self.enc_up(c_norm)
+            h_byte = h_enc0 + self.enc_mlp(self.enc_mlp_norm(h_enc0))
+        else:
+            c_norm = c_win8
+            h_byte = e_tok
+            for i, blk in enumerate(self.enc_blocks):
+                h_byte, state.enc_s[i], state.enc_u_rings[i] = blk.prefill_with_state(
+                    h_byte, state.enc_s[i], state.enc_u_rings[i]
+                )
+                state.enc_ptrs[i] = 0
+            h_byte = h_byte + self.enc_mlp(self.enc_mlp_norm(h_byte))
 
         is_start = state.step_idx == 0
         valid_mask = token_ids != self.pad_token_id
@@ -418,16 +476,6 @@ class SpaceByteSSMChunker(nn.Module):
             * chunk_mask_f
         )
 
-        # Causal 8-byte lexical window prepended with prior 7 bytes from state.c_win8_ring
-        c_char = e_tok[..., : self.d_char]
-        c_ext = torch.cat((state.c_win8_ring[:, 1:], c_char), dim=1)
-        state.c_win8_ring.copy_(c_ext[:, -8:])
-        c_win8 = (
-            c_ext.unfold(1, 8, 1)
-            .transpose(2, 3)
-            .contiguous()
-            .view(1, T, 8 * self.d_char)
-        )
         c_win8_chunk = (
             c_win8.view(T, 8 * self.d_char)
             .index_select(0, flat_pos)
@@ -441,7 +489,7 @@ class SpaceByteSSMChunker(nn.Module):
             p_prob=b_mask.to(acc),
             p_chunk=valid_chunk.to(acc),
             h_byte=h_byte,
-            c_win8=c_win8,
+            c_win8=c_norm,
             slot_idx=slot_idx,
             offset_in_chunk=offset_in_chunk,
             valid_chunk=valid_chunk,
@@ -471,7 +519,13 @@ class SpaceByteSSMChunker(nn.Module):
         flat_slot = ctx.slot_idx.reshape(-1)
         z_up = z_hat.contiguous().view(M_max, D).index_select(0, flat_slot).view(1, T, D).to(dt)
         z_normed = self.dechunk_norm(z_up) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
-        dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
+        if self.crisp_win8:
+            assert self.dec_fuse_norm is not None and self.dec_fuse is not None
+            dec_cat = torch.cat((z_normed, ctx.c_win8.to(dt)), dim=-1)
+            dec_in = ctx.h_byte + self.dec_fuse(self.dec_fuse_norm(dec_cat))
+        else:
+            assert self.dechunk_proj is not None
+            dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
 
         for i, blk in enumerate(self.dec_blocks):
             dec_in, state.dec_s[i], state.dec_u_rings[i] = blk.prefill_with_state(
@@ -500,17 +554,24 @@ class SpaceByteSSMChunker(nn.Module):
         dt = e_tok_t.dtype
         acc = _acc_dtype_for(dt)
 
-        h_byte_t = e_tok_t
-        for i, blk in enumerate(self.enc_blocks):
-            h_byte_t, state.enc_ptrs[i] = blk.step(
-                h_byte_t, state.enc_s[i], state.enc_u_rings[i], state.enc_ptrs[i]
-            )
-        h_byte_t = h_byte_t + self.enc_mlp(self.enc_mlp_norm(h_byte_t))
-
         c_char_t = e_tok_t[:, : self.d_char]
         new_ring = torch.cat((state.c_win8_ring[:, 1:], c_char_t.unsqueeze(1)), dim=1)
         state.c_win8_ring.copy_(new_ring)
         win8_t = state.c_win8_ring.reshape(B, 8 * self.d_char)
+
+        if self.crisp_win8:
+            assert self.enc_norm_in is not None and self.enc_up is not None
+            c_norm_t = self.enc_norm_in(win8_t)
+            h_enc0_t = e_tok_t + self.enc_up(c_norm_t)
+            h_byte_t = h_enc0_t + self.enc_mlp(self.enc_mlp_norm(h_enc0_t))
+        else:
+            h_byte_t = e_tok_t
+            for i, blk in enumerate(self.enc_blocks):
+                h_byte_t, state.enc_ptrs[i] = blk.step(
+                    h_byte_t, state.enc_s[i], state.enc_u_rings[i], state.enc_ptrs[i]
+                )
+            h_byte_t = h_byte_t + self.enc_mlp(self.enc_mlp_norm(h_byte_t))
+            c_norm_t = h_byte_t
 
         is_cont_t, is_ws_t, is_alnum_t, is_punct_t = self._byte_class_flags(token_t)
         vt = token_t != self.pad_token_id
@@ -537,7 +598,7 @@ class SpaceByteSSMChunker(nn.Module):
 
         p_t = torch.ones((B,), device=token_t.device, dtype=acc)
         lex_out = self.compute_lex_from_win8(win8_t) if compute_lex else win8_t
-        return fire_t, p_t, h_byte_t, h_byte_t, lex_out, offset_t, vt
+        return fire_t, p_t, h_byte_t, c_norm_t, lex_out, offset_t, vt
 
     @torch.no_grad()
     def decode_byte_step_pre_mlp(
@@ -550,13 +611,19 @@ class SpaceByteSSMChunker(nn.Module):
         offset_t: torch.Tensor,
         state: SpaceByteStreamState,
     ) -> torch.Tensor:
-        del p_t, c_norm_t
+        del p_t
         dt = h_byte_t.dtype
         if z_hat_new is not None:
             state.cur_z_bar = torch.where(fire_t.unsqueeze(-1), z_hat_new.to(dt), state.cur_z_bar)
 
         z_normed = self.dechunk_norm(state.cur_z_bar) + self.byte_offset_emb(offset_t).to(dt)
-        dec_in = h_byte_t + self.dechunk_proj(z_normed)
+        if self.crisp_win8:
+            assert self.dec_fuse_norm is not None and self.dec_fuse is not None
+            dec_cat = torch.cat((z_normed, c_norm_t.to(dt)), dim=-1)
+            dec_in = h_byte_t + self.dec_fuse(self.dec_fuse_norm(dec_cat))
+        else:
+            assert self.dechunk_proj is not None
+            dec_in = h_byte_t + self.dechunk_proj(z_normed)
         for i, blk in enumerate(self.dec_blocks):
             dec_in, state.dec_ptrs[i] = blk.step(
                 dec_in, state.dec_s[i], state.dec_u_rings[i], state.dec_ptrs[i]
