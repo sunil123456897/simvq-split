@@ -2372,3 +2372,30 @@ def test_v7_probe5_2bit_lut_qat_protected_gates_and_packed_parity():
     arg_match = float((lg_qat.argmax(-1) == lg_lut.argmax(-1)).float().mean().item() * 100.0)
     assert max_err < 1e-4, f"QAT vs PackedLUT2BitLinear mismatch: {max_err:.3e}"
     assert arg_match == 100.0, f"QAT vs PackedLUT2BitLinear argmax={arg_match:.2f}%"
+
+
+def test_v7_s2_25m_iso_param_and_zero_byte_ram_budgets():
+    specs = (
+        (
+            "pure_dp_v5_25m",
+            build_calcite_v7_probe4b_config("pure_dp_v5", "S2_25M", store_max_entries=1024, n_h=4),
+            450.0,
+        ),
+        (
+            "crisp_sb_pure_dp_25m",
+            build_calcite_v7_probe4d_config(
+                "crisp_sb_pure_dp_r512", "S2_25M", store_max_entries=512, n_h=4
+            ),
+            285.0,
+        ),
+    )
+    for tag, cfg, max_kb in specs:
+        m = CalciteV7LM(cfg)
+        n_p = sum(p.numel() for p in m.parameters())
+        assert 23_900_000 <= n_p <= 24_200_000, f"S2_25M ({tag}) params={n_p:,} out of iso-param band"
+        st = CalciteV7StreamEngine(m).init_state(1, torch.device("cpu"), torch.bfloat16)
+        live_kb = st.memory_bytes() / 1024.0
+        form_kb = compute_v7_state_cache_kb(cfg, 32768, dtype_bytes=2, int_bytes=8)
+        assert abs(live_kb - form_kb) < 0.01, f"S2_25M ({tag}) live={live_kb:.2f} != form={form_kb:.2f}"
+        assert live_kb <= max_kb, f"S2_25M ({tag}) live_kb={live_kb:.2f} > {max_kb}"
+        del m, st

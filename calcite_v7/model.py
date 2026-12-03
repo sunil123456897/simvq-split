@@ -1602,7 +1602,7 @@ def build_calcite_v7_probe4b_config(
             n_swa = 0
             mem_after = (0, 1, 2, 3, 4, 5)
             m_heads, m_dim = 6, 32
-            d_ff, mem_dff = 1344, 1344
+            d_ff, mem_dff = 1840, 1840
         else:
             trunk_mode = "p3_mor_attnres"
             n_swa = 6
@@ -1855,7 +1855,7 @@ def build_calcite_v7_probe4d_config(
             n_swa = 0
             mem_after = (0, 1, 2, 3, 4, 5)
             m_heads, m_dim = 6, 32
-            d_ff, mem_dff = 2016, 2016
+            d_ff, mem_dff = 1920, 1920
     else:
         raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
 
