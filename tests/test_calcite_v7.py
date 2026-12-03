@@ -2399,3 +2399,53 @@ def test_v7_s2_25m_iso_param_and_zero_byte_ram_budgets():
         assert abs(live_kb - form_kb) < 0.01, f"S2_25M ({tag}) live={live_kb:.2f} != form={form_kb:.2f}"
         assert live_kb <= max_kb, f"S2_25M ({tag}) live_kb={live_kb:.2f} > {max_kb}"
         del m, st
+
+
+def test_probe4d_s3_85m_config_and_cache_budget():
+    from experiments.scaling_phase_k.byte_baselines import (
+        build_matched_baselines_for_tier,
+        compute_rope_cache_kb,
+    )
+    from simvq_split.baselines import BaselineConfig
+
+    cfg = build_calcite_v7_probe4d_config(
+        "crisp_sb_pure_dp_r512", "S3_85M", store_max_entries=512, n_h=4
+    )
+    with torch.device("meta"):
+        m_meta = CalciteV7LM(cfg)
+    n_p = sum(p.numel() for p in m_meta.parameters())
+    assert 80_000_000 <= n_p <= 90_000_000, f"S3_85M params={n_p:,} out of 80M..90M band"
+    assert m_meta.semantic_store is not None
+    for nm, p in m_meta.semantic_store.named_parameters():
+        if p.ndim >= 2:
+            assert min(p.shape) < 32, f"S3_85M semantic_store param `{nm}` shape={tuple(p.shape)} >= 32"
+
+    cache_kb = compute_v7_state_cache_kb(cfg, 32768, dtype_bytes=2, int_bytes=8)
+    assert cache_kb < 520.0, f"S3_85M 32K cache={cache_kb:.2f} KB exceeds 520 KB cap"
+    matched = build_matched_baselines_for_tier("S3_85M", n_p)
+    rcfg = BaselineConfig(**matched["RoPETransformerLM"]["config"])
+    rope_kb = compute_rope_cache_kb(rcfg, 32768)
+    assert rope_kb / cache_kb > 2000.0, f"Expected >2000x compression vs RoPE_85M, got {rope_kb / cache_kb:.1f}x"
+
+
+def test_probe4d_s3_85m_smoke_forward():
+    torch.manual_seed(8501)
+    cfg = build_calcite_v7_probe4d_config(
+        "crisp_sb_pure_dp_r512", "S3_85M", store_max_entries=16, n_h=4, smoke=True
+    )
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+    s_u = "Calcite v7 S3_85M smoke: Привет мир! 東京 🚀 2026 [Key Orion -> 76NT9F6M]. " * 3
+    raw = s_u.encode("utf-8")[:128]
+    xb = torch.tensor([[b + 3 for b in raw]], dtype=torch.long)
+    logits = model(xb)
+    assert logits.shape == (1, len(raw), cfg.vocab_size)
+    loss = F.cross_entropy(logits[:, :-1].reshape(-1, cfg.vocab_size), xb[:, 1:].reshape(-1))
+    assert torch.isfinite(loss).item()
+
+    # Verify 0 mid-UTF8 cuts on multilingual byte stream
+    e_t = model.tok_emb(xb)
+    _, _, ctx = model.byte_chunker.encode_to_chunks(e_t, xb)
+    b_mask = ctx.b_mask[0].cpu().tolist()
+    mid_cuts = sum(1 for i, f in enumerate(b_mask) if f and (0x80 <= raw[i] <= 0xBF))
+    assert mid_cuts == 0, f"S3_85M CrispSpaceByte made {mid_cuts} mid-UTF8 cuts"

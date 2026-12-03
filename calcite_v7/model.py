@@ -1856,8 +1856,23 @@ def build_calcite_v7_probe4d_config(
             mem_after = (0, 1, 2, 3, 4, 5)
             m_heads, m_dim = 6, 32
             d_ff, mem_dff = 1920, 1920
+    elif tier_name == "S3_85M":
+        d_model, n_heads, alpha_rank, out_gate_rank, store_latent = 768, 12, 24, 24, 128
+        hnet_d_ssm, b_dff, sb_d_char = 768, 960, 64
+        if arm_l == "crisp_sb_swa_dp_r512":
+            trunk_mode = "p3_mor_attnres"
+            n_swa = 8
+            mem_after = (1, 3, 5, 6)
+            m_heads, m_dim = 10, 32
+            d_ff, mem_dff = 2048, 1536
+        else:
+            trunk_mode = "p4b_pure_dp"
+            n_swa = 0
+            mem_after = (0, 1, 2, 3, 4, 5, 6, 7)
+            m_heads, m_dim = 10, 32
+            d_ff, mem_dff = 3072, 3072
     else:
-        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M')")
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M', 'S3_85M')")
 
     eff_store_cap = int(store_max_entries) if store_max_entries is not None else None
     if smoke:
