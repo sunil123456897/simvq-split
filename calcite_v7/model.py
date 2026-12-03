@@ -28,7 +28,7 @@ from calcite_v5.semantic_store import SurpriseGatedSemanticStore
 from simvq_split.baselines import SwiGLU
 
 from .delta_product import GatedDeltaProductLayer
-from .dense_ptr import DensePtrV4Store, DensePtrV5Store
+from .dense_ptr import DensePtrV4Store, DensePtrV5Store, DensePtrV6Store
 from .episodic_attn import BoundedEpisodicAttentionBlock
 from .hnet_chunker import HNetByteChunker
 from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, fast_rms_norm, rms_match
@@ -99,6 +99,8 @@ class CalciteV7Config:
     spacebyte_n_ssm_layers: int = 1
     spacebyte_d_char: int = 32
     spacebyte_crisp_win8: bool = False
+    swa_n_kv_heads: int | None = None
+    swa_after_dp: tuple[int, ...] = ()
     use_fast_kernels: bool = True
 
 
@@ -488,9 +490,76 @@ class CalciteV7LM(nn.Module):
             )
             self._mem_at_swa = ()
             self._p4c_swa_after_dp = n_mem // 2
+            self._swa_at_dp: tuple[int, ...] = ()
             n_dca_stages = 0
             self.attnres_mixers = nn.ModuleList(
                 [BlockAttnRes(cfg.d_model) for _ in range(2 * n_mem + 1)]
+            )
+            self.pass_emb = None
+            self.mor_routers = nn.ModuleList([])
+            self.attnres_pre_pass = nn.ModuleList([])
+            self.attnres_pre_coda = None
+            self.attnres_final = None
+        elif self.trunk_mode == "p4d_dp_swa_gqa":
+            n_mem = max(2, len(cfg.mem_after_swa))
+            swa_after = tuple(int(i) for i in cfg.swa_after_dp)
+            if len(swa_after) < 1 or len(swa_after) != int(cfg.n_swa_blocks):
+                raise ValueError(
+                    f"p4d_dp_swa_gqa requires len(swa_after_dp) == n_swa_blocks >= 1, "
+                    f"got swa_after_dp={swa_after}, n_swa_blocks={cfg.n_swa_blocks}"
+                )
+            swa_at_dp: list[int] = [-1] * n_mem
+            prev_i = -1
+            for swa_i, dp_i in enumerate(swa_after):
+                if dp_i < 0 or dp_i >= n_mem or dp_i <= prev_i:
+                    raise ValueError(
+                        f"swa_after_dp={swa_after} must be strictly increasing within [0, {n_mem})"
+                    )
+                swa_at_dp[dp_i] = swa_i
+                prev_i = dp_i
+            modes = [
+                "fast_mid" if i == 0 else ("mid_slow" if i == n_mem - 1 else "multiband")
+                for i in range(n_mem)
+            ]
+            self.swa_blocks = nn.ModuleList(
+                [
+                    SharedKVLocalSWABlock(
+                        cfg.d_model,
+                        cfg.n_heads,
+                        int(cfg.d_ff),
+                        window_size=cfg.window_size,
+                        n_kv_heads=cfg.swa_n_kv_heads,
+                    )
+                    for _ in range(len(swa_after))
+                ]
+            )
+            self.bea_blocks = nn.ModuleList([])
+            self.dp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.dp_layers = nn.ModuleList(
+                [
+                    GatedDeltaProductLayer(
+                        d_model=cfg.d_model,
+                        mem_heads=cfg.mem_heads,
+                        mem_dim=cfg.mem_dim,
+                        n_h=cfg.n_h,
+                        alpha_rank=cfg.alpha_rank,
+                        out_gate_rank=cfg.out_gate_rank,
+                        timescale_mode=modes[i],
+                        block_size=cfg.dp_block_size,
+                        use_fast_kernels=cfg.use_fast_kernels,
+                    )
+                    for i in range(n_mem)
+                ]
+            )
+            self.mem_mlp_norms = nn.ModuleList([V5RMSNorm(cfg.d_model) for _ in range(n_mem)])
+            self.mem_mlps = nn.ModuleList(
+                [SwiGLU(cfg.d_model, int(cfg.mem_d_ff)) for _ in range(n_mem)]
+            )
+            self._mem_at_swa = ()
+            self._swa_at_dp = tuple(swa_at_dp)
+            n_dca_stages = 0
+            self.attnres_mixers = nn.ModuleList(
+                [BlockAttnRes(cfg.d_model) for _ in range(2 * n_mem + len(swa_after))]
             )
             self.pass_emb = None
             self.mor_routers = nn.ModuleList([])
@@ -501,10 +570,10 @@ class CalciteV7LM(nn.Module):
             raise ValueError(
                 f"Unknown trunk_mode `{self.trunk_mode}`: expected "
                 "('p1_swa_dp', 'p2_3to1_episodic', 'p2a_bea_dp_ptr', "
-                "'p3_mor_attnres', 'p4b_pure_dp', 'p4c_3dp_1swa')"
+                "'p3_mor_attnres', 'p4b_pure_dp', 'p4c_3dp_1swa', 'p4d_dp_swa_gqa')"
             )
 
-        if self.trunk_mode not in ("p3_mor_attnres", "p4b_pure_dp", "p4c_3dp_1swa"):
+        if self.trunk_mode not in ("p3_mor_attnres", "p4b_pure_dp", "p4c_3dp_1swa", "p4d_dp_swa_gqa"):
             self.attnres_mixers = nn.ModuleList([])
             self.pass_emb = None
             self.mor_routers = nn.ModuleList([])
@@ -512,7 +581,12 @@ class CalciteV7LM(nn.Module):
             self.attnres_pre_coda = None
             self.attnres_final = None
 
-        if cfg.use_dca and self.trunk_mode not in ("p3_mor_attnres", "p4b_pure_dp", "p4c_3dp_1swa"):
+        if cfg.use_dca and self.trunk_mode not in (
+            "p3_mor_attnres",
+            "p4b_pure_dp",
+            "p4c_3dp_1swa",
+            "p4d_dp_swa_gqa",
+        ):
             self.dca_mixers = nn.ModuleList(
                 [
                     DeepCrossAttentionMix(cfg.d_model, max_depth=depth)
@@ -524,8 +598,10 @@ class CalciteV7LM(nn.Module):
 
         if cfg.use_semantic_store:
             sv = str(cfg.store_version)
-            if sv == "v5":
-                store_cls: type[SurpriseGatedSemanticStore] = DensePtrV5Store
+            if sv == "v6":
+                store_cls: type[SurpriseGatedSemanticStore] = DensePtrV6Store
+            elif sv == "v5":
+                store_cls = DensePtrV5Store
             elif sv == "v4":
                 store_cls = DensePtrV4Store
             else:
@@ -849,6 +925,32 @@ class CalciteV7LM(nn.Module):
                     h = self.swa_blocks[0](h)
                     hist_ar_p4c.append(h)
             h = _mix_ar_p4c(h)
+        elif self.trunk_mode == "p4d_dp_swa_gqa":
+            hist_ar_p4d: list[torch.Tensor] = [h]
+            ar_idx_p4d = 0
+
+            def _mix_ar_p4d(h_cur: torch.Tensor) -> torch.Tensor:
+                nonlocal ar_idx_p4d
+                if len(hist_ar_p4d) >= 2:
+                    h_cur = self.attnres_mixers[ar_idx_p4d](hist_ar_p4d)
+                    ar_idx_p4d += 1
+                return h_cur
+
+            for mem_i in range(len(self.dp_layers)):
+                h = _mix_ar_p4d(h)
+                h = h + self.dp_layers[mem_i](
+                    fast_rms_norm(h, self.dp_norms[mem_i]), h_lex=h_lex_chunk
+                )
+                hist_ar_p4d.append(h)
+                h = _mix_ar_p4d(h)
+                h = h + self.mem_mlps[mem_i](fast_rms_norm(h, self.mem_mlp_norms[mem_i]))
+                hist_ar_p4d.append(h)
+                swa_i = self._swa_at_dp[mem_i]
+                if swa_i >= 0:
+                    h = _mix_ar_p4d(h)
+                    h = self.swa_blocks[swa_i](h)
+                    hist_ar_p4d.append(h)
+            h = _mix_ar_p4d(h)
         else:
             for swa_i, blk in enumerate(self.swa_blocks):
                 h = _mix(h)
@@ -972,7 +1074,12 @@ def compute_v7_state_cache_kb(
         bea_b = n_bea * n_slots * per_slot
     else:
         n_mem = len(cfg.mem_after_swa)
-        local_kv = cfg.n_swa_blocks * 2 * cfg.window_size * cfg.d_model * dtype_bytes
+        swa_kv_dim = (
+            int(cfg.swa_n_kv_heads) * (cfg.d_model // cfg.n_heads)
+            if cfg.swa_n_kv_heads is not None
+            else cfg.d_model
+        )
+        local_kv = cfg.n_swa_blocks * 2 * cfg.window_size * swa_kv_dim * dtype_bytes
         bea_b = 0
 
     dp_b = n_mem * (
@@ -1984,4 +2091,83 @@ def build_calcite_v7_r3_config(
     cfg.store_version = "v5"
     cfg.store_lex_dim_per_head = 36
     cfg.store_min_byte_lag = min_lag
+    return cfg
+
+
+def build_calcite_v7_r4_config(
+    arm: str = "r4_puredp_ptrv6",
+    tier_name: str = "S1_5M",
+    *,
+    store_max_entries: int | None = 512,
+    n_h: int = 4,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """
+    Builds Phase R-4 (`DensePtrV6Store` + optional `2:1` GQA `LocalSWA(W=48)`) configs:
+    - `r4_puredp_ptrv6`: ZERO-attention `CrispSB_PureDP_R512` upgraded to `DensePtrV6Store`
+      (`+0 B` RAM vs Phase R-3: `212.7 KB` @ 5M, `311.5 KB` @ 25M).
+    - `r4_dp_swa48_ptrv6`: `CrispSpaceByte` + `2:1` `4x DP + 2x GQA-SWA(W=48, kv=2)` +
+      `BlockAttnRes` + `DensePtrV6Store` (`260.7 KB` @ 5M, `328.7 KB` @ 25M, iso-param,
+      `row_aligned=True` 2-bit LUT compatible).
+    """
+    arm_l = str(arm).lower()
+    if arm_l not in ("r4_puredp_ptrv6", "r4_dp_swa48_ptrv6"):
+        raise ValueError(
+            f"Unknown Phase R-4 arm `{arm}`: expected ('r4_puredp_ptrv6', 'r4_dp_swa48_ptrv6')"
+        )
+    cfg = build_calcite_v7_probe4d_config(
+        "crisp_sb_pure_dp_r512",
+        tier_name,
+        store_max_entries=store_max_entries,
+        n_h=n_h,
+        smoke=smoke,
+    )
+    cfg.store_version = "v6"
+    cfg.store_lex_dim_per_head = 36
+    cfg.store_min_byte_lag = 24
+    if arm_l == "r4_puredp_ptrv6":
+        return cfg
+
+    cfg.trunk_mode = "p4d_dp_swa_gqa"
+    cfg.n_swa_blocks = 2
+    cfg.swa_n_kv_heads = 2
+    cfg.window_size = 16 if smoke else 48
+    if smoke:
+        cfg.d_model = 128
+        cfg.n_heads = 4
+        cfg.mem_after_swa = (0, 1, 2, 3)
+        cfg.swa_after_dp = (1, 3)
+        cfg.mem_heads = 4
+        cfg.mem_dim = 16
+        cfg.d_ff = 192
+        cfg.mem_d_ff = 192
+    elif tier_name == "S1_5M":
+        cfg.d_model = 256
+        cfg.n_heads = 4
+        cfg.mem_after_swa = (0, 1, 2, 3)
+        cfg.swa_after_dp = (1, 3)
+        cfg.mem_heads = 4
+        cfg.mem_dim = 32
+        cfg.d_ff = 608
+        cfg.mem_d_ff = 608
+    elif tier_name == "S2_25M":
+        cfg.d_model = 448
+        cfg.n_heads = 8
+        cfg.mem_after_swa = (0, 1, 2, 3)
+        cfg.swa_after_dp = (1, 3)
+        cfg.mem_heads = 8
+        cfg.mem_dim = 32
+        cfg.d_ff = 1856
+        cfg.mem_d_ff = 1856
+    elif tier_name == "S3_85M":
+        cfg.d_model = 768
+        cfg.n_heads = 12
+        cfg.mem_after_swa = (0, 1, 2, 3, 4, 5)
+        cfg.swa_after_dp = (2, 5)
+        cfg.mem_heads = 10
+        cfg.mem_dim = 32
+        cfg.d_ff = 2944
+        cfg.mem_d_ff = 2944
+    else:
+        raise ValueError(f"Unknown tier `{tier_name}`: expected ('S1_5M', 'S2_25M', 'S3_85M')")
     return cfg

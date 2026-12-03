@@ -108,18 +108,33 @@ class SharedKVLocalSWAAttention(nn.Module):
     (`Step-1 KV Sharing`, `+0 B` streaming RAM, exact `< 1e-12` FP64 batch/stream parity).
     """
 
-    def __init__(self, d_model: int, n_heads: int, window_size: int = 8):
+    def __init__(
+        self,
+        d_model: int,
+        n_heads: int,
+        window_size: int = 8,
+        n_kv_heads: int | None = None,
+    ):
         super().__init__()
         self.d_model = int(d_model)
         self.n_heads = int(n_heads)
         if self.d_model % self.n_heads != 0:
             raise ValueError(f"d_model={d_model} not divisible by n_heads={n_heads}")
         self.head_dim = self.d_model // self.n_heads
+        if self.head_dim % 2 != 0:
+            raise ValueError(f"head_dim={self.head_dim} must be even for RoPE")
+        self.n_kv_heads = self.n_heads if n_kv_heads is None else int(n_kv_heads)
+        if self.n_kv_heads < 1 or self.n_kv_heads > self.n_heads or (self.n_heads % self.n_kv_heads) != 0:
+            raise ValueError(
+                f"n_kv_heads={self.n_kv_heads} must divide n_heads={self.n_heads} cleanly"
+            )
+        self.n_kv_groups = self.n_heads // self.n_kv_heads
+        self.kv_dim = self.n_kv_heads * self.head_dim
         self.window_size = int(max(1, window_size))
 
         self.q_proj = nn.Linear(self.d_model, self.d_model, bias=False)
-        self.k_proj = nn.Linear(self.d_model, self.d_model, bias=False)
-        self.v_proj = nn.Linear(self.d_model, self.d_model, bias=False)
+        self.k_proj = nn.Linear(self.d_model, self.kv_dim, bias=False)
+        self.v_proj = nn.Linear(self.d_model, self.kv_dim, bias=False)
         self.out_proj = nn.Linear(self.d_model, self.d_model, bias=False)
         with torch.no_grad():
             self.out_proj.weight.mul_(0.70)
@@ -162,10 +177,13 @@ class SharedKVLocalSWAAttention(nn.Module):
     def _attend_seq(
         self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor
     ) -> torch.Tensor:
-        """Exact causal window-`W` attention over `(B, H, M, Dh)` tensors in `acc_dt`."""
+        """Exact causal window-`W` attention over `(B, H, M, Dh)` / `(B, H_kv, M, Dh)` tensors."""
         B, H, M, Dh = q.shape
         dt = q.dtype
         W = self.window_size
+        if self.n_kv_groups > 1:
+            k = k.repeat_interleave(self.n_kv_groups, dim=1)
+            v = v.repeat_interleave(self.n_kv_groups, dim=1)
         if dt != torch.float64:
             y = sliding_window_sdpa(
                 q, k, v, W, self._swa_mask0, self._swa_mask_inner, self._swa_block_q
@@ -188,13 +206,13 @@ class SharedKVLocalSWAAttention(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Pass-1 commit forward: returns `(out, k_rope_store, v_store)`."""
         B, M, _ = x.shape
-        H, Dh = self.n_heads, self.head_dim
+        H, H_kv, Dh = self.n_heads, self.n_kv_heads, self.head_dim
         dt = x.dtype
         cos, sin = self._rope_seq(M, x.device, dt)
 
         q = apply_rope(self.q_proj(x).view(B, M, H, Dh).transpose(1, 2), cos, sin)
-        k_rope = apply_rope(self.k_proj(x).view(B, M, H, Dh).transpose(1, 2), cos, sin).to(dt)
-        v_store = self.v_proj(x).view(B, M, H, Dh).transpose(1, 2).to(dt)
+        k_rope = apply_rope(self.k_proj(x).view(B, M, H_kv, Dh).transpose(1, 2), cos, sin).to(dt)
+        v_store = self.v_proj(x).view(B, M, H_kv, Dh).transpose(1, 2).to(dt)
 
         y = self._attend_seq(q, k_rope, v_store)
         return self.out_proj(y), k_rope, v_store
@@ -238,8 +256,8 @@ class SharedKVLocalSWAAttention(nn.Module):
     def _attend_step(
         self,
         q: torch.Tensor,       # (B, H, Dh)
-        k_ring: torch.Tensor,  # (B, W, H, Dh)
-        v_ring: torch.Tensor,  # (B, W, H, Dh)
+        k_ring: torch.Tensor,  # (B, W, H_kv, Dh)
+        v_ring: torch.Tensor,  # (B, W, H_kv, Dh)
         pos: int,
     ) -> torch.Tensor:
         B = q.size(0)
@@ -248,6 +266,9 @@ class SharedKVLocalSWAAttention(nn.Module):
         W = self.window_size
         k_use = k_ring[:, : pos + 1] if pos < W else k_ring
         v_use = v_ring[:, : pos + 1] if pos < W else v_ring
+        if self.n_kv_groups > 1:
+            k_use = k_use.repeat_interleave(self.n_kv_groups, dim=2)
+            v_use = v_use.repeat_interleave(self.n_kv_groups, dim=2)
         scale = 1.0 / math.sqrt(float(self.head_dim))
         scores = (
             torch.matmul(q.to(acc).unsqueeze(2), k_use.to(acc).permute(0, 2, 3, 1)) * scale
@@ -266,11 +287,11 @@ class SharedKVLocalSWAAttention(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         B = x_t.size(0)
         dt = x_t.dtype
-        H, Dh = self.n_heads, self.head_dim
+        H, H_kv, Dh = self.n_heads, self.n_kv_heads, self.head_dim
         cos, sin = self._rope_for_pos(pos, x_t.device, dt)
         q = apply_rope(self.q_proj(x_t).view(B, H, Dh), cos, sin)
-        k = apply_rope(self.k_proj(x_t).view(B, H, Dh), cos, sin).to(dt)
-        v = self.v_proj(x_t).view(B, H, Dh).to(dt)
+        k = apply_rope(self.k_proj(x_t).view(B, H_kv, Dh), cos, sin).to(dt)
+        v = self.v_proj(x_t).view(B, H_kv, Dh).to(dt)
 
         slot = pos % self.window_size
         k_ring[:, slot] = k
@@ -294,12 +315,21 @@ class SharedKVLocalSWAAttention(nn.Module):
 
 
 class SharedKVLocalSWABlock(nn.Module):
-    """Pre-RMSNorm `SharedKVLocalSWAAttention + SwiGLU` block for Probe 3 Middle-Cycle MoR."""
+    """Pre-RMSNorm `SharedKVLocalSWAAttention + SwiGLU` block for Probe 3 & Phase R-4 GQA."""
 
-    def __init__(self, d_model: int, n_heads: int, d_ff: int, window_size: int = 8):
+    def __init__(
+        self,
+        d_model: int,
+        n_heads: int,
+        d_ff: int,
+        window_size: int = 8,
+        n_kv_heads: int | None = None,
+    ):
         super().__init__()
         self.norm1 = V5RMSNorm(d_model)
-        self.attn = SharedKVLocalSWAAttention(d_model, n_heads, window_size=window_size)
+        self.attn = SharedKVLocalSWAAttention(
+            d_model, n_heads, window_size=window_size, n_kv_heads=n_kv_heads
+        )
         self.norm2 = V5RMSNorm(d_model)
         self.mlp = SwiGLU(d_model, int(d_ff))
 
@@ -310,9 +340,9 @@ class SharedKVLocalSWABlock(nn.Module):
     def forward_commit(
         self, x: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        attn_out, k_rope, v_store = self.attn.forward_commit(self.norm1(x))
+        attn_out, k_rope, v_store = self.attn.forward_commit(fast_rms_norm(x, self.norm1))
         x = x + attn_out
-        x = x + self.mlp(self.norm2(x))
+        x = x + self.mlp(fast_rms_norm(x, self.norm2))
         return x, k_rope, v_store
 
     def forward_readonly(
@@ -321,8 +351,8 @@ class SharedKVLocalSWABlock(nn.Module):
         k_rope_store: torch.Tensor,
         v_store: torch.Tensor,
     ) -> torch.Tensor:
-        x = x + self.attn.forward_readonly(self.norm1(x), k_rope_store, v_store)
-        x = x + self.mlp(self.norm2(x))
+        x = x + self.attn.forward_readonly(fast_rms_norm(x, self.norm1), k_rope_store, v_store)
+        x = x + self.mlp(fast_rms_norm(x, self.norm2))
         return x
 
     @torch.no_grad()

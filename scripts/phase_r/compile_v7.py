@@ -139,6 +139,12 @@ def compile_v7_modules(
             model.mem_mlps[i], dynamic=True, fullgraph=True
         )
 
+    for blk in model.swa_blocks:
+        if hasattr(blk, "mlp"):
+            blk.mlp = torch.compile(  # type: ignore[assignment]
+                blk.mlp, dynamic=True, fullgraph=True
+            )
+
     if compile_chunker:
         ch = model.byte_chunker
         for attr in ("enc_mlp", "dec_mlp"):

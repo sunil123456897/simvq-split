@@ -86,11 +86,28 @@ class CalciteV7StreamEngine:
                     item_states=items,
                 )
 
-            W = self.cfg.window_size
-            H = self.cfg.n_heads
-            Dh = self.cfg.d_model // H
-            k_rings = [torch.zeros(1, W, H, Dh, device=dev, dtype=dt) for _ in self.model.swa_blocks]
-            v_rings = [torch.zeros(1, W, H, Dh, device=dev, dtype=dt) for _ in self.model.swa_blocks]
+            k_rings = [
+                torch.zeros(
+                    1,
+                    int(blk.attn.window_size),
+                    int(getattr(blk.attn, "n_kv_heads", blk.attn.n_heads)),
+                    int(blk.attn.head_dim),
+                    device=dev,
+                    dtype=dt,
+                )
+                for blk in self.model.swa_blocks
+            ]
+            v_rings = [
+                torch.zeros(
+                    1,
+                    int(blk.attn.window_size),
+                    int(getattr(blk.attn, "n_kv_heads", blk.attn.n_heads)),
+                    int(blk.attn.head_dim),
+                    device=dev,
+                    dtype=dt,
+                )
+                for blk in self.model.swa_blocks
+            ]
             dp_states = [dp.init_stream_state(1, dev, dt) for dp in self.model.dp_layers]
             bea_states = (
                 [blk.init_stream_state(1, dev, dt) for blk in self.model.bea_blocks]
@@ -389,6 +406,37 @@ class CalciteV7StreamEngine:
                     )
                     hist_ar_p4c.append(h)
             h = _mix_ar_p4c(h)
+        elif m.trunk_mode == "p4d_dp_swa_gqa":
+            hist_ar_p4d: List[torch.Tensor] = [h]
+            ar_idx_p4d = 0
+
+            def _mix_ar_p4d(h_cur: torch.Tensor) -> torch.Tensor:
+                nonlocal ar_idx_p4d
+                if len(hist_ar_p4d) >= 2:
+                    h_cur = m.attnres_mixers[ar_idx_p4d](hist_ar_p4d)
+                    ar_idx_p4d += 1
+                return h_cur
+
+            for mem_i in range(len(m.dp_layers)):
+                h = _mix_ar_p4d(h)
+                dp_layer = m.dp_layers[mem_i]
+                h = h + dp_layer.step(m.dp_norms[mem_i](h), h_lex_t, state.dp_states[mem_i])
+                if dp_layer.last_write_surprise is not None:
+                    u_w_parts.append(dp_layer.last_write_surprise[:, 0].mean(dim=-1))
+                if dp_layer.last_query_surprise is not None:
+                    u_q_parts.append(dp_layer.last_query_surprise[:, 0].mean(dim=-1))
+                hist_ar_p4d.append(h)
+                h = _mix_ar_p4d(h)
+                h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                hist_ar_p4d.append(h)
+                swa_i = m._swa_at_dp[mem_i]
+                if swa_i >= 0:
+                    h = _mix_ar_p4d(h)
+                    h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = m.swa_blocks[swa_i].step(
+                        h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i], pos
+                    )
+                    hist_ar_p4d.append(h)
+            h = _mix_ar_p4d(h)
         else:
             for swa_i, blk in enumerate(m.swa_blocks):
                 h = _mix(h)
@@ -807,6 +855,37 @@ class CalciteV7StreamEngine:
                         )
                         hist_ar_p4c.append(h)
                 h = _mix_ar_p4c(h)
+            elif m.trunk_mode == "p4d_dp_swa_gqa":
+                hist_ar_p4d_pf: List[torch.Tensor] = [h]
+                ar_idx_p4d_pf = 0
+
+                def _mix_ar_p4d_pf(h_cur: torch.Tensor) -> torch.Tensor:
+                    nonlocal ar_idx_p4d_pf
+                    if len(hist_ar_p4d_pf) >= 2:
+                        h_cur = m.attnres_mixers[ar_idx_p4d_pf](hist_ar_p4d_pf)
+                        ar_idx_p4d_pf += 1
+                    return h_cur
+
+                for mem_i in range(len(m.dp_layers)):
+                    h = _mix_ar_p4d_pf(h)
+                    dp_layer = m.dp_layers[mem_i]
+                    h = h + dp_layer.prefill_with_state(
+                        m.dp_norms[mem_i](h), h_lex_chunk, state.dp_states[mem_i]
+                    )
+                    hist_ar_p4d_pf.append(h)
+                    h = _mix_ar_p4d_pf(h)
+                    h = h + m.mem_mlps[mem_i](m.mem_mlp_norms[mem_i](h))
+                    hist_ar_p4d_pf.append(h)
+                    swa_i = m._swa_at_dp[mem_i]
+                    if swa_i >= 0:
+                        h = _mix_ar_p4d_pf(h)
+                        h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i] = (
+                            m.swa_blocks[swa_i].prefill_with_state(
+                                h, state.swa_k_rings[swa_i], state.swa_v_rings[swa_i]
+                            )
+                        )
+                        hist_ar_p4d_pf.append(h)
+                h = _mix_ar_p4d_pf(h)
             else:
                 for swa_i, blk in enumerate(m.swa_blocks):
                     h = _mix(h)
