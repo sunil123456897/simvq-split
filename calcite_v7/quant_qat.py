@@ -1,0 +1,198 @@
+"""
+Calcite v7 `1.58 / 2-Bit LUT` Quantization-Aware Training (`calcite_v7/quant_qat.py`, Probe 5).
+
+Implements Blueprint Axis 5 / Section 5.5 invariants:
+- Non-learnable 32-channel 2-step Least-Squares ternary quantization (`{-1, 0, +1} * scale`
+  via `simvq_split.quant_lut.quantize_ternary_weights_ls` — zero learnable scales, preventing
+  *Ternary Mamba* zero-ratio collapse).
+- QuEST Trust Gradient Estimator (`arXiv:2502.05003`): forward uses exact `w_tern`, backward
+  gates straight-through gradients to the trust interval `|w| <= trust_radius * scale`.
+- Strict FP16/BF16 gate protection: `lm_head`/`tok_emb`, `semantic_store.*`, `attnres_*`,
+  `mor_routers.*`, `beta_proj`, and every linear projection with `min(shape) < 32`
+  (`alpha_down/up`, `g_down/up`, `a_down/up`, `router_q/k`) remain strictly unquantized.
+- Physical zero-multiply `uint8` T-MAC packing via `pack_v7_model_2bit_lut()` reusing
+  `simvq_split.quant_lut.PackedLUT2BitLinear` with exact `< 1e-4` logits parity.
+"""
+
+from __future__ import annotations
+
+import copy
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from simvq_split.quant_lut import PackedLUT2BitLinear, quantize_ternary_weights_ls
+
+
+def quest_ternary_ste(w: torch.Tensor, trust_radius: float = 1.5) -> torch.Tensor:
+    """
+    Non-learnable 32-channel LS-optimal ternary quantization (`{-1, 0, +1} * scale_fp16`)
+    with QuEST Trust Gradient Estimator (`dy/dw = 1` iff `|w| <= trust_radius * scale`).
+    Uses exact `float16` scale round-trip matching physical `PackedLUT2BitLinear` (`< 1e-5` parity).
+    """
+    _, trits_i8, scale_1d = quantize_ternary_weights_ls(w)
+    orig_shape = w.shape
+    g_size = 32 if w.numel() % 32 == 0 else w.size(-1)
+    with torch.no_grad():
+        s_fp16 = scale_1d.to(torch.float16).float().reshape(-1, 1)
+        w_tern = (trits_i8.float().reshape(-1, g_size) * s_fp16).reshape(orig_shape).to(w.dtype)
+        if float(trust_radius) <= 0.0:
+            return w + (w_tern - w).detach()
+        w_g = w.detach().float().reshape(-1, g_size)
+        mask_f = (w_g.abs() <= (float(trust_radius) * s_fp16)).reshape(orig_shape).to(w.dtype)
+    return w_tern.detach() + mask_f * (w - w.detach())
+
+
+class TernaryQATLinear(nn.Module):
+    """Drop-in ternary QAT linear layer with exact `PackedLUT2BitLinear` physical export."""
+
+    def __init__(
+        self,
+        in_features: int,
+        out_features: int,
+        bias: bool = True,
+        trust_radius: float = 1.5,
+        device: torch.device | None = None,
+        dtype: torch.dtype | None = None,
+    ):
+        super().__init__()
+        self.in_features = int(in_features)
+        self.out_features = int(out_features)
+        self.trust_radius = float(trust_radius)
+        self.qat_enabled = True
+        self.weight = nn.Parameter(
+            torch.empty((self.out_features, self.in_features), device=device, dtype=dtype)
+        )
+        if bias:
+            self.bias: nn.Parameter | None = nn.Parameter(
+                torch.empty((self.out_features,), device=device, dtype=dtype)
+            )
+        else:
+            self.register_parameter("bias", None)
+
+    @classmethod
+    def from_linear(cls, lin: nn.Linear, trust_radius: float = 1.5) -> "TernaryQATLinear":
+        mod = cls(
+            in_features=lin.in_features,
+            out_features=lin.out_features,
+            bias=(lin.bias is not None),
+            trust_radius=trust_radius,
+            device=lin.weight.device,
+            dtype=lin.weight.dtype,
+        )
+        with torch.no_grad():
+            mod.weight.copy_(lin.weight)
+            if lin.bias is not None and mod.bias is not None:
+                mod.bias.copy_(lin.bias)
+        return mod
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        w = quest_ternary_ste(self.weight, self.trust_radius) if self.qat_enabled else self.weight
+        b = self.bias.to(x.dtype) if self.bias is not None else None
+        return F.linear(x, w.to(x.dtype), b)
+
+    def to_packed_lut(self) -> PackedLUT2BitLinear:
+        tmp = nn.Linear(
+            self.in_features,
+            self.out_features,
+            bias=(self.bias is not None),
+            device=self.weight.device,
+            dtype=self.weight.dtype,
+        )
+        with torch.no_grad():
+            tmp.weight.copy_(self.weight)
+            if self.bias is not None and tmp.bias is not None:
+                tmp.bias.copy_(self.bias)
+        return PackedLUT2BitLinear.from_linear(tmp)
+
+
+def apply_v7_ternary_qat(
+    model: nn.Module, *, trust_radius: float = 1.5
+) -> tuple[int, int]:
+    """
+    Replaces large body `nn.Linear` layers (`min(shape) >= 32`) in `model` with
+    `TernaryQATLinear`, while strictly protecting `lm_head`, `semantic_store`,
+    `attnres_mixers`, `mor_routers`, `beta_proj`, and all `min(shape) < 32` gates in FP16/BF16.
+    Returns `(n_quantized_layers, n_protected_layers)`.
+    """
+    lm_head_ref = getattr(model, "lm_head", None)
+    skip_subtrees = (
+        getattr(model, "semantic_store", None),
+        getattr(model, "attnres_mixers", None),
+        getattr(model, "mor_routers", None),
+        getattr(model, "attnres_pre_pass", None),
+        getattr(model, "attnres_pre_coda", None),
+        getattr(model, "attnres_final", None),
+    )
+
+    counts = [0, 0]
+
+    def _is_skipped(mod: nn.Module) -> bool:
+        for sub in skip_subtrees:
+            if sub is not None and mod is sub:
+                return True
+        return False
+
+    def _walk(parent: nn.Module, inside_protected: bool) -> None:
+        beta_ref = getattr(parent, "beta_proj", None)
+        for name, child in list(parent.named_children()):
+            child_prot = inside_protected or _is_skipped(child)
+            if isinstance(child, nn.Linear):
+                is_prot = (
+                    child_prot
+                    or (child is lm_head_ref)
+                    or (child is beta_ref)
+                    or (min(int(child.weight.size(0)), int(child.weight.size(1))) < 32)
+                )
+                if is_prot:
+                    counts[1] += 1
+                else:
+                    setattr(
+                        parent,
+                        name,
+                        TernaryQATLinear.from_linear(child, trust_radius=trust_radius),
+                    )
+                    counts[0] += 1
+            elif isinstance(child, TernaryQATLinear):
+                counts[0] += 1
+            else:
+                _walk(child, child_prot)
+
+    _walk(model, False)
+    return int(counts[0]), int(counts[1])
+
+
+def pack_v7_model_2bit_lut(model: nn.Module) -> nn.Module:
+    """
+    Deep-copies `model` in eval mode and replaces ONLY `TernaryQATLinear` body layers
+    with physical zero-multiply `PackedLUT2BitLinear` T-MAC layers, keeping all protected
+    FP16/BF16 gates, norms, embeddings, and `semantic_store` intact.
+    """
+    for sub in model.modules():
+        for attr in (
+            "last_commit_loss",
+            "last_gate_loss",
+            "last_ratio_loss",
+            "last_sparsity_loss",
+            "last_epistemic_uncertainty",
+            "last_write_surprise",
+            "last_query_surprise",
+            "last_chunk_write_surprise",
+            "_last_mor_loss",
+        ):
+            if hasattr(sub, attr):
+                setattr(sub, attr, None)
+
+    packed = copy.deepcopy(model)
+    packed.train(False)
+
+    def _replace_qat(parent: nn.Module) -> None:
+        for name, child in list(parent.named_children()):
+            if isinstance(child, TernaryQATLinear):
+                setattr(parent, name, child.to_packed_lut())
+            else:
+                _replace_qat(child)
+
+    _replace_qat(packed)
+    return packed

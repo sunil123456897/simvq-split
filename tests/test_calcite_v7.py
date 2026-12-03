@@ -45,6 +45,8 @@ from calcite_v7 import (
     SharedKVLocalSWABlock,
     SpaceByteSSMChunker,
     StoreForwardDiagnostics,
+    TernaryQATLinear,
+    apply_v7_ternary_qat,
     associative_ema_scan,
     build_calcite_v7_probe2_config,
     build_calcite_v7_probe2a_config,
@@ -56,8 +58,10 @@ from calcite_v7 import (
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
+    pack_v7_model_2bit_lut,
     rms_match,
 )
+from simvq_split.quant_lut import compute_2bit_lut_footprint
 from calcite_v7.delta_product import (
     _CheckpointedDPMatrixScanFn,
     _CheckpointedDPMatrixScanWithHistFn,
@@ -2302,3 +2306,69 @@ def test_v7_probe4d_crisp_spacebyte_parity_and_budgets(arm: str):
     err_s64 = float((lg_b64 - lg_s64).abs().max().item())
     assert err_f64 < 1e-11, f"Probe 4D ({arm}) FP64 B=2 full parity failed: {err_f64:.3e}"
     assert err_s64 < 1e-10, f"Probe 4D ({arm}) FP64 B=2 split parity failed: {err_s64:.3e}"
+
+
+# ---------------------------------------------------------------------------
+# Probe 5: 2-Bit LUT QAT (QuEST + FP16 Protected Gates + PackedLUT Parity)
+# ---------------------------------------------------------------------------
+
+
+def test_v7_probe5_2bit_lut_qat_protected_gates_and_packed_parity():
+    torch.manual_seed(501)
+    cfg = build_calcite_v7_probe4d_config(
+        "crisp_sb_pure_dp_r512", "S1_5M", store_max_entries=16, n_h=4, smoke=True
+    )
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+    n_q, n_p = apply_v7_ternary_qat(model, trust_radius=1.5)
+    assert n_q >= 25, f"Expected >=25 quantized body linears, got {n_q}"
+    assert n_p >= 20, f"Expected >=20 protected FP16 gate/store linears, got {n_p}"
+
+    # Verify strict FP16 gate protection: alpha/beta/out_gate, SSM decay, semantic_store, lm_head
+    assert isinstance(model.lm_head, nn.Linear)
+    for dp in model.dp_layers:
+        assert isinstance(dp.alpha_down, nn.Linear)
+        assert isinstance(dp.alpha_up, nn.Linear)
+        assert isinstance(dp.beta_proj, nn.Linear)
+        assert isinstance(dp.g_down, nn.Linear)
+        assert isinstance(dp.g_up, nn.Linear)
+        assert isinstance(dp.out_proj, TernaryQATLinear)
+    for blk in model.byte_chunker.dec_blocks:
+        assert isinstance(blk.a_down, nn.Linear)
+        assert isinstance(blk.a_up, nn.Linear)
+        assert isinstance(blk.out_proj, TernaryQATLinear)
+    assert model.semantic_store is not None
+    for sub in model.semantic_store.modules():
+        assert not isinstance(sub, TernaryQATLinear), "semantic_store must remain strictly FP16"
+
+    # Gate-2 100% live finite gradients under QuEST trust mask
+    model.train()
+    model.zero_grad(set_to_none=True)
+    s_u = "Calcite v7 Probe 5 2-bit LUT QAT: Привет мир! 東京 2026 [Sector Orion: 76NT9F6M]. " * 3
+    enc = [b + 3 for b in s_u.encode("utf-8")[:128]]
+    xb = torch.tensor([enc, enc[::-1]], dtype=torch.long)
+    lg = model(xb)
+    loss = F.cross_entropy(lg[:, :-1].reshape(-1, cfg.vocab_size), xb[:, 1:].reshape(-1))
+    loss = loss + model.get_sparsity_loss()
+    loss.backward()
+    dead = [
+        nm
+        for nm, p in model.named_parameters()
+        if p.requires_grad
+        and (p.grad is None or not torch.isfinite(p.grad).all() or float(p.grad.abs().max().item()) == 0.0)
+    ]
+    assert not dead, f"Probe 5 QAT dead/non-finite Step-0 grads: {dead}"
+
+    # Physical uint8 PackedLUT2BitLinear parity (< 1e-4) + compression audit
+    model.eval()
+    packed = pack_v7_model_2bit_lut(model)
+    fp = compute_2bit_lut_footprint(packed)
+    assert fp["num_lut_layers"] == n_q
+    assert fp["matrix_compression_vs_fp32"] >= 15.0, f"Unexpected LUT compression: {fp}"
+    with torch.inference_mode():
+        lg_qat = model(xb).float()
+        lg_lut = packed(xb).float()
+    max_err = float((lg_qat - lg_lut).abs().max().item())
+    arg_match = float((lg_qat.argmax(-1) == lg_lut.argmax(-1)).float().mean().item() * 100.0)
+    assert max_err < 1e-4, f"QAT vs PackedLUT2BitLinear mismatch: {max_err:.3e}"
+    assert arg_match == 100.0, f"QAT vs PackedLUT2BitLinear argmax={arg_match:.2f}%"

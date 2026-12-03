@@ -39,6 +39,12 @@ from .model import (
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
 )
+from .quant_qat import (
+    TernaryQATLinear,
+    apply_v7_ternary_qat,
+    pack_v7_model_2bit_lut,
+    quest_ternary_ste,
+)
 from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, rms_match
 from .spacebyte_chunker import SpaceByteSSMChunker, SpaceByteStreamState
 from .stream_engine import CalciteV7StreamEngine, CalciteV7StreamState
@@ -63,6 +69,8 @@ __all__ = [
     "SpaceByteSSMChunker",
     "SpaceByteStreamState",
     "StoreForwardDiagnostics",
+    "TernaryQATLinear",
+    "apply_v7_ternary_qat",
     "associative_ema_scan",
     "build_calcite_v7_probe2_config",
     "build_calcite_v7_probe2a_config",
@@ -76,5 +84,7 @@ __all__ = [
     "compute_v7_state_cache_kb",
     "dp_matrix_scan_triton",
     "is_dp_triton_available",
+    "pack_v7_model_2bit_lut",
+    "quest_ternary_ste",
     "rms_match",
 ]
