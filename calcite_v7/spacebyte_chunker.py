@@ -25,8 +25,12 @@ from calcite_v5.norm import V5RMSNorm
 from kernels.fast_calcite_swa_chunker import _compact_b_mask_zero_argsort_pytorch
 from simvq_split.baselines import SwiGLU
 
+from .fast_triton_ops import (
+    is_fast_triton_ops_available,
+    spacebyte_enforce_max_span_triton,
+)
 from .hnet_chunker import CausalByteSSMBlock
-from .recurrent import _acc_dtype_for
+from .recurrent import _acc_dtype_for, fast_rms_norm
 
 
 @torch.jit.script
@@ -138,7 +142,12 @@ class SpaceByteSSMChunker(nn.Module):
         else:
             self.enc_blocks = nn.ModuleList(
                 [
-                    CausalByteSSMBlock(self.d_model, self.d_ssm, tau_range=(1.5, 16.0))
+                    CausalByteSSMBlock(
+                        self.d_model,
+                        self.d_ssm,
+                        tau_range=(1.5, 16.0),
+                        use_fast_kernels=self.use_fast_kernels,
+                    )
                     for _ in range(self.n_ssm_layers)
                 ]
             )
@@ -172,7 +181,12 @@ class SpaceByteSSMChunker(nn.Module):
 
         self.dec_blocks = nn.ModuleList(
             [
-                CausalByteSSMBlock(self.d_model, self.d_ssm, tau_range=(2.0, 32.0))
+                CausalByteSSMBlock(
+                    self.d_model,
+                    self.d_ssm,
+                    tau_range=(2.0, 32.0),
+                    use_fast_kernels=self.use_fast_kernels,
+                )
                 for _ in range(self.n_ssm_layers)
             ]
         )
@@ -181,11 +195,37 @@ class SpaceByteSSMChunker(nn.Module):
 
         self.last_ratio_loss: torch.Tensor | None = None
         self._last_chunk_ratio_val: float = 1.0
-        self._last_fire_rate: float = 0.0
+        self._last_fire_rate_val: float = 0.0
+        self._last_n_val_b_t: torch.Tensor | None = None
+        self._last_n_chk_t: torch.Tensor | None = None
+        self._last_fire_num_t: torch.Tensor | None = None
+        self._last_fire_den_t: torch.Tensor | None = None
 
     @property
     def last_chunk_ratio(self) -> float:
+        if self._last_n_val_b_t is not None and self._last_n_chk_t is not None:
+            n_val = float(self._last_n_val_b_t.item())
+            n_chk = float(self._last_n_chk_t.item())
+            self._last_chunk_ratio_val = n_val / max(1.0, n_chk)
+            self._last_n_val_b_t = None
+            self._last_n_chk_t = None
         return float(self._last_chunk_ratio_val)
+
+    @property
+    def _last_fire_rate(self) -> float:
+        if self._last_fire_num_t is not None and self._last_fire_den_t is not None:
+            self._last_fire_rate_val = float(
+                (self._last_fire_num_t / self._last_fire_den_t).item()
+            )
+            self._last_fire_num_t = None
+            self._last_fire_den_t = None
+        return float(self._last_fire_rate_val)
+
+    @_last_fire_rate.setter
+    def _last_fire_rate(self, value: float) -> None:
+        self._last_fire_rate_val = float(value)
+        self._last_fire_num_t = None
+        self._last_fire_den_t = None
 
     @staticmethod
     def _byte_class_flags(
@@ -219,7 +259,7 @@ class SpaceByteSSMChunker(nn.Module):
         )
 
     def compute_lex_from_win8(self, c_win8_flat: torch.Tensor) -> torch.Tensor:
-        return self.lex_up(self.lex_norm(c_win8_flat))
+        return self.lex_up(fast_rms_norm(c_win8_flat, self.lex_norm))
 
     def encode_to_chunks(
         self,
@@ -242,15 +282,15 @@ class SpaceByteSSMChunker(nn.Module):
 
         if self.crisp_win8:
             assert self.enc_norm_in is not None and self.enc_up is not None
-            c_norm = self.enc_norm_in(c_win8)
+            c_norm = fast_rms_norm(c_win8, self.enc_norm_in)
             h_enc0 = e_tok + self.enc_up(c_norm)
-            h_byte = h_enc0 + self.enc_mlp(self.enc_mlp_norm(h_enc0))
+            h_byte = h_enc0 + self.enc_mlp(fast_rms_norm(h_enc0, self.enc_mlp_norm))
         else:
             c_norm = c_win8
             h_byte = e_tok
             for blk in self.enc_blocks:
                 h_byte = blk(h_byte)
-            h_byte = h_byte + self.enc_mlp(self.enc_mlp_norm(h_byte))
+            h_byte = h_byte + self.enc_mlp(fast_rms_norm(h_byte, self.enc_mlp_norm))
 
         valid_mask = token_ids != self.pad_token_id
         valid_mask[:, 0] = True
@@ -266,9 +306,14 @@ class SpaceByteSSMChunker(nn.Module):
         b_raw = ((is_ws & (~prev_ws)) | (prev_punct & is_alnum)) & can_fire
         b_raw[:, 0] = True
         init_run = torch.zeros((B,), device=e_tok.device, dtype=torch.long)
-        b_mask, forced_mask, offset_in_chunk, _ = _spacebyte_enforce_max_span_jit(
-            b_raw, valid_mask, can_fire, init_run, self.max_utf8_bytes, True
-        )
+        if self.use_fast_kernels and is_fast_triton_ops_available(e_tok.device):
+            b_mask, forced_mask, offset_in_chunk, _ = spacebyte_enforce_max_span_triton(
+                b_raw, valid_mask, can_fire, init_run, self.max_utf8_bytes, True
+            )
+        else:
+            b_mask, forced_mask, offset_in_chunk, _ = _spacebyte_enforce_max_span_jit(
+                b_raw, valid_mask, can_fire, init_run, self.max_utf8_bytes, True
+            )
 
         chunk_counts_raw = b_mask.long().sum(dim=1)
         M_max = min(T, max(1, int(chunk_counts_raw.max().item())))
@@ -298,16 +343,15 @@ class SpaceByteSSMChunker(nn.Module):
         self.last_ratio_loss = None
 
         with torch.no_grad():
-            n_val_b = float(valid_mask.float().sum().item())
-            n_chk = float(b_mask.float().sum().item())
-            self._last_chunk_ratio_val = n_val_b / max(1.0, n_chk)
+            self._last_n_val_b_t = valid_mask.float().sum().detach()
+            self._last_n_chk_t = b_mask.float().sum().detach()
             if T > 1:
-                v_t = valid_mask[:, 1:].float().sum().clamp_min(1.0)
-                self._last_fire_rate = float(
-                    ((b_mask[:, 1:] & valid_mask[:, 1:]).float().sum() / v_t).item()
-                )
+                self._last_fire_num_t = (b_mask[:, 1:] & valid_mask[:, 1:]).float().sum().detach()
+                self._last_fire_den_t = valid_mask[:, 1:].float().sum().clamp_min(1.0).detach()
             else:
-                self._last_fire_rate = 1.0
+                self._last_fire_rate_val = 1.0
+                self._last_fire_num_t = None
+                self._last_fire_den_t = None
 
         ctx = ChunkContext(
             b_mask=b_mask,
@@ -335,11 +379,11 @@ class SpaceByteSSMChunker(nn.Module):
         flat_slot = (ctx.slot_idx + row_off).reshape(-1)
         z_up = z_hat.contiguous().view(B * M_max, D).index_select(0, flat_slot).view(B, T, D)
 
-        z_normed = self.dechunk_norm(z_up) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
+        z_normed = fast_rms_norm(z_up, self.dechunk_norm) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
         if self.crisp_win8:
             assert self.dec_fuse_norm is not None and self.dec_fuse is not None
             dec_cat = torch.cat((z_normed, ctx.c_win8.to(dt)), dim=-1)
-            dec_in = ctx.h_byte + self.dec_fuse(self.dec_fuse_norm(dec_cat))
+            dec_in = ctx.h_byte + self.dec_fuse(fast_rms_norm(dec_cat, self.dec_fuse_norm))
         else:
             assert self.dechunk_proj is not None
             dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
@@ -348,7 +392,7 @@ class SpaceByteSSMChunker(nn.Module):
         return dec_in
 
     def decode_post_mlp(self, dec_in: torch.Tensor) -> torch.Tensor:
-        return dec_in + self.dec_mlp(self.dec_norm(dec_in))
+        return dec_in + self.dec_mlp(fast_rms_norm(dec_in, self.dec_norm))
 
     def decode_from_chunks(
         self,
@@ -453,9 +497,14 @@ class SpaceByteSSMChunker(nn.Module):
         b_raw = ((is_ws & (~prev_ws)) | (prev_punct & is_alnum)) & can_fire
         if is_start:
             b_raw[:, 0] = True
-        b_mask, forced_mask, offset_in_chunk, final_run_len = _spacebyte_enforce_max_span_jit(
-            b_raw, valid_mask, can_fire, state.run_len, self.max_utf8_bytes, is_start
-        )
+        if self.use_fast_kernels and is_fast_triton_ops_available(e_tok.device):
+            b_mask, forced_mask, offset_in_chunk, final_run_len = spacebyte_enforce_max_span_triton(
+                b_raw, valid_mask, can_fire, state.run_len, self.max_utf8_bytes, is_start
+            )
+        else:
+            b_mask, forced_mask, offset_in_chunk, final_run_len = _spacebyte_enforce_max_span_jit(
+                b_raw, valid_mask, can_fire, state.run_len, self.max_utf8_bytes, is_start
+            )
         state.prev_ws.copy_(is_ws[:, -1])
         state.prev_punct.copy_(is_punct[:, -1])
         state.run_len.copy_(final_run_len)

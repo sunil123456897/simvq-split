@@ -1,0 +1,343 @@
+{
+  "meta": {
+    "phase": "Phase_S_Train_Calcite_v7_Speedup",
+    "gpu_name": "NVIDIA GeForce RTX 5060",
+    "pytorch_version": "2.11.0.dev20260112+cu130",
+    "batch_size": 64,
+    "seq_len": 512,
+    "bytes_per_step": 32768,
+    "local_train_corpus_bytes": 641881325,
+    "wddm_safe_vram_ceiling_mb": 5600.0
+  },
+  "s2_25m": {
+    "base_eager_mbs16": {
+      "name": "base_eager_mbs16",
+      "tier": "S2_25M",
+      "params_total": 24090404,
+      "chunker_fast_triton": false,
+      "compiled": false,
+      "sorted_microbatches": false,
+      "run_store": true,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "splits_final": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "warmup_s": 22.46,
+      "median_ms_per_step": 564.34,
+      "mean_ms_per_step": 567.79,
+      "bytes_per_sec": 58064.7,
+      "mb_per_hour": 209.0,
+      "peak_alloc_mb": 3017.9,
+      "est_hours_20Bp": 2.3,
+      "est_hours_1epoch_642MB": 3.07,
+      "est_hours_80Bp": 9.22,
+      "speedup_vs_base_x": 1.0
+    },
+    "fast_triton_eager_mbs16": {
+      "name": "fast_triton_eager_mbs16",
+      "tier": "S2_25M",
+      "params_total": 24090404,
+      "chunker_fast_triton": true,
+      "compiled": false,
+      "sorted_microbatches": false,
+      "run_store": true,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "splits_final": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "warmup_s": 1.63,
+      "median_ms_per_step": 376.58,
+      "mean_ms_per_step": 380.21,
+      "bytes_per_sec": 87014.3,
+      "mb_per_hour": 313.3,
+      "peak_alloc_mb": 2763.5,
+      "est_hours_20Bp": 1.54,
+      "est_hours_1epoch_642MB": 2.05,
+      "est_hours_80Bp": 6.15,
+      "speedup_vs_base_x": 1.5
+    },
+    "fast_triton_sorted_compiled_store": {
+      "name": "fast_triton_sorted_compiled_store",
+      "tier": "S2_25M",
+      "params_total": 24090404,
+      "chunker_fast_triton": true,
+      "compiled": true,
+      "sorted_microbatches": true,
+      "run_store": true,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        32,
+        32
+      ],
+      "splits_final": [
+        32,
+        32
+      ],
+      "warmup_s": 40.73,
+      "median_ms_per_step": 244.21,
+      "mean_ms_per_step": 246.92,
+      "bytes_per_sec": 134181.2,
+      "mb_per_hour": 483.1,
+      "peak_alloc_mb": 3874.7,
+      "est_hours_20Bp": 1.0,
+      "est_hours_1epoch_642MB": 1.33,
+      "est_hours_80Bp": 3.99,
+      "speedup_vs_base_x": 2.31
+    },
+    "fast_triton_sorted_compiled_wsd_trunk": {
+      "name": "fast_triton_sorted_compiled_wsd_trunk",
+      "tier": "S2_25M",
+      "params_total": 24090404,
+      "chunker_fast_triton": true,
+      "compiled": true,
+      "sorted_microbatches": true,
+      "run_store": false,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        48,
+        16
+      ],
+      "splits_final": [
+        48,
+        16
+      ],
+      "warmup_s": 5.0,
+      "median_ms_per_step": 198.16,
+      "mean_ms_per_step": 199.05,
+      "bytes_per_sec": 165361.7,
+      "mb_per_hour": 595.3,
+      "peak_alloc_mb": 3564.5,
+      "est_hours_20Bp": 0.81,
+      "est_hours_1epoch_642MB": 1.08,
+      "est_hours_80Bp": 3.24,
+      "speedup_vs_base_x": 2.85
+    },
+    "fast_triton_sorted_compiled_wsd_trunk_polar4": {
+      "name": "fast_triton_sorted_compiled_wsd_trunk_polar4",
+      "tier": "S2_25M",
+      "params_total": 24090404,
+      "chunker_fast_triton": true,
+      "compiled": true,
+      "sorted_microbatches": true,
+      "run_store": false,
+      "ns_schedule": "polar4",
+      "splits_req": [
+        48,
+        16
+      ],
+      "splits_final": [
+        48,
+        16
+      ],
+      "warmup_s": 0.85,
+      "median_ms_per_step": 195.36,
+      "mean_ms_per_step": 196.2,
+      "bytes_per_sec": 167734.2,
+      "mb_per_hour": 603.8,
+      "peak_alloc_mb": 3564.5,
+      "est_hours_20Bp": 0.8,
+      "est_hours_1epoch_642MB": 1.06,
+      "est_hours_80Bp": 3.19,
+      "speedup_vs_base_x": 2.89
+    }
+  },
+  "s3_85m": {
+    "base_eager_mbs8": {
+      "name": "base_eager_mbs8",
+      "tier": "S3_85M",
+      "params_total": 85435937,
+      "chunker_fast_triton": false,
+      "compiled": false,
+      "sorted_microbatches": false,
+      "run_store": true,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "splits_final": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "warmup_s": 5.39,
+      "median_ms_per_step": 1300.67,
+      "mean_ms_per_step": 1303.66,
+      "bytes_per_sec": 25193.2,
+      "mb_per_hour": 90.7,
+      "peak_alloc_mb": 3965.3,
+      "est_hours_20Bp": 18.84,
+      "est_hours_1epoch_642MB": 7.08,
+      "est_hours_80Bp": 75.36,
+      "speedup_vs_base_x": 1.0
+    },
+    "fast_triton_eager_mbs8": {
+      "name": "fast_triton_eager_mbs8",
+      "tier": "S3_85M",
+      "params_total": 85435937,
+      "chunker_fast_triton": true,
+      "compiled": false,
+      "sorted_microbatches": false,
+      "run_store": true,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "splits_final": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "warmup_s": 3.95,
+      "median_ms_per_step": 961.62,
+      "mean_ms_per_step": 963.99,
+      "bytes_per_sec": 34075.9,
+      "mb_per_hour": 122.7,
+      "peak_alloc_mb": 3755.0,
+      "est_hours_20Bp": 13.93,
+      "est_hours_1epoch_642MB": 5.23,
+      "est_hours_80Bp": 55.72,
+      "speedup_vs_base_x": 1.35
+    },
+    "fast_triton_sorted_compiled_store": {
+      "name": "fast_triton_sorted_compiled_store",
+      "tier": "S3_85M",
+      "params_total": 85435937,
+      "chunker_fast_triton": true,
+      "compiled": true,
+      "sorted_microbatches": true,
+      "run_store": true,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        24,
+        24,
+        16
+      ],
+      "splits_final": [
+        24,
+        24,
+        16
+      ],
+      "warmup_s": 40.12,
+      "median_ms_per_step": 538.93,
+      "mean_ms_per_step": 541.19,
+      "bytes_per_sec": 60801.8,
+      "mb_per_hour": 218.9,
+      "peak_alloc_mb": 5414.9,
+      "est_hours_20Bp": 7.81,
+      "est_hours_1epoch_642MB": 2.93,
+      "est_hours_80Bp": 31.23,
+      "speedup_vs_base_x": 2.41
+    },
+    "fast_triton_sorted_compiled_wsd_trunk": {
+      "name": "fast_triton_sorted_compiled_wsd_trunk",
+      "tier": "S3_85M",
+      "params_total": 85435937,
+      "chunker_fast_triton": true,
+      "compiled": true,
+      "sorted_microbatches": true,
+      "run_store": false,
+      "ns_schedule": "quintic5",
+      "splits_req": [
+        24,
+        24,
+        16
+      ],
+      "splits_final": [
+        24,
+        24,
+        16
+      ],
+      "warmup_s": 2.07,
+      "median_ms_per_step": 484.31,
+      "mean_ms_per_step": 486.62,
+      "bytes_per_sec": 67659.1,
+      "mb_per_hour": 243.6,
+      "peak_alloc_mb": 4981.3,
+      "est_hours_20Bp": 7.02,
+      "est_hours_1epoch_642MB": 2.64,
+      "est_hours_80Bp": 28.06,
+      "speedup_vs_base_x": 2.69
+    }
+  },
+  "s1_5m_100step_convergence_parity": {
+    "legacy_jit_ema": {
+      "val_bpb": 2.3804,
+      "final_train_ce": 1.6444,
+      "steady_ms_per_step": 276.26,
+      "peak_alloc_mb": 3446.7,
+      "step1_digest": "147a592ff038a51a6966ef20",
+      "last_digest": "72326edaa2e769ae23765744",
+      "zero_mid_utf8_cuts": true,
+      "sorted_microbatches": false,
+      "compiled": false
+    },
+    "fast_triton_eager": {
+      "val_bpb": 2.3811,
+      "final_train_ce": 1.6438,
+      "steady_ms_per_step": 168.66,
+      "peak_alloc_mb": 3171.0,
+      "step1_digest": "147a592ff038a51a6966ef20",
+      "last_digest": "72326edaa2e769ae23765744",
+      "zero_mid_utf8_cuts": true,
+      "sorted_microbatches": false,
+      "compiled": false,
+      "delta_val_vs_legacy": 0.0007,
+      "speedup_vs_legacy_x": 1.64
+    },
+    "fast_triton_sorted_compiled": {
+      "val_bpb": 2.384,
+      "final_train_ce": 1.6437,
+      "steady_ms_per_step": 126.5,
+      "peak_alloc_mb": 2384.4,
+      "step1_digest": "147a592ff038a51a6966ef20",
+      "last_digest": "72326edaa2e769ae23765744",
+      "zero_mid_utf8_cuts": true,
+      "sorted_microbatches": true,
+      "compiled": true,
+      "delta_val_vs_legacy": 0.0036,
+      "speedup_vs_legacy_x": 2.18
+    }
+  }
+}

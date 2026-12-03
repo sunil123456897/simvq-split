@@ -14,6 +14,11 @@ from calcite_v5.model import StoreForwardDiagnostics
 from .delta_product import DeltaProductStreamState, GatedDeltaProductLayer
 from .dense_ptr import DensePtrV4Store, DensePtrV5Store
 from .dp_triton import dp_matrix_scan_triton, is_dp_triton_available
+from .fast_triton_ops import (
+    ema_scan_triton,
+    is_fast_triton_ops_available,
+    spacebyte_enforce_max_span_triton,
+)
 from .episodic_attn import (
     BoundedEpisodicAttention,
     BoundedEpisodicAttentionBlock,
@@ -86,8 +91,11 @@ __all__ = [
     "compute_v7_linear_matrix_kb",
     "compute_v7_state_cache_kb",
     "dp_matrix_scan_triton",
+    "ema_scan_triton",
     "is_dp_triton_available",
+    "is_fast_triton_ops_available",
     "pack_v7_model_2bit_lut",
     "quest_ternary_ste",
     "rms_match",
+    "spacebyte_enforce_max_span_triton",
 ]

@@ -324,4 +324,46 @@ git diff --exit-code simvq_split/ calcite_v2/ experiments/ kernels/ calcite_v5/ 
    - **`ParaphrasedTrap` (тормоз галлюцинаций):** **`87.5 / 81.2 / 81.2 / 87.5%`** на всех длинах `512..8192` (`+25..+56 п.п.` к `Showdown`, `+25..+31 п.п.` к `v6_25M`), при сжатии `OV@512` stale с `31.2%` до `6.2%` (`OV@512 = 62.5% / 6.2%`).
 2. **Честный остаточный зазор (фронт `Precision–Recall` для будущей Фазы R-4):** на `S2_25M` при усиленном отказе (`Trap = 81.2–87.5%` против `56.2%` у `v6_25M`) `ParaphrasedNeedle@1500` (`37.5%`, `b=81.2%`) и длинный `OV@1500` (`31.2%/12.5%`) пока уступают `v6_Ring1024_25M` (`75.0%` / `81.2%`, но с `Trap = 56.2%` и почти вдвое большей RAM `565.3 KB` + `LocalSWA` + замороженным роутером). На `S1_5M` тот же `DensePtrV5Store` превосходит `v6_Ring1024_5M` в `2.0×–3.3×` по `Needle` (`50.0–62.5%` против `18.8–31.2%`), что указывает на смещение баланса `g_miss` vs `c_hit` на ширине `d=448` как на конкретную точку роста следующего этапа.
 
+---
+
+## 12. Фаза S-Train — Чисто-математическое ускорение обучения `Calcite v7` (`RTX 5060 8 GB`)
+
+Перед переходом к `R-4` и полноразмерному претрейну (`T`) закрыт инженерный разрыв скорости шага без изменения математики модели, правил `SpaceByte`, `.detach()`-изоляции `DensePtrV5Store` и CPU `FP64` потокового паритета (`< 1e-10`). Артефакты: [`calcite_v7/fast_triton_ops.py`](../../calcite_v7/fast_triton_ops.py), [`calcite_v7/dp_triton.py`](../../calcite_v7/dp_triton.py), [`scripts/phase_r/compile_v7.py`](../../scripts/phase_r/compile_v7.py), [`scripts/phase_r/bench_phase_s_train_speedup.py`](../../scripts/phase_r/bench_phase_s_train_speedup.py), [`benchmarks/phase_r_v7/phase_s_train_speedup_benchmark.json`](../../benchmarks/phase_r_v7/phase_s_train_speedup_benchmark.json).
+
+### 12.1 Шесть точечных ускорений (0-байтный дифф в 6 замороженных директориях)
+
+1. **`spacebyte_enforce_max_span_triton` (`calcite_v7/fast_triton_ops.py`):** однозапускное `(B,)` Triton-ядро с регистровым `run_len` заменяет `_spacebyte_enforce_max_span_jit` (`141–382 ms` → `< 0.05 ms`), побитово совпадает (`torch.equal`) со скриптом по всем `(B, T, span_lim, force_first, init_run_len)`.
+2. **`ema_scan_triton` + `torch.library.custom_op` (`calcite_v7/fast_triton_ops.py`, `calcite_v7/dp_triton.py`):** регистровый fwd/bwd Triton-скан EMA (`18×` меньше VRAM против Hillis-Steele doubling, `< 1e-5` fwd / `< 1e-4` bwd) и регистрация `calcite_v7::dp_scan_fwd` (`Bc=4` для `D=32`, вдвое меньше `S_blk_buf` в L2) + `calcite_v7::ema_scan_fwd` как `custom_op` с `register_fake` / `register_autograd` для `fullgraph=True` компиляции без разрыва графа.
+3. **Устранение sync-столлов и `BlockAttnRes._mix_stacked`:** ленивые `@property` в `SpaceByteSSMChunker` (0 eager `.item()` в hot-path), `fast_rms_norm` (`F.rms_norm` для `dt != float64`, точный `V5RMSNorm` на `float64`), и вынесение `BlockAttnRes._mix_stacked(v_stack)` (единая форма `(B, M, K, D)` — 1 граф на все `K = 2..17`, устраняет срыв `torch._dynamo` `recompile_limit=8` на `S3_85M`).
+4. **Чистый `GatedDeltaProductLayer._commit_core` + `compile_v7_modules` (`scripts/phase_r/compile_v7.py`):** вся компиляция `torch.compile(..., dynamic=True, fullgraph=True)` живёт строго снаружи `calcite_v7/` (сохраняя `test_v7_zero_cheat_ast_purity`) и компилирует `_commit_core`, `_mix_stacked`, `mem_mlps`, `CausalByteSSMBlock`, `enc_mlp/dec_mlp` и `compute_miss_logits/fuse_logits`.
+5. **Length-Sorted Microbatching (`sort_batch_by_spacebyte_chunks` + `recommended_sorted_splits`):** сортировка `B=64` строк по точному числу `SpaceByte`-чанков перед нарезкой микробатчей (`[32, 32]` / `[48, 16]` на `S2_25M`, `[24, 24, 16]` на `S3_85M`) с весами `sz / B` режет избыточный паддинг `M_max` с `248–297` до `143–169` чанков при инвариантных градиентах (`max_abs < 1e-5` в FP32) и удерживает пик VRAM ниже Windows WDDM-порога `5.6 GB`.
+6. **Отложенный `DensePtrV5Store` (`run_store=False` на плато `WSD`):** явный флаг `CalciteV7LM.forward(..., run_store=True)` без скрытого мутабельного состояния позволяет обучать `.detach()`-изолированный ствол на плато быстрее, включая `DensePtrV5Store` на хвосте `WSD`.
+
+### 12.2 Верифицированный бенчмарк скорости (`RTX 5060 8 GB`, `B=64, L=512 = 32,768 B/step`, `PyTorch 2.11+cu130`)
+
+| Тир / Конфигурация | Сплиты | `store` | `NS` | `ms/step` | Ускорение | `MB/h` | `VRAM (MB)` | `20 B/p` | `1 ep (642 MB)` | `80 B/p` |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| `S2_25M` `base_eager_mbs16` (база R-3) | `[16]*4` | `1` | `quintic5` | `564.3` | `1.00×` | `209.0` | `3017.9` | `2.30 h` | `3.07 h` | `9.22 h` |
+| `S2_25M` `fast_triton_eager_mbs16` | `[16]*4` | `1` | `quintic5` | `376.6` | `1.50×` | `313.3` | `2763.5` | `1.54 h` | `2.05 h` | `6.15 h` |
+| **`S2_25M` `sorted_compiled_store`** | **`[32, 32]`** | **`1`** | **`quintic5`** | **`244.2`** | **`2.31×`** | **`483.1`** | **`3874.7`** | **`1.00 h`** | **`1.33 h`** | **`3.99 h`** |
+| **`S2_25M` `sorted_compiled_wsd_trunk`** | **`[48, 16]`** | **`0`** | **`quintic5`** | **`198.2`** | **`2.85×`** | **`595.3`** | **`3564.5`** | **`0.81 h`** | **`1.08 h`** | **`3.24 h`** |
+| `S2_25M` `sorted_compiled_wsd_polar4` | `[48, 16]` | `0` | `polar4` | `195.4` | `2.89×` | `603.8` | `3564.5` | `0.80 h` | `1.06 h` | `3.19 h` |
+| `S3_85M` `base_eager_mbs8` (база R-2) | `[8]*8` | `1` | `quintic5` | `1300.7` | `1.00×` | `90.7` | `3965.3` | `18.84 h` | `7.08 h` | `75.36 h` |
+| `S3_85M` `fast_triton_eager_mbs8` | `[8]*8` | `1` | `quintic5` | `961.6` | `1.35×` | `122.7` | `3755.0` | `13.93 h` | `5.23 h` | `55.72 h` |
+| **`S3_85M` `sorted_compiled_store`** | **`[24, 24, 16]`** | **`1`** | **`quintic5`** | **`538.9`** | **`2.41×`** | **`218.9`** | **`5414.9`** | **`7.81 h`** | **`2.93 h`** | **`31.23 h`** |
+| **`S3_85M` `sorted_compiled_wsd_trunk`** | **`[24, 24, 16]`** | **`0`** | **`quintic5`** | **`484.3`** | **`2.69×`** | **`243.6`** | **`4981.3`** | **`7.02 h`** | **`2.64 h`** | **`28.06 h`** |
+
+### 12.3 Парное доказательство эквивалентности сходимости (`S1_5M`, `100` шагов, `B=64, L=512`)
+
+Все 3 прогона получили побитово идентичные батчи до сортировки (`step1_digest = 147a592ff038a51a6966ef20`, `last_digest = 72326edaa2e769ae23765744`, `0.00%` разрывов UTF-8):
+
+| Режим `S1_5M` (`100` шагов) | `Val BPB` | `ΔVal` к базе | `Final CE` | `steady ms/step` | Ускорение | `VRAM (MB)` |
+|---|---:|---:|---:|---:|---:|---:|
+| `legacy_jit_ema` (`[32, 32]`, без сорт.) | `2.3804` | `0.0000` | `1.6444` | `276.3` | `1.00×` | `3446.7` |
+| `fast_triton_eager` (`[32, 32]`, без сорт.) | `2.3811` | `+0.0007` | `1.6438` | `168.7` | `1.64×` | `3171.0` |
+| **`fast_triton_sorted_compiled` (`[32, 32]`, сорт.)** | **`2.3840`** | **`+0.0036`** | **`1.6437`** | **`126.5`** | **`2.18×`** | **`2384.4`** |
+
+Отклонение `|ΔVal| = 0.0036 BPB` укладывается в допуск `< 0.015 BPB`, пик VRAM упал на `-1.06 GB` (`3446.7 → 2384.4 MB`), а полный пакет GPU и CPU тестов `tests/test_calcite_v7.py` (включая `FP64 < 1e-10` и `zero_cheat`) проходит без регрессий.
+
+
 

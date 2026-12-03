@@ -31,6 +31,8 @@ from calcite_v5.semantic_store import (
     _compute_surprise_eviction_lifetime_jit,
 )
 
+from .recurrent import fast_rms_norm
+
 
 class DensePtrV4Store(SurpriseGatedSemanticStore):
     """DensePtr v4: detached `g_miss` refusal gate + un-inverted match-gated recency."""
@@ -161,7 +163,7 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
         ).to(dt)
 
         h_det = h.detach()
-        k_sem = self._safe_unit(self.sem_k_proj(self.sem_k_norm(h_det))).to(dt)
+        k_sem = self._safe_unit(self.sem_k_proj(fast_rms_norm(h_det, self.sem_k_norm))).to(dt)
 
         tok_pad = F.pad(ctx.token_ids.to(torch.int16), (P - 1, 0), value=0)
         rel_offs = torch.arange(P, device=dev, dtype=torch.long).view(1, 1, P)
@@ -170,7 +172,7 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
         ptr_k_all = self._encode_payload_keys(payload_tok, acc_dt=acc_dt)
 
         u_w_det = u_w.detach().to(acc_dt)
-        sb_h = self.slot_bias_fc2(F.silu(self.slot_bias_fc1(self.slot_bias_norm(h_det))))
+        sb_h = self.slot_bias_fc2(F.silu(self.slot_bias_fc1(fast_rms_norm(h_det, self.slot_bias_norm))))
         sb_u = self.surp_bias_proj((u_w_det - 0.5).to(dt))
         sb_p = self.payload_val_bias(ptr_k_all.max(dim=-2).values.to(dt))
         b_slot = 3.0 * torch.tanh((sb_h + sb_u + sb_p).squeeze(-1).to(acc_dt))
@@ -195,12 +197,11 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
         )
 
         with torch.no_grad():
-            m_valid_mean = float(valid_c.sum(dim=1).mean().item())
-            rate = (
-                1.0
-                if self.max_entries is None
-                else min(1.0, float(self.max_entries) / max(1.0, m_valid_mean))
-            )
+            if self.max_entries is None:
+                rate = 1.0
+            else:
+                m_valid_mean = float(valid_c.sum(dim=1).mean().item())
+                rate = min(1.0, float(self.max_entries) / max(1.0, m_valid_mean))
             self._last_write_rate_hard = rate
             self._last_write_rate_soft = rate
 
@@ -287,7 +288,7 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
 
             cos3 = torch.bmm(ql_blk[..., :d_h], k_lex3_t)
             cos4 = torch.bmm(ql_blk[..., d_h:], k_lex4_t)
-            q_sem = self._safe_unit(self.sem_q_proj(self.sem_q_norm(dec_blk)))
+            q_sem = self._safe_unit(self.sem_q_proj(fast_rms_norm(dec_blk, self.sem_q_norm)))
             cos_sem = torch.bmm(q_sem, k_sem_t)
 
             sim = s_lex3 * cos3 + s_lex4 * cos4 + s_sem * cos_sem + b_slot_w
@@ -306,7 +307,7 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
             u_q_byte = torch.gather(
                 u_q_det, 1, slot_blk.unsqueeze(-1).expand(B, t_len, self.n_surp)
             )
-            q_null_n = self.ptr_q_norm(dec_blk)
+            q_null_n = fast_rms_norm(dec_blk, self.ptr_q_norm)
             q_sink_mod = 4.0 * torch.tanh(
                 (self.null_q_proj(q_null_n) + self.null_u_proj((u_q_byte - 0.5).to(dec_blk.dtype))).to(acc_dt)
             )
@@ -805,7 +806,7 @@ class DensePtrV5Store(DensePtrV4Store):
         tok_pad3 = F.pad(ctx.token_ids.long(), (2, 0), value=0)
         row_off = (torch.arange(B, device=dev, dtype=torch.long) * M).view(B, 1, 1)
 
-        T_blk = 256 if self.training else 512
+        T_blk = 512 if (M <= 160 or not self.training) else 256
         mr_parts: list[torch.Tensor] = []
         cp_parts: list[torch.Tensor] = []
         ch_parts: list[torch.Tensor] = []
@@ -819,7 +820,7 @@ class DensePtrV5Store(DensePtrV4Store):
 
             cos3 = torch.bmm(ql_blk[..., :d_h], k_lex3_t)
             cos4 = torch.bmm(ql_blk[..., d_h:], k_lex4_t)
-            q_sem = self._safe_unit(self.sem_q_proj(self.sem_q_norm(dec_blk)))
+            q_sem = self._safe_unit(self.sem_q_proj(fast_rms_norm(dec_blk, self.sem_q_norm)))
             cos_sem = torch.bmm(q_sem, k_sem_t)
 
             sim = s_lex3 * cos3 + s_lex4 * cos4 + s_sem * cos_sem + b_slot_w
@@ -838,7 +839,7 @@ class DensePtrV5Store(DensePtrV4Store):
             u_q_byte = torch.gather(
                 u_q_det, 1, slot_blk.unsqueeze(-1).expand(B, t_len, self.n_surp)
             )
-            q_null_n = self.ptr_q_norm(dec_blk)
+            q_null_n = fast_rms_norm(dec_blk, self.ptr_q_norm)
             q_sink_mod = 4.0 * torch.tanh(
                 (self.null_q_proj(q_null_n) + self.null_u_proj((u_q_byte - 0.5).to(dec_blk.dtype))).to(acc_dt)
             )
@@ -934,7 +935,7 @@ class DensePtrV5Store(DensePtrV4Store):
             mem_emb = torch.matmul(copy_probs_b.detach(), tok_emb_det).to(dec_blk.dtype)
             mem_gate = c_hit_b.detach().to(dec_blk.dtype) * has_vis.to(dec_blk.dtype)
             mem_res_b = mem_gate * self.mem_read_fc2(
-                F.silu(self.mem_read_fc1(self.mem_read_norm(mem_emb)))
+                F.silu(self.mem_read_fc1(fast_rms_norm(mem_emb, self.mem_read_norm)))
             )
 
             mr_parts.append(mem_res_b)

@@ -375,6 +375,174 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
         return dq, dk, dv, db, da, None
 
 
+_HAS_DP_CUSTOM_OP = False
+
+if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_op"):
+
+    @torch.library.custom_op("calcite_v7::dp_scan_fwd", mutates_args=())
+    def _dp_scan_fwd_op(
+        q_m: torch.Tensor,
+        k_m: torch.Tensor,
+        v_m: torch.Tensor,
+        b_m: torch.Tensor,
+        a_m: torch.Tensor,
+        Bc: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        _ensure_triton_cuda_env()
+        M_len, BH, D = q_m.shape
+        N_H = k_m.shape[2]
+        q_f = q_m.float().contiguous()
+        k_f = k_m.float().contiguous()
+        v_f = v_m.float().contiguous()
+        b_f = b_m.float().contiguous()
+        a_f = a_m.float().contiguous()
+
+        Bc_i = int(Bc)
+        n_blocks = max(1, (M_len + Bc_i - 1) // Bc_i)
+        BLOCK_D = triton.next_power_of_2(D)
+        num_warps = 4 if BLOCK_D <= 32 else 8
+
+        out = torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32)
+        u_m = torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32)
+        S_starts = torch.empty((n_blocks, BH, D, D), device=q_m.device, dtype=torch.float32)
+
+        _dp_fwd_triton_kernel[(BH,)](
+            q_f,
+            k_f,
+            v_f,
+            b_f,
+            a_f,
+            out,
+            u_m,
+            S_starts,
+            S_starts,
+            M_len,
+            n_blocks,
+            BH,
+            D=D,
+            BLOCK_D=BLOCK_D,
+            N_H=N_H,
+            Bc=Bc_i,
+            STORE_HIST=False,
+            num_warps=num_warps,
+        )
+        return out, u_m, S_starts
+
+    @_dp_scan_fwd_op.register_fake
+    def _(
+        q_m: torch.Tensor,
+        k_m: torch.Tensor,
+        v_m: torch.Tensor,
+        b_m: torch.Tensor,
+        a_m: torch.Tensor,
+        Bc: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        del k_m, v_m, b_m, a_m
+        M_len, BH, D = q_m.shape
+        n_blocks = (M_len + Bc - 1) // Bc
+        return (
+            torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32),
+            torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32),
+            torch.empty((n_blocks, BH, D, D), device=q_m.device, dtype=torch.float32),
+        )
+
+    @torch.library.custom_op("calcite_v7::dp_scan_bwd", mutates_args=())
+    def _dp_scan_bwd_op(
+        q_m: torch.Tensor,
+        k_m: torch.Tensor,
+        v_m: torch.Tensor,
+        b_m: torch.Tensor,
+        a_m: torch.Tensor,
+        S_starts: torch.Tensor,
+        grad_out: torch.Tensor,
+        Bc: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        M_len, BH, D = q_m.shape
+        N_H = k_m.shape[2]
+        n_blocks = S_starts.size(0)
+        Bc_i = int(Bc)
+        BLOCK_D = triton.next_power_of_2(D)
+        num_warps = 4 if BLOCK_D <= 32 else 8
+
+        q_f = q_m.float().contiguous()
+        k_f = k_m.float().contiguous()
+        v_f = v_m.float().contiguous()
+        b_f = b_m.float().contiguous()
+        a_f = a_m.float().contiguous()
+        go_f = grad_out.reshape(M_len, BH, D).float().contiguous()
+
+        S_blk_buf = torch.empty(
+            (BH, Bc_i, N_H + 2, D, D), device=q_f.device, dtype=torch.float32
+        )
+        dq = torch.empty_like(q_f)
+        dk = torch.empty_like(k_f)
+        dv = torch.empty_like(v_f)
+        db = torch.empty_like(b_f)
+        da = torch.empty_like(a_f)
+
+        _dp_bwd_triton_kernel[(BH,)](
+            q_f,
+            k_f,
+            v_f,
+            b_f,
+            a_f,
+            S_starts,
+            go_f,
+            S_blk_buf,
+            dq,
+            dk,
+            dv,
+            db,
+            da,
+            M_len,
+            n_blocks,
+            BH,
+            D=D,
+            BLOCK_D=BLOCK_D,
+            N_H=N_H,
+            Bc=Bc_i,
+            num_warps=num_warps,
+        )
+        return dq, dk, dv, db, da
+
+    @_dp_scan_bwd_op.register_fake
+    def _(
+        q_m: torch.Tensor,
+        k_m: torch.Tensor,
+        v_m: torch.Tensor,
+        b_m: torch.Tensor,
+        a_m: torch.Tensor,
+        S_starts: torch.Tensor,
+        grad_out: torch.Tensor,
+        Bc: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        del S_starts, grad_out, Bc
+        return (
+            torch.empty(q_m.shape, device=q_m.device, dtype=torch.float32),
+            torch.empty(k_m.shape, device=k_m.device, dtype=torch.float32),
+            torch.empty(v_m.shape, device=v_m.device, dtype=torch.float32),
+            torch.empty(b_m.shape, device=b_m.device, dtype=torch.float32),
+            torch.empty(a_m.shape, device=a_m.device, dtype=torch.float32),
+        )
+
+    def _setup_dp_scan_ctx(ctx, inputs, output) -> None:
+        q_m, k_m, v_m, b_m, a_m, Bc = inputs
+        _out, _u_m, S_starts = output
+        ctx.save_for_backward(q_m, k_m, v_m, b_m, a_m, S_starts)
+        ctx.Bc = Bc
+
+    def _dp_scan_bwd_bridge(ctx, grad_out, grad_u, grad_S):
+        del grad_u, grad_S
+        q_m, k_m, v_m, b_m, a_m, S_starts = ctx.saved_tensors
+        dq, dk, dv, db, da = _dp_scan_bwd_op(
+            q_m, k_m, v_m, b_m, a_m, S_starts, grad_out, ctx.Bc
+        )
+        return dq, dk, dv, db, da, None
+
+    _dp_scan_fwd_op.register_autograd(_dp_scan_bwd_bridge, setup_context=_setup_dp_scan_ctx)
+    _HAS_DP_CUSTOM_OP = True
+
+
 def dp_matrix_scan_triton(
     q_m: torch.Tensor,
     k_m: torch.Tensor,
@@ -383,7 +551,13 @@ def dp_matrix_scan_triton(
     a_m: torch.Tensor,
     Bc: int = 8,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    return _TritonDPMatrixScanFn.apply(q_m, k_m, v_m, b_m, a_m, int(Bc))
+    bc_i = int(Bc)
+    # `Bc=4` halves backward `S_blk_buf` VRAM (fits hot in L2 cache) while matching forward/bwd math.
+    bc_eff = 4 if (bc_i >= 8 and q_m.size(-1) == 32) else bc_i
+    if _HAS_DP_CUSTOM_OP:
+        out, u_m, _ = _dp_scan_fwd_op(q_m, k_m, v_m, b_m, a_m, bc_eff)
+        return out, u_m
+    return _TritonDPMatrixScanFn.apply(q_m, k_m, v_m, b_m, a_m, bc_eff)
 
 
 class _TritonDPMatrixScanWithHistFn(torch.autograd.Function):

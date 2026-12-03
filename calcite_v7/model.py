@@ -31,7 +31,7 @@ from .delta_product import GatedDeltaProductLayer
 from .dense_ptr import DensePtrV4Store, DensePtrV5Store
 from .episodic_attn import BoundedEpisodicAttentionBlock
 from .hnet_chunker import HNetByteChunker
-from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, rms_match
+from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, fast_rms_norm, rms_match
 from .spacebyte_chunker import SpaceByteSSMChunker
 
 
@@ -576,6 +576,12 @@ class CalciteV7LM(nn.Module):
         flag = bool(enabled)
         self.use_fast_kernels = flag
         self.byte_chunker.use_fast_kernels = flag
+        for attr in ("enc_blocks", "dec_blocks"):
+            blks = getattr(self.byte_chunker, attr, None)
+            if blks is not None:
+                for blk in blks:
+                    if hasattr(blk, "use_fast_kernels"):
+                        blk.use_fast_kernels = flag
         for blk in self.swa_blocks:
             if hasattr(blk.attn, "use_fast_kernels"):
                 blk.attn.use_fast_kernels = flag
@@ -590,7 +596,11 @@ class CalciteV7LM(nn.Module):
             blk.attn.ring_cap = cap
 
     def forward(
-        self, token_ids: torch.Tensor, *, return_store_diag: bool = False
+        self,
+        token_ids: torch.Tensor,
+        *,
+        return_store_diag: bool = False,
+        run_store: bool = True,
     ) -> torch.Tensor | tuple[torch.Tensor, StoreForwardDiagnostics]:
         e_tok = self.tok_emb(token_ids)
         z_in, h_lex_chunk, ctx = self.byte_chunker.encode_to_chunks(e_tok, token_ids)
@@ -808,10 +818,12 @@ class CalciteV7LM(nn.Module):
 
             for mem_i in range(len(self.dp_layers)):
                 h = _mix_ar_p4b(h)
-                h = h + self.dp_layers[mem_i](self.dp_norms[mem_i](h), h_lex=h_lex_chunk)
+                h = h + self.dp_layers[mem_i](
+                    fast_rms_norm(h, self.dp_norms[mem_i]), h_lex=h_lex_chunk
+                )
                 hist_ar_p4b.append(h)
                 h = _mix_ar_p4b(h)
-                h = h + self.mem_mlps[mem_i](self.mem_mlp_norms[mem_i](h))
+                h = h + self.mem_mlps[mem_i](fast_rms_norm(h, self.mem_mlp_norms[mem_i]))
                 hist_ar_p4b.append(h)
             h = _mix_ar_p4b(h)
         elif self.trunk_mode == "p4c_3dp_1swa":
@@ -870,7 +882,7 @@ class CalciteV7LM(nn.Module):
         self.last_chunk_query_surprise = torch.stack(q_surps, dim=0).mean(dim=0) if q_surps else None
         self.last_chunk_write_surprise = torch.stack(w_surps, dim=0).mean(dim=0) if w_surps else None
 
-        if self.semantic_store is not None and q_surps and w_surps:
+        if run_store and self.semantic_store is not None and q_surps and w_surps:
             u_w_stack = torch.stack(w_surps, dim=-1)
             u_q_stack = torch.stack(q_surps, dim=-1)
             store_ctx = self.semantic_store.build_batch_store(h, u_w_stack, u_q_stack, ctx)
@@ -879,7 +891,7 @@ class CalciteV7LM(nn.Module):
                 dec_pre, store_ctx, ctx, u_q_stack, self.tok_emb.weight
             )
             h_byte = self.byte_chunker.decode_post_mlp(dec_pre + mem_res)
-            lm_logits = self.lm_head(self.norm_f(h_byte))
+            lm_logits = self.lm_head(fast_rms_norm(h_byte, self.norm_f))
             miss_logits = self.semantic_store.compute_miss_logits(dec_pre, c_hit, g_copy)
             fused_logits = self.semantic_store.fuse_logits(
                 lm_logits, copy_probs, c_hit, g_copy, miss_logits=miss_logits
@@ -898,7 +910,7 @@ class CalciteV7LM(nn.Module):
             return fused_logits
 
         h_byte = self.byte_chunker.decode_from_chunks(h, ctx, mem_residual=None)
-        lm_logits = self.lm_head(self.norm_f(h_byte))
+        lm_logits = self.lm_head(fast_rms_norm(h_byte, self.norm_f))
         if return_store_diag:
             z_gate = lm_logits.new_zeros((lm_logits.size(0), lm_logits.size(1), 1))
             z_miss = lm_logits.new_zeros(lm_logits.shape)

@@ -25,6 +25,7 @@ from .dp_triton import (
     dp_matrix_scan_triton_with_hist,
     is_dp_triton_available,
 )
+from .recurrent import fast_rms_norm
 
 
 def _acc_dtype_for(dtype: torch.dtype) -> torch.dtype:
@@ -402,14 +403,12 @@ class GatedDeltaProductLayer(nn.Module):
         out, _ = self.forward_commit(x, h_lex=h_lex, need_s_hist=False)
         return out
 
-    def forward_commit(
+    def _commit_core(
         self,
         x: torch.Tensor,
-        h_lex: torch.Tensor | None = None,
-        *,
-        need_s_hist: bool = False,
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
-        """Pass-1 commit forward; when `need_s_hist=True` also returns detached `(B, M, H, D, D)` `S_hist`."""
+        h_lex: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Pure-tensor zero-side-effect commit core (`fullgraph=True` compilable with custom_op)."""
         B, M, _ = x.shape
         dt = x.dtype
         acc_dt = _acc_dtype_for(dt)
@@ -418,9 +417,8 @@ class GatedDeltaProductLayer(nn.Module):
         x_u = self._safe_unit(x)
         if h_lex is not None:
             w_lex = torch.sigmoid(self.lex_logit.to(acc_dt))
-            z_u = self._safe_unit(
-                w_lex * self._safe_unit(self.lex_norm(h_lex)) + (1.0 - w_lex) * x_u
-            )
+            hl_n = fast_rms_norm(h_lex.to(dt), self.lex_norm)
+            z_u = self._safe_unit(w_lex * self._safe_unit(hl_n) + (1.0 - w_lex) * x_u)
         else:
             z_u = x_u
 
@@ -429,9 +427,11 @@ class GatedDeltaProductLayer(nn.Module):
 
         qc = self._dw_conv4_batch(zc, self.conv_q)
         kc = self._dw_conv4_batch(zc, self.conv_k)
-        q_seq = self._safe_unit(self.q_proj(self.qk_norm(qc)).view(B, M, self.H, self.D))
+        q_seq = self._safe_unit(
+            self.q_proj(fast_rms_norm(qc, self.qk_norm)).view(B, M, self.H, self.D)
+        )
         k_seq = self._safe_unit(
-            self.k_proj(self.qk_norm(kc)).view(B, M, self.H, self.n_h, self.D)
+            self.k_proj(fast_rms_norm(kc, self.qk_norm)).view(B, M, self.H, self.n_h, self.D)
         )
 
         v_seq = self.v_proj(x).to(acc_dt).view(B, M, self.H, self.n_h, self.D)
@@ -453,32 +453,109 @@ class GatedDeltaProductLayer(nn.Module):
             and dt != torch.float64
             and is_dp_triton_available(x.device, self.D, self.n_h)
         )
-        s_hist_out: torch.Tensor | None = None
+        if use_triton:
+            out_m, u_m = dp_matrix_scan_triton(
+                q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
+            )
+        else:
+            with torch.amp.autocast(x.device.type, enabled=False):
+                out_m, u_m = _CheckpointedDPMatrixScanFn.apply(
+                    q_m, k_m, v_m, b_m, a_m, self.block_size
+                )
+
+        u_surp = u_m.detach().view(M, B, self.H).permute(1, 0, 2)  # (B, M, H)
+        b_det = b_seq.detach()
+        b_mean = b_det.mean()
+        b_gt1_frac = (b_det > 1.0).float().mean()
+        u_mean = u_surp.mean()
+
+        read_seq = (
+            out_m.view(M, B, self.H, self.D)
+            .permute(1, 0, 2, 3)
+            .reshape(B, M, self.total_dim)
+            .to(dt)
+        )
+        normed_read = fast_rms_norm(read_seq, self.out_norm) * g_out
+        return self.out_proj(normed_read), u_surp, b_mean, b_gt1_frac, u_mean
+
+    def forward_commit(
+        self,
+        x: torch.Tensor,
+        h_lex: torch.Tensor | None = None,
+        *,
+        need_s_hist: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        """Pass-1 commit forward; when `need_s_hist=True` also returns detached `(B, M, H, D, D)` `S_hist`."""
+        if not need_s_hist:
+            out, u_surp, b_mean, b_gt1_frac, u_mean = self._commit_core(x, h_lex)
+            self.last_query_surprise = u_surp
+            self.last_write_surprise = u_surp
+            self._last_b_mean_t = b_mean
+            self._last_b_gt1_frac_t = b_gt1_frac
+            self._last_u_mean_t = u_mean
+            return out, None
+
+        B, M, _ = x.shape
+        dt = x.dtype
+        acc_dt = _acc_dtype_for(dt)
+        BH = B * self.H
+
+        x_u = self._safe_unit(x)
+        if h_lex is not None:
+            w_lex = torch.sigmoid(self.lex_logit.to(acc_dt))
+            z_u = self._safe_unit(
+                w_lex * self._safe_unit(fast_rms_norm(h_lex.to(dt), self.lex_norm))
+                + (1.0 - w_lex) * x_u
+            )
+        else:
+            z_u = x_u
+
+        steps = torch.arange(1, M + 1, device=x.device, dtype=acc_dt).view(1, M, 1)
+        zc = (z_u - torch.cumsum(z_u, dim=1) / (steps + 2.0)).to(dt)
+
+        qc = self._dw_conv4_batch(zc, self.conv_q)
+        kc = self._dw_conv4_batch(zc, self.conv_k)
+        q_seq = self._safe_unit(
+            self.q_proj(fast_rms_norm(qc, self.qk_norm)).view(B, M, self.H, self.D)
+        )
+        k_seq = self._safe_unit(
+            self.k_proj(fast_rms_norm(kc, self.qk_norm)).view(B, M, self.H, self.n_h, self.D)
+        )
+
+        v_seq = self.v_proj(x).to(acc_dt).view(B, M, self.H, self.n_h, self.D)
+        a_seq = torch.sigmoid(self.alpha_up(F.silu(self.alpha_down(x)))).to(acc_dt).view(
+            B, M, self.H, self.D
+        )
+        b_seq = (2.0 * torch.sigmoid(self.beta_proj(x))).to(acc_dt).view(B, M, self.H, self.n_h)
+        g_out = torch.sigmoid(self.g_up(F.silu(self.g_down(x)))).to(dt)
+
+        q_m = q_seq.permute(1, 0, 2, 3).reshape(M, BH, self.D).contiguous()
+        k_m = k_seq.permute(1, 0, 2, 3, 4).reshape(M, BH, self.n_h, self.D).contiguous()
+        v_m = v_seq.permute(1, 0, 2, 3, 4).reshape(M, BH, self.n_h, self.D).contiguous()
+        b_m = b_seq.permute(1, 0, 2, 3).reshape(M, BH, self.n_h).contiguous()
+        a_m = a_seq.permute(1, 0, 2, 3).reshape(M, BH, self.D).contiguous()
+
+        use_triton = (
+            self.use_fast_kernels
+            and x.is_cuda
+            and dt != torch.float64
+            and is_dp_triton_available(x.device, self.D, self.n_h)
+        )
         with torch.amp.autocast(x.device.type, enabled=False):
-            if need_s_hist:
-                if use_triton:
-                    out_m, u_m, s_hist_m = dp_matrix_scan_triton_with_hist(
-                        q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
-                    )
-                else:
-                    out_m, u_m, s_hist_m = _CheckpointedDPMatrixScanWithHistFn.apply(
-                        q_m, k_m, v_m, b_m, a_m, self.block_size
-                    )
-                s_hist_out = (
-                    s_hist_m.detach()
-                    .view(M, B, self.H, self.D, self.D)
-                    .permute(1, 0, 2, 3, 4)
-                    .contiguous()
+            if use_triton:
+                out_m, u_m, s_hist_m = dp_matrix_scan_triton_with_hist(
+                    q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
                 )
             else:
-                if use_triton:
-                    out_m, u_m = dp_matrix_scan_triton(
-                        q_m, k_m, v_m, b_m, a_m, Bc=self.block_size
-                    )
-                else:
-                    out_m, u_m = _CheckpointedDPMatrixScanFn.apply(
-                        q_m, k_m, v_m, b_m, a_m, self.block_size
-                    )
+                out_m, u_m, s_hist_m = _CheckpointedDPMatrixScanWithHistFn.apply(
+                    q_m, k_m, v_m, b_m, a_m, self.block_size
+                )
+            s_hist_out = (
+                s_hist_m.detach()
+                .view(M, B, self.H, self.D, self.D)
+                .permute(1, 0, 2, 3, 4)
+                .contiguous()
+            )
 
         u_surp = u_m.detach().view(M, B, self.H).permute(1, 0, 2)  # (B, M, H)
         self.last_query_surprise = u_surp
@@ -492,7 +569,7 @@ class GatedDeltaProductLayer(nn.Module):
         read_seq = (
             out_m.view(M, B, self.H, self.D).permute(1, 0, 2, 3).reshape(B, M, self.total_dim)
         )
-        normed_read = self.out_norm(read_seq.to(dt)) * g_out
+        normed_read = fast_rms_norm(read_seq.to(dt), self.out_norm) * g_out
         return self.out_proj(normed_read), s_hist_out
 
     def forward_readonly(self, x: torch.Tensor, s_hist: torch.Tensor) -> torch.Tensor:

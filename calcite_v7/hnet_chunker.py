@@ -30,7 +30,11 @@ from calcite_v5.norm import V5RMSNorm
 from kernels.fast_calcite_swa_chunker import _compact_b_mask_zero_argsort_pytorch
 from simvq_split.baselines import SwiGLU
 
-from .recurrent import _acc_dtype_for
+from .fast_triton_ops import (
+    ema_scan_triton,
+    is_fast_triton_ops_available,
+)
+from .recurrent import _acc_dtype_for, fast_rms_norm
 
 
 def associative_ema_scan(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -107,11 +111,13 @@ class CausalByteSSMBlock(nn.Module):
         d_ssm: int,
         a_rank: int = 16,
         tau_range: tuple[float, float] = (2.0, 32.0),
+        use_fast_kernels: bool = True,
     ):
         super().__init__()
         self.d_model = int(d_model)
         self.d_ssm = int(d_ssm)
         self.a_rank = int(a_rank)
+        self.use_fast_kernels = bool(use_fast_kernels)
 
         self.norm = V5RMSNorm(self.d_model)
         self.ug_proj = nn.Linear(self.d_model, 2 * self.d_ssm, bias=False)
@@ -143,12 +149,16 @@ class CausalByteSSMBlock(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         dt = x.dtype
         acc = _acc_dtype_for(dt)
-        x_n = self.norm(x)
+        x_n = fast_rms_norm(x, self.norm)
         u, g = self.ug_proj(x_n).chunk(2, dim=-1)
         u_c = F.silu(_depthwise_conv4_shift_add(u, self.conv4, dilation=1))
         a_t = torch.sigmoid(self.a_up(F.silu(self.a_down(x_n)))).to(acc)
-        s = associative_ema_scan(a_t, (1.0 - a_t) * u_c.to(acc))
-        y = self.out_proj(self.ssm_norm(s.to(dt)) * F.silu(g))
+        b_in = (1.0 - a_t) * u_c.to(acc)
+        if self.use_fast_kernels and acc == torch.float32 and is_fast_triton_ops_available(x.device):
+            s = ema_scan_triton(a_t, b_in)
+        else:
+            s = associative_ema_scan(a_t, b_in)
+        y = self.out_proj(fast_rms_norm(s.to(dt), self.ssm_norm) * F.silu(g))
         return x + y
 
     @torch.no_grad()
@@ -169,7 +179,11 @@ class CausalByteSSMBlock(nn.Module):
 
         u_c = F.silu(_depthwise_conv4_shift_add(u, self.conv4, dilation=1))
         a_t = torch.sigmoid(self.a_up(F.silu(self.a_down(x_n)))).to(acc)
-        s = associative_ema_scan(a_t, (1.0 - a_t) * u_c.to(acc))
+        b_in = (1.0 - a_t) * u_c.to(acc)
+        if self.use_fast_kernels and acc == torch.float32 and is_fast_triton_ops_available(x.device):
+            s = ema_scan_triton(a_t, b_in)
+        else:
+            s = associative_ema_scan(a_t, b_in)
         s_state.copy_(s[:, -1])
 
         y = self.out_proj(self.ssm_norm(s.to(dt)) * F.silu(g))

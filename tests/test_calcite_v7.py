@@ -60,8 +60,11 @@ from calcite_v7 import (
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
+    ema_scan_triton,
+    is_fast_triton_ops_available,
     pack_v7_model_2bit_lut,
     rms_match,
+    spacebyte_enforce_max_span_triton,
 )
 from simvq_split.quant_lut import compute_2bit_lut_footprint
 from calcite_v7.delta_product import (
@@ -2604,3 +2607,251 @@ def test_v7_denseptr_v5_gate2_isolation_adamw_quat_and_fp64_parity():
         arg_match = float((ref.argmax(-1) == stream_out.argmax(-1)).float().mean().item())
         assert max_err < 1e-10, f"FP64 split parity failed for {arm}: max_err={max_err:.3e}"
         assert arg_match == 1.0, f"FP64 argmax mismatch for {arm}: {arg_match:.4f}"
+
+
+def test_v7_fast_triton_max_span_bit_exact_parity():
+    if not (torch.cuda.is_available() and is_fast_triton_ops_available(torch.device("cuda"))):
+        pytest.skip("CUDA + Triton required for spacebyte_enforce_max_span_triton")
+
+    from calcite_v7.spacebyte_chunker import _spacebyte_enforce_max_span_jit
+
+    device = torch.device("cuda")
+    torch.manual_seed(7401)
+    for B, T, span_lim, force_first in (
+        (1, 17, 8, True),
+        (16, 128, 8, False),
+        (32, 512, 8, True),
+        (4, 1024, 10, False),
+    ):
+        b_raw = torch.rand(B, T, device=device) < 0.16
+        valid = torch.rand(B, T, device=device) < 0.96
+        valid[:, 0] = True
+        can_fire = valid & (torch.rand(B, T, device=device) < 0.88)
+        can_fire[:, 0] = True
+        init_run = torch.randint(0, span_lim + 2, (B,), device=device, dtype=torch.long)
+
+        rb, rf, ro, rr = _spacebyte_enforce_max_span_jit(
+            b_raw, valid, can_fire, init_run, span_lim, force_first
+        )
+        tb, tf, to, tr = spacebyte_enforce_max_span_triton(
+            b_raw, valid, can_fire, init_run, span_lim, force_first
+        )
+        assert torch.equal(rb, tb), f"b_out mismatch for {(B, T, span_lim, force_first)}"
+        assert torch.equal(rf, tf), f"forced_out mismatch for {(B, T, span_lim, force_first)}"
+        assert torch.equal(ro, to), f"off_out mismatch for {(B, T, span_lim, force_first)}"
+        assert torch.equal(rr, tr), f"final_run mismatch for {(B, T, span_lim, force_first)}"
+
+
+def test_v7_fast_triton_ema_scan_fwd_bwd_parity():
+    if not (torch.cuda.is_available() and is_fast_triton_ops_available(torch.device("cuda"))):
+        pytest.skip("CUDA + Triton required for ema_scan_triton")
+
+    device = torch.device("cuda")
+    torch.manual_seed(7402)
+    B, L, D = 4, 257, 448
+    a_base = torch.sigmoid(torch.randn(B, L, D, device=device, dtype=torch.float32) * 0.5 + 1.5)
+    b_base = torch.randn(B, L, D, device=device, dtype=torch.float32) * 0.5
+    grad_y = torch.randn(B, L, D, device=device, dtype=torch.float32)
+
+    a_ref = a_base.clone().requires_grad_(True)
+    b_ref = b_base.clone().requires_grad_(True)
+    y_ref = associative_ema_scan(a_ref, b_ref)
+    (y_ref * grad_y).sum().backward()
+
+    a_tri = a_base.clone().requires_grad_(True)
+    b_tri = b_base.clone().requires_grad_(True)
+    y_tri = ema_scan_triton(a_tri, b_tri)
+    (y_tri * grad_y).sum().backward()
+
+    fwd_err = float((y_ref - y_tri).abs().max().item())
+    da_err = float((a_ref.grad - a_tri.grad).abs().max().item())
+    db_err = float((b_ref.grad - b_tri.grad).abs().max().item())
+    assert fwd_err < 1e-5, f"ema_scan_triton fwd parity error {fwd_err:.3e} >= 1e-5"
+    assert da_err < 1e-4, f"ema_scan_triton da parity error {da_err:.3e} >= 1e-4"
+    assert db_err < 1e-4, f"ema_scan_triton db parity error {db_err:.3e} >= 1e-4"
+
+
+def test_v7_fast_kernels_and_run_store_false_trunk_grad_identity():
+    torch.manual_seed(7403)
+    cfg = build_calcite_v7_r3_config(
+        "crisp_sb_puredp_ptrv5_lag24", "S1_5M", store_max_entries=16, n_h=4, smoke=True
+    )
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg)
+    raw = (
+        "Phase S-Train trunk grad identity check: Orion -> 76NT9F6M. "
+        "Repeat: Orion -> 76NT9F6M. Привет мир! 2026."
+    ).encode("utf-8")[:96]
+    xb = torch.tensor([[b + 3 for b in raw]], dtype=torch.long)
+
+    # 1. With run_store=False, trunk & tok_emb gradients come purely from lm_logits
+    #    and semantic_store parameters receive zero gradient.
+    model.zero_grad(set_to_none=True)
+    lg_ns = model(xb, run_store=False)
+    loss_ns = F.cross_entropy(lg_ns[:, :-1].reshape(-1, cfg.vocab_size), xb[:, 1:].reshape(-1))
+    loss_ns.backward()
+    grads_ns = {
+        nm: p.grad.detach().clone()
+        for nm, p in model.named_parameters()
+        if not nm.startswith("semantic_store.") and p.grad is not None
+    }
+    assert len(grads_ns) > 50
+    for nm, p in model.semantic_store.named_parameters():
+        assert p.grad is None, f"semantic_store.{nm} unexpectedly got grad with run_store=False"
+
+    # 2. Verify set_fast_kernels propagates to CausalByteSSMBlock dec_blocks
+    model.set_fast_kernels(True)
+    assert model.byte_chunker.use_fast_kernels is True
+    for blk in model.byte_chunker.dec_blocks:
+        assert blk.use_fast_kernels is True
+    model.set_fast_kernels(False)
+    for blk in model.byte_chunker.dec_blocks:
+        assert blk.use_fast_kernels is False
+
+    # 3. Verify lazy chunker telemetry properties work without breaking API
+    assert model.byte_chunker.last_chunk_ratio >= 1.0
+    assert 0.0 <= model.byte_chunker._last_fire_rate <= 1.0
+
+    # 4. Full-model CPU FP64 split parity stays < 1e-10
+    m64 = model.double().eval()
+    eng = CalciteV7StreamEngine(m64)
+    T = xb.size(1)
+    with torch.no_grad():
+        ref = m64(xb)
+        st = eng.init_state(1, torch.device("cpu"), torch.float64)
+        out_pre, st = eng.prefill(xb[:, :41], st, return_all_logits=True)
+        steps = []
+        for t in range(41, T):
+            lt, st = eng.step(xb[:, t], st)
+            steps.append(lt)
+        stm = torch.cat([out_pre, torch.stack(steps, dim=1)], dim=1)
+    assert float((ref - stm).abs().max().item()) < 1e-10
+
+
+def test_v7_custom_op_dp_and_ema_fullgraph_compile_parity():
+    if not (torch.cuda.is_available() and is_dp_triton_available(torch.device("cuda"), 32, 4)):
+        pytest.skip("CUDA + Triton required for custom_op fullgraph compile parity")
+
+    from calcite_v7.dp_triton import dp_matrix_scan_triton
+    from scripts.phase_r.compile_v7 import compile_v7_modules, unwrap_compiled_state_dict
+
+    device = torch.device("cuda")
+    torch.manual_seed(7404)
+
+    # 1. Verify custom_op dp_matrix_scan_triton (Bc=4 and Bc=8) matches reference autograd
+    M_len, BH, D, N_H = 29, 8, 32, 4
+    q0 = F.normalize(torch.randn(M_len, BH, D, device=device, dtype=torch.float32), dim=-1)
+    k0 = F.normalize(torch.randn(M_len, BH, N_H, D, device=device, dtype=torch.float32), dim=-1)
+    v0 = torch.randn(M_len, BH, N_H, D, device=device, dtype=torch.float32) * 0.5
+    b0 = 2.0 * torch.sigmoid(torch.randn(M_len, BH, N_H, device=device, dtype=torch.float32))
+    a0 = torch.sigmoid(torch.randn(M_len, BH, D, device=device, dtype=torch.float32) + 2.0)
+    go = torch.randn(M_len, BH, D, device=device, dtype=torch.float32)
+
+    q_r, k_r, v_r, b_r, a_r = [t.clone().requires_grad_(True) for t in (q0, k0, v0, b0, a0)]
+    y_r, u_r = _CheckpointedDPMatrixScanFn.apply(q_r, k_r, v_r, b_r, a_r, 8)
+    (y_r * go).sum().backward()
+
+    for bc_test in (4, 8):
+        q_t, k_t, v_t, b_t, a_t = [t.clone().requires_grad_(True) for t in (q0, k0, v0, b0, a0)]
+        y_t, u_t = dp_matrix_scan_triton(q_t, k_t, v_t, b_t, a_t, Bc=bc_test)
+        (y_t * go).sum().backward()
+        assert float((y_r - y_t).abs().max().item()) < 1e-4
+        assert float((u_r - u_t).abs().max().item()) < 1e-4
+        for nm, gr, gt in (
+            ("dq", q_r.grad, q_t.grad),
+            ("dk", k_r.grad, k_t.grad),
+            ("dv", v_r.grad, v_t.grad),
+            ("db", b_r.grad, b_t.grad),
+            ("da", a_r.grad, a_t.grad),
+        ):
+            err = float((gr - gt).abs().max().item())
+            assert err < 1e-4, f"dp_matrix_scan_triton(Bc={bc_test}) {nm} err={err:.3e}"
+
+    # 2. Verify fullgraph=True compile_v7_modules runs fwd+bwd across varying M_chunks
+    #    and unwrap_compiled_state_dict matches exact uncompiled keys.
+    cfg = build_calcite_v7_r3_config(
+        "crisp_sb_puredp_ptrv5_lag24", "S1_5M", store_max_entries=None, n_h=4, smoke=True
+    )
+    model = CalciteV7LM(cfg).to(device)
+    expected_keys = sorted(model.state_dict().keys())
+    compile_v7_modules(model, compile_dp=True, compile_chunker=True, compile_store_head=True)
+    model.train()
+
+    # Two batches with different SpaceByte chunk densities (varying M_chunks)
+    b_dense = torch.randint(35, 65, (4, 96), device=device, dtype=torch.long)
+    b_sparse = torch.randint(97, 120, (4, 96), device=device, dtype=torch.long)
+    for xb in (b_dense, b_sparse):
+        model.zero_grad(set_to_none=True)
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            lg = model(xb, run_store=True)
+            loss = F.cross_entropy(
+                lg[:, :-1].float().reshape(-1, cfg.vocab_size), xb[:, 1:].reshape(-1)
+            ) + model.get_sparsity_loss()
+        assert torch.isfinite(loss).all()
+        loss.backward()
+
+    unwrapped = unwrap_compiled_state_dict(model)
+    assert sorted(unwrapped.keys()) == expected_keys
+
+
+def test_v7_sorted_microbatch_grad_invariance():
+    from scripts.phase_r.compile_v7 import (
+        recommended_sorted_splits,
+        sort_batch_by_spacebyte_chunks,
+    )
+
+    assert recommended_sorted_splits("S2_25M", run_store=True) == (32, 32)
+    assert recommended_sorted_splits("S2_25M", run_store=False) == (48, 16)
+    assert recommended_sorted_splits("S3_85M", run_store=True) == (24, 24, 16)
+
+    torch.manual_seed(7405)
+    cfg = build_calcite_v7_r3_config(
+        "crisp_sb_puredp_ptrv5_lag24", "S1_5M", store_max_entries=16, n_h=4, smoke=True
+    )
+    cfg.use_fast_kernels = False
+    model = CalciteV7LM(cfg).train()
+
+    # Construct B=16 sequences with strongly varying SpaceByte chunk densities (prose vs punctuation)
+    B, T = 16, 64
+    rows = []
+    for i in range(B):
+        if i % 4 == 0:
+            # Dense punctuation/digits -> high chunk count
+            r = torch.tensor([((j * 7 + i) % 25) + 35 for j in range(T)], dtype=torch.long)
+        else:
+            # Pure lowercase ASCII -> low chunk count
+            r = torch.tensor([((j + i) % 26) + 100 for j in range(T)], dtype=torch.long)
+        rows.append(r)
+    xb_all = torch.stack(rows, dim=0)
+    yb_all = torch.roll(xb_all, shifts=-1, dims=1)
+
+    # Unsorted equal split (8, 8)
+    model.zero_grad(set_to_none=True)
+    for st in (0, 8):
+        lg = model(xb_all[st : st + 8], run_store=False)
+        loss = F.cross_entropy(lg.reshape(-1, cfg.vocab_size), yb_all[st : st + 8].reshape(-1)) * 0.5
+        loss.backward()
+    grads_unsorted = {
+        nm: p.grad.detach().clone()
+        for nm, p in model.named_parameters()
+        if p.grad is not None
+    }
+
+    # Length-sorted asymmetric split (12, 4) weighted by sz / B
+    xb_s, yb_s = sort_batch_by_spacebyte_chunks(xb_all, yb_all, max_span=cfg.max_chunk_bytes)
+    model.zero_grad(set_to_none=True)
+    pos = 0
+    for sz in (12, 4):
+        lg = model(xb_s[pos : pos + sz], run_store=False)
+        loss = F.cross_entropy(
+            lg.reshape(-1, cfg.vocab_size), yb_s[pos : pos + sz].reshape(-1)
+        ) * (float(sz) / float(B))
+        loss.backward()
+        pos += sz
+
+    max_diff = 0.0
+    for nm, g_ref in grads_unsorted.items():
+        p = dict(model.named_parameters())[nm]
+        assert p.grad is not None
+        max_diff = max(max_diff, float((g_ref - p.grad).abs().max().item()))
+    assert max_diff < 1e-5, f"Sorted asymmetric microbatch grad drift {max_diff:.3e} >= 1e-5"

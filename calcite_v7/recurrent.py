@@ -29,6 +29,14 @@ def _acc_dtype_for(dtype: torch.dtype) -> torch.dtype:
     return torch.float64 if dtype == torch.float64 else torch.float32
 
 
+def fast_rms_norm(x: torch.Tensor, norm: V5RMSNorm) -> torch.Tensor:
+    """Fused `F.rms_norm` for non-FP64 tensors with exact `V5RMSNorm` fallback on FP64."""
+    dt = x.dtype
+    if dt != torch.float64 and hasattr(F, "rms_norm"):
+        return F.rms_norm(x, (norm.weight.numel(),), norm.weight.to(dt), norm.eps)
+    return norm(x)
+
+
 def rms_match(x: torch.Tensor, ref: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     """Matches the per-token RMS norm of `x` to `ref` (zero-FLOP `LoopCD-Hidden`)."""
     acc = _acc_dtype_for(x.dtype)
@@ -52,18 +60,25 @@ class BlockAttnRes(nn.Module):
             # `key_norm.weight` has 100% live non-zero gradients on Step 0 (Gate-2).
             nn.init.normal_(self.query, std=0.02)
 
-    def forward(self, states: list[torch.Tensor]) -> torch.Tensor:
-        if len(states) == 1:
-            return states[0]
-        dt = states[0].dtype
+    def _mix_stacked(self, v_stack: torch.Tensor) -> torch.Tensor:
+        dt = v_stack.dtype
         acc = _acc_dtype_for(dt)
-        v_stack = torch.stack(states, dim=-2)                        # (..., K, D)
+        if dt != torch.float64 and hasattr(F, "rms_norm"):
+            k_stack = fast_rms_norm(v_stack, self.key_norm)
+            logits = torch.matmul(k_stack, self.query.to(dt)).to(acc)  # (..., K)
+            weights = F.softmax(logits, dim=-1).to(dt).unsqueeze(-2)   # (..., 1, K)
+            return torch.matmul(weights, v_stack).squeeze(-2)          # (..., D)
         k_stack = self.key_norm(v_stack).to(acc)                     # (..., K, D)
         q = self.query.to(acc)                                       # (D,)
         logits = (k_stack * q).sum(dim=-1)                           # (..., K)
         weights = F.softmax(logits, dim=-1).unsqueeze(-1)            # (..., K, 1)
         out = (weights * v_stack.to(acc)).sum(dim=-2)                # (..., D)
         return out.to(dt)
+
+    def forward(self, states: list[torch.Tensor]) -> torch.Tensor:
+        if len(states) == 1:
+            return states[0]
+        return self._mix_stacked(torch.stack(states, dim=-2))
 
 
 class MoRDepthRouter(nn.Module):
