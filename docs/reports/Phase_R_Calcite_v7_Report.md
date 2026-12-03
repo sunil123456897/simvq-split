@@ -412,6 +412,46 @@ git diff --exit-code simvq_split/ calcite_v2/ experiments/ kernels/ calcite_v5/ 
 2. **Фальсификация `2× GQA-SWA(W=48)` на обоих масштабах (`5M` и `25M`):** замена двух слоёв `DeltaProduct` на `GQA-SWA(W=48, kv=2)` не раскрыла 4-shot `ICL` на `S2_25M` (`19.41%` — ниже даже безвнимательной `R3_25M 22.3%` и `RoPE_25M 36.2%`), одновременно ухудшив `Val` (`+0.0101`), `OW6` (`+0.0731`) и `L32K` (`+0.0071`). Безвнимательная база `CrispSB_PureDP_R512 + DensePtrV6` остаётся основным носителем для Фаз `S-Infer`, `T` и `U`.
 3. **Честный остаточный зазор (на Фазу `T` / масштабный претрейн):** на коротком `800`-шаговом прогоне Track 3A (`26.2 MB`) `4-shot ICL` у безвнимательной `v7_R4_PureDP_PtrV6_25M` (`16.41%`, `4.891 BPB`) уступает `RoPE_25M` (`36.2%`, `3.917 BPB`), так как более строгий `null_bias=7.2` + `prev1_is_ws` снижают срабатывания копирования на 4-shot шаблонах до полного претрейна.
 
+---
+
+## 14. Фаза S-Infer: Боевой стриминг и `2-bit LUT` рантайм (`GPU CUDA Graphs + Triton` и `CPU AVX-512F`)
+
+**Код, тесты и бенчмарк:** [`calcite_v7/quant_qat.py`](../../calcite_v7/quant_qat.py) (`accelerate_v7_lut_model`), [`calcite_v7/dp_triton.py`](../../calcite_v7/dp_triton.py) (`dp_step_triton`, `dp_prefill_scan_triton`), [`calcite_v7/fast_triton_ops.py`](../../calcite_v7/fast_triton_ops.py) (`denseptr_push_byte_triton`, `denseptr_score_topk_triton`, `denseptr_ptr_scatter_triton`, `denseptr_fuse_logits_triton`), [`calcite_v7/fast_cpu_ops.py`](../../calcite_v7/fast_cpu_ops.py) (`AVX-512F / AVX2` C++ ядра стриминга), [`calcite_v7/fast_stream.py`](../../calcite_v7/fast_stream.py) (`spacebyte_step_scalar_fsm`, `_MinimalCUDAGraphRunner`, `_MinimalCPUFastRunner`), [`calcite_v7/stream_engine.py`](../../calcite_v7/stream_engine.py), [`tests/test_calcite_v7.py`](../../tests/test_calcite_v7.py) (`test_v7_phase_s_infer_*`), [`bench_phase_s_infer_speedup.py`](../../scripts/phase_r/bench_phase_s_infer_speedup.py).  
+**Артефакт:** [`phase_s_infer_speedup_benchmark.json`](../../benchmarks/phase_r_v7/phase_s_infer_speedup_benchmark.json).
+
+### 14.1 Механика ускорения (`0`-байтный дифф в 6 замороженных директориях)
+
+1. **Ускорение `2-bit LUT` (`accelerate_v7_lut_model`):** подключает существующие нативные T-MAC ядра из замороженного `kernels/fast_packed_lut.py` (`cuda_ext` на GPU, `cpu_ext` AVX-512F `blk16` на CPU), сливает `SwiGLU` (`w_gate` + `w_up`) в `FusedPackedSwiGLU` (`8/8` блоков на `S2_25M`, `53/53` `row_aligned=True`) и прогревает кэши вне `torch.inference_mode()`.
+2. **GPU `CUDA Graphs` + 6 специализированных Triton-ядер (`_MinimalCUDAGraphRunner`):**
+   - `spacebyte_step_scalar_fsm` вычисляет границу чанка `fire/offset` на CPU без синхронизации в середине байта; один 80-байтный буфер `step_meta[10]` передаёт метаданные в один из двух статических CUDA-графов (`g_step_nofire`, `g_step_fire`), при этом `weakref`-контроль `attach/detach` гарантирует безопасное переключение `prefill → CG → eager → CG` и чередование нескольких состояний.
+   - `dp_step_triton` и `dp_prefill_scan_triton` держат матрицы `S_mat (D × D)` в регистрах GPU без `bmm`-диспетчеризации; четыре одноблочных Triton-ядра (`denseptr_push_byte`, `denseptr_score_topk` с `TILE_N=64`, `denseptr_ptr_scatter` без атомиков и `denseptr_fuse_logits` с `argmax`) закрывают полный контур `DensePtr v3/v4/v5/v6`.
+3. **CPU `AVX-512F` стриминг (`_MinimalCPUFastRunner` + `calcite_v7/fast_cpu_ops.py`):**
+   - Однопоточное C++ расширение (`AVX512F → AVX2 → SCALAR`) снимает Python/ATen диспетчеризацию (`F.rms_norm`, `BlockAttnRes`, 4-tap `conv_q/k`, `DP` матричный шаг, `CausalByteSSMBlock`, мелкие `FP32` MLP и векторизованный `ptr_conv1/conv2` в `denseptr_read_step_cpu`), возвращая `FastPackedLUT2BitLinear` пропускную способность L3-кэша на реальных `8.05–8.09 MB` весах.
+4. **Чистый fallback без регрессий:** для `HNet`, `v5`-чанкера, гибридных стволов (`p1..p3`, `p4c`, `p4d`), `unbounded`-стора и `FP64` движок уходит в нетронутый eager-путь (`FP64 < 1e-10`).
+
+### 14.2 Верифицированные замеры на реальных весах `S2_25M` (`RTX 5060 8 GB` + `Ryzen 5 7500F AVX-512F`, `Ring512` `512/512` слотов)
+
+Все замеры декодирования сняты после прогрева и `prefill(2560)` при **полностью заполненном кольце `store_n_fill = 512/512`** (`VRAM peak <= 1261.4 MB << 5600 MB`, `all_gates_passed = True`):
+
+| Модель `S2_25M` (`24.1M`, `n_fill=512`) | Веса | `32K` RAM (`O(1)`) | GPU `step()` (`base → fast`) | GPU `gen(128)` decode | CPU `t1` `step()` (`base → fast`) | CPU `t6` `step()` (`base → fast`) | Паритет (`GPU / CPU`, `argmax`) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`R4_PureDP_PtrV6` (`BF16`/`FP32`, реальный)** | `48.2 MB` (`BF16`) | `311.45 KB` (`0.00 KB`) | `127.2 → `**`2,124.5 B/s`** (**`16.70×`**) | **`2,006.2 B/s`** (`16.46×`) | `237.6 → `**`523.9 B/s`** (**`2.21×`**) | `205.7 → 452.6 B/s` (`2.20×`) | `5.72e-6` (`FP32`) / `2.86e-6` (`BF16`) / `7.63e-6` (`CPU`), `100%` |
+| **`Stage-2 KD 2-bit LUT` (`PtrV3`, реальный)** | **`8.05 MB`** | `380.32 KB` (`FP32`) | `91.1 → `**`2,980.0 B/s`** (**`32.70×`**) | **`3,070.8 B/s`** (`e2e 2,112`) | `140.2 → `**`1,211.9 B/s`** (**`8.65×`**) | `147.1 → `**`1,064.5 B/s`** (**`7.24×`**) | `5.72e-6` / `7.63e-6`, `100%`, `gen=EXACT` |
+| **`R4_PureDP_PtrV6 2-bit LUT` (`PtrV6`, packed)** | **`8.09 MB`** | `438.07 KB` (`FP32`) | `87.9 → `**`2,709.6 B/s`** (**`30.83×`**) | **`2,594.7 B/s`** (`e2e 1,854`) | `133.8 → `**`1,074.9 B/s`** (**`8.03×`**) | `145.6 → `**`924.6 B/s`** (**`6.35×`**) | `7.63e-6` / `7.63e-6`, `100%`, `gen=EXACT` |
+
+*(На `Stage-2 KD 2-bit LUT` промежуточные ступени: GPU `accel_lut_eager = 149.0 B/s`, затем `CUDA Graphs + Triton` поднимают скорость до `2,980.0 B/s`; на CPU `t1` `accel_lut_only = 333.4 B/s`, затем `fast_cpu_ops` AVX-512F поднимают скорость до `1,211.9 B/s`, а `generate(64)` decode достигает **`1,265.1 B/s`** на 1 потоке и **`1,113.7 B/s`** на 6 потоках.)*
+
+### 14.3 Векторизованный `prefill()` (`S2_25M R4_PureDP_PtrV6`, GPU `BF16`)
+
+| Длина промпта | `unfused_eager` (`ms` / `B/s`) | **`fast_triton`** (`ms` / `B/s`) | Ускорение | `memory_bytes()` (`O(1)`) |
+|---|---:|---:|---:|---:|
+| `L = 256` | `172.71 ms` (`1,482 B/s`) | **`20.25 ms` (`12,644 B/s`)** | **`8.53×`** | `318,922 B` (`311.45 KB`) |
+| `L = 4,096` | `2,443.66 ms` (`1,676 B/s`) | **`37.46 ms` (`109,358 B/s`)** | **`65.24×`** | `318,922 B` (`311.45 KB`) |
+| `L = 32,768` | `19,440.81 ms` (`1,686 B/s`) | **`326.93 ms` (`100,231 B/s`)** | **`59.47×`** | `318,922 B` (`311.45 KB`) |
+
+**Итог `Phase S-Infer`:** на реальных весах `S2_25M` стриминг `Calcite v7-Minimal` при полной памяти `Ring512` (`512/512` слотов) ускорен в **`16.7×`** на GPU `BF16` (`2,124.5 B/s`), в **`30.8×–32.7×`** на GPU `2-bit LUT` (`2,709.6–2,980.0 B/s`, `generate` до `3,070.8 B/s`), в **`59.5×–65.2×`** на длинном GPU `prefill` (`32K` байт за `326.9 ms` = `100.2 KB/s`) и в **`8.0×–8.65×`** на CPU `AVX-512F` (`1,074.9–1,211.9 B/s` в 1 поток, `generate` до `1,265.1 B/s`) при точном численном паритете (`<= 7.63e-6`, `100%` `argmax`), побитовом `O(1)` объёме состояния (`L=128 == L=512 == L=32768`, `0.00 KB` к формуле) и нулевом диффе во всех шести замороженных директориях.
+
+
 
 
 

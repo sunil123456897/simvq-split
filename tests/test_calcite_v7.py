@@ -19,6 +19,7 @@ Covers Probe 1 (`Gated DeltaProduct` `n_h in {2, 4}` + `KDA`) invariants:
 from __future__ import annotations
 
 import ast
+import copy
 from pathlib import Path
 import sys
 
@@ -48,6 +49,7 @@ from calcite_v7 import (
     SpaceByteSSMChunker,
     StoreForwardDiagnostics,
     TernaryQATLinear,
+    accelerate_v7_lut_model,
     apply_v7_ternary_qat,
     associative_ema_scan,
     build_calcite_v7_probe2_config,
@@ -62,7 +64,15 @@ from calcite_v7 import (
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
+    denseptr_fuse_logits_triton,
+    denseptr_ptr_scatter_triton,
+    denseptr_push_byte_triton,
+    denseptr_score_topk_triton,
+    dp_prefill_scan_triton,
+    dp_step_triton,
     ema_scan_triton,
+    get_fast_cpu_ops_info,
+    is_fast_cpu_ops_available,
     is_fast_triton_ops_available,
     pack_v7_model_2bit_lut,
     rms_match,
@@ -3116,3 +3126,659 @@ def test_v7_p4d_dp_swa_gqa_parity_cache_compile_and_lut():
             assert torch.isfinite(loss_g).all()
             loss_g.backward()
         assert sorted(unwrap_compiled_state_dict(m_gpu).keys()) == exp_keys
+
+
+# ---------------------------------------------------------------------------
+# Phase S-Infer: 2-bit LUT Accelerator, AVX-512F CPU Streaming, Triton & CUDA Graphs
+# ---------------------------------------------------------------------------
+
+
+def _build_s_infer_smoke_model(kind: str, *, max_entries: int | None = 16) -> CalciteV7LM:
+    from calcite_v5.semantic_store import SurpriseGatedSemanticStore
+
+    cfg = build_calcite_v7_r4_config(
+        "r4_puredp_ptrv6", "S1_5M", store_max_entries=max_entries, smoke=True
+    )
+    cfg.store_max_entries = max_entries
+    if kind in ("v3", "v4", "v5", "v6"):
+        cfg.store_version = kind
+        if kind in ("v3", "v4"):
+            cfg.store_lex_dim_per_head = 24
+    elif kind == "none":
+        cfg.use_semantic_store = False
+    else:
+        raise ValueError(f"Unknown smoke kind: {kind}")
+    model = CalciteV7LM(cfg).eval()
+    if kind == "none":
+        assert model.semantic_store is None
+    else:
+        assert model.semantic_store is not None
+        expected_cls = {
+            "v3": SurpriseGatedSemanticStore,
+            "v4": DensePtrV4Store,
+            "v5": DensePtrV5Store,
+            "v6": DensePtrV6Store,
+        }[kind]
+        assert type(model.semantic_store) is expected_cls
+        assert model.semantic_store.max_entries == max_entries
+    return model
+
+
+def test_v7_phase_s_infer_cpu_ops_and_lut_accel_parity():
+    from calcite_v7.fast_cpu_ops import (
+        denseptr_fuse_logits_cpu,
+        denseptr_push_byte_cpu,
+        denseptr_read_step_cpu,
+        dp_prefill_scan_cpu,
+        dp_step_cpu,
+        ssm_step_cpu,
+    )
+    from calcite_v7.fast_stream import spacebyte_step_scalar_fsm
+    from kernels.fast_packed_lut import FastPackedLUT2BitLinear, FusedPackedSwiGLU
+
+    torch.manual_seed(8101)
+    assert is_fast_cpu_ops_available(), f"fast_cpu_ops unavailable: {get_fast_cpu_ops_info()}"
+
+    # 1. Direct C++ op parity: dp_step_cpu, dp_prefill_scan_cpu, ssm_step_cpu
+    for D in (16, 32):
+        for n_h in (2, 4):
+            H, M = 4, 11
+            S_init = torch.randn(H, D, D) * 0.1
+            q = F.normalize(torch.randn(M, H, D), dim=-1)
+            k = F.normalize(torch.randn(M, H, n_h, D), dim=-1)
+            v = torch.randn(M, H, n_h, D) * 0.3
+            beta = 2.0 * torch.sigmoid(torch.randn(M, H, n_h))
+            alpha = torch.sigmoid(torch.randn(M, H, D))
+
+            # Exact reference via `_dp_block_scan_jit` step-by-step
+            S_ref = S_init.clone()
+            outs_ref, u_ref, hist_ref = [], [], []
+            for t in range(M):
+                ot, ut, S_ref = _dp_block_scan_jit(
+                    S_ref,
+                    q[t : t + 1],
+                    k[t : t + 1],
+                    v[t : t + 1],
+                    beta[t : t + 1],
+                    alpha[t : t + 1],
+                )
+                outs_ref.append(ot[0])
+                u_ref.append(ut[0])
+                hist_ref.append(S_ref.clone())
+            outs_ref_t = torch.stack(outs_ref, dim=0)
+            u_ref_t = torch.stack(u_ref, dim=0)
+            hist_ref_t = torch.stack(hist_ref, dim=0)
+
+            S_pre = S_init.clone()
+            o_pre, u_pre, h_pre = dp_prefill_scan_cpu(S_pre, q, k, v, beta, alpha, need_s_hist=True)
+            assert h_pre is not None
+            assert float((o_pre - outs_ref_t).abs().max().item()) < 2e-5
+            assert float((u_pre - u_ref_t).abs().max().item()) < 2e-5
+            assert float((S_pre - S_ref).abs().max().item()) < 2e-5
+            assert float((h_pre - hist_ref_t).abs().max().item()) < 2e-5
+
+            S_st = S_init.clone()
+            for t in range(M):
+                o_t, u_t = dp_step_cpu(S_st, q[t], k[t], v[t], beta[t], alpha[t])
+                assert float((o_t - outs_ref_t[t]).abs().max().item()) < 2e-5
+                assert float((u_t - u_ref_t[t]).abs().max().item()) < 2e-5
+            assert float((S_st - S_ref).abs().max().item()) < 2e-5
+
+    # ssm_step_cpu parity vs CausalByteSSMBlock.step
+    blk = CausalByteSSMBlock(d_model=64, d_ssm=48, a_rank=16).eval()
+    with torch.no_grad():
+        nn.init.normal_(blk.conv4.weight, std=0.2)
+        nn.init.normal_(blk.conv4.bias, std=0.05)
+        s_ref_ssm = torch.randn(1, 48) * 0.2
+        ring_ref = torch.randn(1, 3, 48) * 0.2
+        s_cpu_ssm = s_ref_ssm.clone()
+        ring_cpu = ring_ref.clone()
+        cw = blk.conv4.weight.detach().squeeze(1).contiguous()
+        cb = blk.conv4.bias.detach().contiguous()
+        ptr_ref = 0
+        for _ in range(8):
+            x_t = torch.randn(1, 64)
+            y_ref, ptr_ref = blk.step(x_t, s_ref_ssm, ring_ref, ptr_ref)
+            x_n = blk.norm(x_t)
+            u_t, g_t = blk.ug_proj(x_n).chunk(2, dim=-1)
+            a_t = torch.sigmoid(blk.a_up(F.silu(blk.a_down(x_n))))
+            mid_c = ssm_step_cpu(u_t, g_t, a_t, s_cpu_ssm, ring_cpu, cw, cb, blk.ssm_norm.weight, blk.ssm_norm.eps)
+            y_cpu = x_t + blk.out_proj(mid_c)
+            assert float((y_ref - y_cpu).abs().max().item()) < 2e-5
+
+    # Direct denseptr_*_cpu parity across v3/v4/v5/v6 and n_fill in (0, 2, 16)
+    raw_seq = (
+        "Phase S-Infer CPU test: Привет 12345! Key Orion -> 76NT9F6M. "
+        "Repeat Key Orion -> 76NT9F6M again."
+    ).encode("utf-8")
+    xb = torch.tensor([[b + 3 for b in raw_seq]], dtype=torch.long)
+
+    for kind in ("v3", "v4", "v5", "v6", "none"):
+        m_fast = _build_s_infer_smoke_model(kind, max_entries=16)
+        m_ref = _build_s_infer_smoke_model(kind, max_entries=16)
+        m_ref.load_state_dict(m_fast.state_dict())
+        m_ref.use_fast_kernels = False
+        with torch.no_grad():
+            if m_fast.semantic_store is not None:
+                m_fast.semantic_store.null_bias.fill_(0.0)
+                m_fast.semantic_store.miss_fc2.weight.normal_(std=0.15)
+                m_ref.load_state_dict(m_fast.state_dict())
+
+        eng_f = CalciteV7StreamEngine(m_fast)
+        eng_r = CalciteV7StreamEngine(m_ref)
+
+        # Direct push_byte + read_step + fuse_logits spot check at n_fill in (0, 2, 16)
+        if kind != "none":
+            assert m_fast.semantic_store is not None
+            st_mod = m_fast.semantic_store
+            vid = int(kind[1:])
+            for n_fill_t in (0, 2, 16):
+                ss_c = st_mod.init_stream_state(1, torch.device("cpu"), torch.float32)
+                ss_r = st_mod.init_stream_state(1, torch.device("cpu"), torch.float32)
+                with torch.no_grad():
+                    if n_fill_t > 0:
+                        ss_r.k_lex[:, :n_fill_t].normal_(std=0.3)
+                        ss_r.k_sem[:, :n_fill_t].normal_(std=0.3)
+                        ss_r.payload_tok[:, :n_fill_t].random_(3, 128)
+                        ss_r.b_slot[:, :n_fill_t].normal_(std=0.5)
+                        ss_r.write_chunk_pos[:, :n_fill_t] = torch.arange(n_fill_t)
+                        ss_r.write_byte_pos[:, :n_fill_t] = torch.arange(n_fill_t) * 4
+                        ss_r.valid_slot[:, :n_fill_t] = True
+                        ss_r.n_fill = n_fill_t
+                    ss_r.last_u_q.fill_(0.6)
+                    ss_c.k_lex.copy_(ss_r.k_lex)
+                    ss_c.k_sem.copy_(ss_r.k_sem)
+                    ss_c.payload_tok.copy_(ss_r.payload_tok)
+                    ss_c.b_slot.copy_(ss_r.b_slot)
+                    ss_c.write_chunk_pos.copy_(ss_r.write_chunk_pos)
+                    ss_c.write_byte_pos.copy_(ss_r.write_byte_pos)
+                    ss_c.valid_slot.copy_(ss_r.valid_slot)
+                    ss_c.last_u_q.copy_(ss_r.last_u_q)
+                    ss_c.n_fill = n_fill_t
+                    tok_t = torch.tensor([68], dtype=torch.long)
+                    hb_t = torch.randn(1, m_fast.cfg.d_model)
+                    st_mod.push_byte_step(tok_t, hb_t, ss_r)
+                    w_sw = torch.sigmoid(
+                        st_mod.sal_w_fc2(F.silu(st_mod.sal_w_fc1(st_mod.sal_w_norm(hb_t))))
+                    )
+                    w_sq = torch.sigmoid(
+                        st_mod.sal_q_fc2(F.silu(st_mod.sal_q_fc1(st_mod.sal_q_norm(hb_t))))
+                    )
+                    denseptr_push_byte_cpu(
+                        68,
+                        ss_c.z_w_ptr,
+                        ss_c.z_q_ptr,
+                        st_mod.ng_table_3,
+                        st_mod.ng_table_4,
+                        w_sw,
+                        w_sq,
+                        ss_c.ring_tok,
+                        ss_c.ring_z_w,
+                        ss_c.ring_z_q,
+                        st_mod.hash_buckets,
+                    )
+                    ss_c.z_w_ptr = (ss_c.z_w_ptr + 1) % st_mod.write_win
+                    ss_c.z_q_ptr = (ss_c.z_q_ptr + 1) % st_mod.query_win
+                    dec_t = torch.randn(1, m_fast.cfg.d_model)
+                    _, cp_r, ch_r, gc_r = st_mod.read_byte_step(
+                        dec_t, n_fill_t + 4, (n_fill_t + 10) * 4, ss_r, m_fast.tok_emb.weight
+                    )
+                    q_sem = st_mod.sem_q_proj(st_mod.sem_q_norm(dec_t))
+                    q_nn = st_mod.ptr_q_norm(dec_t)
+                    q_ptr = st_mod.ptr_q_proj(q_nn)
+                    qs_mod = (2.5 if vid == 6 else 4.0) * torch.tanh(
+                        st_mod.null_q_proj(q_nn) + st_mod.null_u_proj(ss_c.last_u_q - 0.5)
+                    )
+                    cp_c, ch_c, hv_c, _, _ = denseptr_read_step_cpu(
+                        ss_c.ring_z_q,
+                        q_sem,
+                        q_ptr,
+                        qs_mod,
+                        ss_c.k_lex,
+                        ss_c.k_sem,
+                        ss_c.payload_tok,
+                        ss_c.b_slot,
+                        ss_c.write_chunk_pos,
+                        ss_c.write_byte_pos,
+                        ss_c.valid_slot,
+                        ss_c.ring_tok,
+                        st_mod.ptr_tok_emb.weight,
+                        st_mod.ptr_conv1.weight,
+                        st_mod.ptr_conv1.bias,
+                        st_mod.ptr_conv2.weight,
+                        st_mod.ptr_conv2.bias,
+                        st_mod.ptr_k_norm.weight,
+                        st_mod.ptr_k_norm.eps,
+                        m_fast.tok_emb.weight.detach(),
+                        st_mod.lex_scale_logit,
+                        st_mod.sem_scale_logit,
+                        st_mod.ptr_scale_logit,
+                        st_mod.cont_match_logit,
+                        st_mod.null_bias,
+                        st_mod.null_len_logit,
+                        st_mod.recency_logit,
+                        version_id=vid,
+                        n_cur=n_fill_t,
+                        cur_chunk_idx=n_fill_t + 4,
+                        cur_byte_idx=(n_fill_t + 10) * 4,
+                        top_k=st_mod.top_k,
+                        min_byte_lag=st_mod.min_byte_lag,
+                    )
+                    assert float((cp_r - cp_c).abs().max().item()) < 2e-5
+                    assert float((ch_r - ch_c).abs().max().item()) < 2e-5
+                    lm_lg = torch.randn(1, m_fast.cfg.vocab_size)
+                    miss_lg = st_mod.compute_miss_logits(dec_t, ch_r, gc_r)
+                    fg_r = st_mod.fuse_logits(lm_lg, cp_r, ch_r, gc_r, miss_logits=miss_lg)
+                    fg_c, arg_c = denseptr_fuse_logits_cpu(lm_lg, cp_c, ch_c, gc_r, miss_lg)
+                    assert float((fg_r - fg_c).abs().max().item()) < 2e-5
+                    assert arg_c == int(fg_r.argmax(dim=-1).item())
+                    assert float(hv_c.item()) in (0.0, 1.0)
+
+        # Full byte-0 streaming + split prefill+step + greedy generate + EOS early stop + O(1) RAM
+        with torch.inference_mode():
+            sf = eng_f.init_state(1)
+            sr = eng_r.init_state(1)
+            max_e = 0.0
+            for t in range(xb.size(1)):
+                lf, sf = eng_f.step(xb[:, t], sf)
+                lr, sr = eng_r.step(xb[:, t], sr)
+                max_e = max(max_e, float((lf - lr).abs().max().item()))
+                assert int(lf.argmax(-1).item()) == int(lr.argmax(-1).item())
+            assert max_e < 2e-5, f"CPU stream byte0 err {kind}: {max_e:.3e}"
+            assert sf.memory_bytes() == sr.memory_bytes()
+
+            _, sf_sp = eng_f.prefill(xb[:, :29], return_all_logits=False)
+            _, sr_sp = eng_r.prefill(xb[:, :29], return_all_logits=False)
+            max_sp = 0.0
+            for t in range(29, xb.size(1)):
+                lf, sf_sp = eng_f.step(xb[:, t], sf_sp)
+                lr, sr_sp = eng_r.step(xb[:, t], sr_sp)
+                max_sp = max(max_sp, float((lf - lr).abs().max().item()))
+            assert max_sp < 2e-5, f"CPU stream split err {kind}: {max_sp:.3e}"
+
+            gf, sgf = eng_f.generate(xb[:, :24], max_new_bytes=16, temperature=0.0)
+            gr, sgr = eng_r.generate(xb[:, :24], max_new_bytes=16, temperature=0.0)
+            assert torch.equal(gf, gr), f"CPU generate mismatch {kind}"
+            assert sgf.total_bytes == sgr.total_bytes == 40
+            assert sgf.memory_bytes() == sgr.memory_bytes()
+
+            # EOS early stop parity
+            eos_tok = int(gr[0, 26].item())
+            gf_eos, sgf_eos = eng_f.generate(xb[:, :24], max_new_bytes=16, temperature=0.0, eos_token_id=eos_tok)
+            gr_eos, sgr_eos = eng_r.generate(xb[:, :24], max_new_bytes=16, temperature=0.0, eos_token_id=eos_tok)
+            assert torch.equal(gf_eos, gr_eos)
+            assert sgf_eos.total_bytes == sgr_eos.total_bytes
+
+    # 2. SpaceByte scalar FSM exactness on UTF-8 / punctuation / PAD / max_span
+    ch = _build_s_infer_smoke_model("v6").byte_chunker
+    assert isinstance(ch, SpaceByteSSMChunker)
+    adv_ids = [b + 3 for b in "Привет 🚀, a_b! 12345678901234567890".encode("utf-8")] + [0, 0, 68]
+    st_ch = ch.init_stream_state(1, torch.device("cpu"), torch.float32)
+    pw, pp, rl = False, False, 0
+    with torch.no_grad():
+        for idx, tid in enumerate(adv_ids):
+            f_s, off_s, pw, pp, rl = spacebyte_step_scalar_fsm(
+                tid, pw, pp, rl, idx, ch.pad_token_id, ch.max_utf8_bytes
+            )
+            f_t, _, _, _, _, off_t, _ = ch.encode_byte_step(
+                torch.tensor([tid]), torch.zeros(1, ch.d_model), st_ch, compute_lex=False
+            )
+            assert f_s == bool(f_t[0].item()) and off_s == int(off_t[0].item())
+
+    # 3. accelerate_v7_lut_model (QAT->LUT + FastPacked + FusedSwiGLU) CPU parity under inference_mode
+    m_qat = _build_s_infer_smoke_model("v6", max_entries=16)
+    apply_v7_ternary_qat(m_qat)
+    m_lut_acc = accelerate_v7_lut_model(m_qat, backend="cpu", fuse_swiglu=True, inplace=False)
+    assert any(isinstance(sub, FastPackedLUT2BitLinear) for sub in m_lut_acc.modules())
+    assert any(isinstance(sub, FusedPackedSwiGLU) for sub in m_lut_acc.modules())
+    m_lut_ref = pack_v7_model_2bit_lut(copy.deepcopy(m_qat))
+    m_lut_ref.use_fast_kernels = False
+    with torch.inference_mode():
+        gf_l, _ = CalciteV7StreamEngine(m_lut_acc).generate(xb[:, :24], max_new_bytes=16)
+        gr_l, _ = CalciteV7StreamEngine(m_lut_ref).generate(xb[:, :24], max_new_bytes=16)
+    assert torch.equal(gf_l, gr_l)
+
+    # 4. CPU FP64 eager fallback remains exact (< 1e-10)
+    m64 = _build_s_infer_smoke_model("v6", max_entries=16).double().eval()
+    eng64 = CalciteV7StreamEngine(m64)
+    with torch.no_grad():
+        ref64 = m64(xb[:, :64])
+        st64 = eng64.init_state(1, torch.device("cpu"), torch.float64)
+        p64, st64 = eng64.prefill(xb[:, :28], st64, return_all_logits=True)
+        steps64 = [eng64.step(xb[:, t], st64)[0] for t in range(28, 64)]
+        out64 = torch.cat([p64, torch.stack(steps64, dim=1)], dim=1)
+    assert float((ref64 - out64).abs().max().item()) < 1e-10
+
+    # 5. CPU safety guards: deep >= 16-layer PureDP falls back cleanly to eager & OOB tok_id raises cleanly
+    cfg_deep = build_calcite_v7_r4_config("r4_puredp_ptrv6", "S1_5M", store_max_entries=16, smoke=True)
+    cfg_deep.store_max_entries = 16
+    cfg_deep.mem_after_swa = tuple(range(16))
+    m_deep = CalciteV7LM(cfg_deep).eval()
+    eng_deep = CalciteV7StreamEngine(m_deep)
+    st_deep = eng_deep.init_state(1, torch.device("cpu"), torch.float32)
+    lg_deep, _ = eng_deep.step(torch.tensor([68], dtype=torch.long), st_deep)
+    assert eng_deep._cpu_runner is None and torch.isfinite(lg_deep).all()
+
+    m_oob = _build_s_infer_smoke_model("v6", max_entries=16)
+    eng_oob = CalciteV7StreamEngine(m_oob)
+    st_oob = eng_oob.init_state(1, torch.device("cpu"), torch.float32)
+    with pytest.raises((RuntimeError, IndexError)):
+        eng_oob.step(torch.tensor([999999], dtype=torch.long), st_oob)
+    with pytest.raises((RuntimeError, IndexError)):
+        eng_oob.step(torch.tensor([-5], dtype=torch.long), st_oob)
+
+
+def test_v7_phase_s_infer_gpu_triton_and_cuda_graph_parity():
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    dev = torch.device("cuda")
+    if not (is_fast_triton_ops_available(dev) and is_dp_triton_available(dev, 16, 4)):
+        pytest.skip("Triton ops unavailable")
+
+    torch.manual_seed(8102)
+
+    # 1. Direct Triton DP inference kernels (step & prefill) parity
+    for D in (16, 32):
+        for n_h in (2, 4):
+            H, M = 4, 12
+            S0 = torch.randn(H, D, D, device=dev) * 0.1
+            q = F.normalize(torch.randn(M, H, D, device=dev), dim=-1)
+            k = F.normalize(torch.randn(M, H, n_h, D, device=dev), dim=-1)
+            v = torch.randn(M, H, n_h, D, device=dev) * 0.3
+            beta = 2.0 * torch.sigmoid(torch.randn(M, H, n_h, device=dev))
+            alpha = torch.sigmoid(torch.randn(M, H, D, device=dev))
+
+            S_ref = S0.clone()
+            outs_r, u_r, h_r = [], [], []
+            for t in range(M):
+                ot, ut, S_ref = _dp_block_scan_jit(
+                    S_ref,
+                    q[t : t + 1],
+                    k[t : t + 1],
+                    v[t : t + 1],
+                    beta[t : t + 1],
+                    alpha[t : t + 1],
+                )
+                outs_r.append(ot[0])
+                u_r.append(ut[0])
+                h_r.append(S_ref.clone())
+            outs_rt, u_rt, h_rt = torch.stack(outs_r), torch.stack(u_r), torch.stack(h_r)
+
+            S_p = S0.clone()
+            op, up, hp = dp_prefill_scan_triton(S_p, q, k, v, beta, alpha, need_s_hist=True)
+            assert hp is not None
+            assert float((op - outs_rt).abs().max().item()) < 2e-5
+            assert float((up - u_rt).abs().max().item()) < 2e-5
+            assert float((S_p - S_ref).abs().max().item()) < 2e-5
+            assert float((hp - h_rt).abs().max().item()) < 2e-5
+
+            S_s = S0.clone()
+            for t in range(M):
+                ot, ut = dp_step_triton(S_s, q[t], k[t], v[t], beta[t], alpha[t])
+                assert float((ot - outs_rt[t]).abs().max().item()) < 2e-5
+                assert float((ut - u_rt[t]).abs().max().item()) < 2e-5
+            assert float((S_s - S_ref).abs().max().item()) < 2e-5
+
+    # 2. Direct 4 Triton DensePtr kernels parity across v3/v4/v5/v6 and n_fill={0,2,16,512}
+    for kind in ("v3", "v6"):
+        m_st = _build_s_infer_smoke_model(kind, max_entries=512).to(dev)
+        st = m_st.semantic_store
+        assert st is not None
+        vid = int(kind[1:])
+        cap = 512
+        for n_fill_t, n_vis_req in ((0, 0), (2, 1), (16, 3), (512, 200)):
+            ss_t = st.init_stream_state(1, dev, torch.float32)
+            ss_r = st.init_stream_state(1, dev, torch.float32)
+            with torch.no_grad():
+                if n_fill_t > 0:
+                    ss_r.k_lex[:, :n_fill_t].normal_(std=0.3)
+                    ss_r.k_sem[:, :n_fill_t].normal_(std=0.3)
+                    ss_r.payload_tok[:, :n_fill_t].random_(3, 128)
+                    ss_r.b_slot[:, :n_fill_t].normal_(std=0.4)
+                    # First n_vis_req entries strictly before min_byte_lag, rest recent (invisible)
+                    w_bytes = torch.full((n_fill_t,), 10000, device=dev, dtype=torch.long)
+                    w_chunks = torch.full((n_fill_t,), 2500, device=dev, dtype=torch.long)
+                    if n_vis_req > 0:
+                        w_bytes[:n_vis_req] = torch.arange(n_vis_req, device=dev) * 4
+                        w_chunks[:n_vis_req] = torch.arange(n_vis_req, device=dev)
+                    ss_r.write_byte_pos[:, :n_fill_t] = w_bytes
+                    ss_r.write_chunk_pos[:, :n_fill_t] = w_chunks
+                    ss_r.valid_slot[:, :n_fill_t] = True
+                    ss_r.n_fill = n_fill_t
+                ss_r.last_u_q.fill_(0.55)
+                ss_t.k_lex.copy_(ss_r.k_lex)
+                ss_t.k_sem.copy_(ss_r.k_sem)
+                ss_t.payload_tok.copy_(ss_r.payload_tok)
+                ss_t.b_slot.copy_(ss_r.b_slot)
+                ss_t.write_chunk_pos.copy_(ss_r.write_chunk_pos)
+                ss_t.write_byte_pos.copy_(ss_r.write_byte_pos)
+                ss_t.valid_slot.copy_(ss_r.valid_slot)
+                ss_t.last_u_q.copy_(ss_r.last_u_q)
+                ss_t.n_fill = n_fill_t
+
+                tok_t = torch.tensor([72], device=dev, dtype=torch.long)
+                hb_t = torch.randn(1, m_st.cfg.d_model, device=dev)
+                st.push_byte_step(tok_t, hb_t, ss_r)
+                w_sw = torch.sigmoid(
+                    st.sal_w_fc2(F.silu(st.sal_w_fc1(st.sal_w_norm(hb_t))))
+                )
+                w_sq = torch.sigmoid(
+                    st.sal_q_fc2(F.silu(st.sal_q_fc1(st.sal_q_norm(hb_t))))
+                )
+                meta = torch.tensor(
+                    [72, 0, 10002, 2501, 1, 0, 0, n_fill_t, ss_t.z_w_ptr, ss_t.z_q_ptr],
+                    device=dev,
+                    dtype=torch.long,
+                )
+                rl_b = torch.zeros((1,), device=dev, dtype=torch.long)
+                pw_b = torch.zeros((1,), device=dev, dtype=torch.bool)
+                pp_b = torch.zeros((1,), device=dev, dtype=torch.bool)
+                denseptr_push_byte_triton(
+                    meta,
+                    st.ng_table_3,
+                    st.ng_table_4,
+                    w_sw,
+                    w_sq,
+                    ss_t.ring_tok,
+                    ss_t.ring_z_w,
+                    ss_t.ring_z_q,
+                    rl_b,
+                    pw_b,
+                    pp_b,
+                    hash_buckets=st.hash_buckets,
+                    payload_len=st.payload_len,
+                    d_h=st.lex_dim_per_head,
+                )
+                dec_t = torch.randn(1, m_st.cfg.d_model, device=dev)
+                _, cp_r, ch_r, gc_r = st.read_byte_step(
+                    dec_t, 2501, 10002, ss_r, m_st.tok_emb.weight
+                )
+                q_sem = st.sem_q_proj(st.sem_q_norm(dec_t))
+                q_nn = st.ptr_q_norm(dec_t)
+                q_ptr = st.ptr_q_proj(q_nn)
+                qs_mod = (2.5 if vid == 6 else 4.0) * torch.tanh(
+                    st.null_q_proj(q_nn) + st.null_u_proj(ss_t.last_u_q - 0.5)
+                )
+                top_i, p_sl, sc_b = denseptr_score_topk_triton(
+                    ss_t.ring_z_q,
+                    q_sem,
+                    qs_mod,
+                    ss_t.k_lex,
+                    ss_t.k_sem,
+                    ss_t.b_slot,
+                    ss_t.write_chunk_pos,
+                    ss_t.write_byte_pos,
+                    ss_t.valid_slot,
+                    meta,
+                    st.lex_scale_logit,
+                    st.sem_scale_logit,
+                    st.null_bias,
+                    st.null_len_logit,
+                    st.recency_logit,
+                    version_id=vid,
+                    cap=cap,
+                    d_h=st.lex_dim_per_head,
+                    sem_dim=st.sem_dim,
+                    query_win=st.query_win,
+                    top_k=st.top_k,
+                    min_byte_lag=st.min_byte_lag,
+                )
+                top_tok = ss_t.payload_tok[0].index_select(0, top_i[0]).unsqueeze(0)
+                top_pk = st._encode_payload_keys(top_tok, acc_dt=torch.float32)
+                cp_t, _ = denseptr_ptr_scatter_triton(
+                    q_ptr,
+                    top_pk,
+                    top_tok,
+                    p_sl,
+                    ss_t.ring_tok,
+                    st.ptr_scale_logit,
+                    st.cont_match_logit,
+                    sc_b,
+                    top_k=st.top_k,
+                    payload_len=st.payload_len,
+                    ptr_dim=st.ptr_dim,
+                    vocab_size=st.vocab_size,
+                    mask_ws_eq1=(vid == 6),
+                )
+                assert float((cp_r - cp_t).abs().max().item()) < 2e-5
+                assert float((ch_r[0, 0] - sc_b[0]).abs().item()) < 2e-5
+                lm_lg = torch.randn(1, m_st.cfg.vocab_size, device=dev)
+                miss_lg = st.compute_miss_logits(dec_t, ch_r, gc_r)
+                fg_r = st.fuse_logits(lm_lg, cp_r, ch_r, gc_r, miss_logits=miss_lg)
+                fg_t = torch.empty_like(lm_lg)
+                arg_t = torch.empty(1, device=dev, dtype=torch.long)
+                denseptr_fuse_logits_triton(
+                    lm_lg, cp_t, sc_b[0:1].view(1, 1), gc_r, miss_lg, fg_t, arg_t
+                )
+                assert float((fg_r - fg_t).abs().max().item()) < 2e-5
+                assert int(arg_t[0].item()) == int(fg_r.argmax(dim=-1).item())
+
+    # 3. Full CalciteV7StreamEngine(use_cuda_graph=True) parity across v3/v5/v6/none + LUT + BF16
+    raw_seq = (
+        "Phase S-Infer GPU CG check: Привет 12345! Key Orion -> 76NT9F6M. "
+        "Repeat Key Orion -> 76NT9F6M now."
+    ).encode("utf-8")
+    xb_g = torch.tensor([[b + 3 for b in raw_seq]], device=dev, dtype=torch.long)
+    xb_g2 = torch.roll(xb_g, shifts=11, dims=1)
+
+    for kind in ("v3", "v5", "v6", "none"):
+        m = _build_s_infer_smoke_model(kind, max_entries=16).to(dev)
+        with torch.no_grad():
+            if m.semantic_store is not None:
+                m.semantic_store.null_bias.fill_(0.0)
+                m.semantic_store.miss_fc2.weight.normal_(std=0.15)
+        eng_cg = CalciteV7StreamEngine(m, use_cuda_graph=True)
+        eng_eag = CalciteV7StreamEngine(m, use_cuda_graph=False)
+
+        # byte-0 parity + O(1) RAM invariance
+        sc, se = eng_cg.init_state(1, dev, torch.float32), eng_eag.init_state(1, dev, torch.float32)
+        mem0 = sc.memory_bytes()
+        max_b0 = 0.0
+        for t in range(xb_g.size(1)):
+            lc, sc = eng_cg.step(xb_g[:, t], sc)
+            le, se = eng_eag.step(xb_g[:, t], se)
+            max_b0 = max(max_b0, float((lc - le).abs().max().item()))
+            assert int(lc.argmax(-1).item()) == int(le.argmax(-1).item())
+        assert max_b0 < 2e-5, f"GPU CG byte0 {kind}: {max_b0:.3e}"
+        assert sc.memory_bytes() == se.memory_bytes() == mem0
+
+        # prefill -> CG -> eager -> CG handoff
+        _, sm = eng_cg.prefill(xb_g[:, :22], return_all_logits=False)
+        _, sr = eng_eag.prefill(xb_g[:, :22], return_all_logits=False)
+        max_ho = 0.0
+        for t in range(22, 48):
+            eng_cg.enable_cuda_graph(not (30 <= t < 38))
+            lm, sm = eng_cg.step(xb_g[:, t], sm)
+            lr, sr = eng_eag.step(xb_g[:, t], sr)
+            max_ho = max(max_ho, float((lm - lr).abs().max().item()))
+        assert max_ho < 2e-5, f"GPU CG handoff {kind}: {max_ho:.3e}"
+
+        # Interleaved two states on same CG engine
+        eng_cg.enable_cuda_graph(True)
+        s1c, s2c = eng_cg.init_state(1, dev, torch.float32), eng_cg.init_state(1, dev, torch.float32)
+        s1e, s2e = eng_eag.init_state(1, dev, torch.float32), eng_eag.init_state(1, dev, torch.float32)
+        for t in range(20):
+            l1c, s1c = eng_cg.step(xb_g[:, t], s1c)
+            l2c, s2c = eng_cg.step(xb_g2[:, t], s2c)
+            l1e, s1e = eng_eag.step(xb_g[:, t], s1e)
+            l2e, s2e = eng_eag.step(xb_g2[:, t], s2e)
+            assert float((l1c - l1e).abs().max().item()) < 2e-5
+            assert float((l2c - l2e).abs().max().item()) < 2e-5
+
+        # inference_mode + greedy generate + EOS early stop
+        with torch.inference_mode():
+            gc_out, sgc = eng_cg.generate(xb_g[:, :24], max_new_bytes=16, temperature=0.0)
+            ge_out, sge = eng_eag.generate(xb_g[:, :24], max_new_bytes=16, temperature=0.0)
+            assert torch.equal(gc_out, ge_out)
+            assert sgc.total_bytes == sge.total_bytes == 40
+            eos_id = int(ge_out[0, 27].item())
+            gc_eos, _ = eng_cg.generate(xb_g[:, :24], max_new_bytes=16, eos_token_id=eos_id)
+            ge_eos, _ = eng_eag.generate(xb_g[:, :24], max_new_bytes=16, eos_token_id=eos_id)
+            assert torch.equal(gc_eos, ge_eos)
+
+    # 4. GPU 2-bit LUT accelerated CG + BF16 CG parity
+    m_v6 = _build_s_infer_smoke_model("v6", max_entries=16).to(dev)
+    m_bf16 = copy.deepcopy(m_v6).to(torch.bfloat16)
+    with torch.inference_mode():
+        sc_b, se_b = (
+            CalciteV7StreamEngine(m_bf16, use_cuda_graph=True),
+            CalciteV7StreamEngine(m_bf16, use_cuda_graph=False),
+        )
+        sb1, sb2 = sc_b.init_state(1, dev, torch.bfloat16), se_b.init_state(1, dev, torch.bfloat16)
+        max_bf16 = 0.0
+        for t in range(32):
+            l1, sb1 = sc_b.step(xb_g[:, t], sb1)
+            l2, sb2 = se_b.step(xb_g[:, t], sb2)
+            max_bf16 = max(max_bf16, float((l1.float() - l2.float()).abs().max().item()))
+        assert max_bf16 < 2e-3, f"GPU BF16 CG err: {max_bf16:.3e}"
+
+    apply_v7_ternary_qat(m_v6)
+    m_lut_gpu = accelerate_v7_lut_model(m_v6, backend="cuda", fuse_swiglu=True, inplace=False)
+    m_lut_ref = pack_v7_model_2bit_lut(copy.deepcopy(m_v6))
+    with torch.inference_mode():
+        gl_c, _ = CalciteV7StreamEngine(m_lut_gpu, use_cuda_graph=True).generate(xb_g[:, :24], max_new_bytes=16)
+        gl_r, _ = CalciteV7StreamEngine(m_lut_ref, use_cuda_graph=False).generate(xb_g[:, :24], max_new_bytes=16)
+    assert torch.equal(gl_c, gl_r)
+
+    # 5. Clean B=2 multi-item parity + fallback to eager when ineligible (unbounded, HNet, p4d_dp_swa_gqa, FP64)
+    m_b2 = _build_s_infer_smoke_model("v6", max_entries=16).to(dev)
+    eng_b2 = CalciteV7StreamEngine(m_b2, use_cuda_graph=True)
+    eng_b2_ref = CalciteV7StreamEngine(m_b2, use_cuda_graph=False)
+    xb_2 = torch.cat((xb_g[:, :24], xb_g2[:, :24]), dim=0)
+    _, st_b2 = eng_b2.prefill(xb_2[:, :16], return_all_logits=False)
+    _, st_b2_r = eng_b2_ref.prefill(xb_2[:, :16], return_all_logits=False)
+    lg_b2_s, st_b2 = eng_b2.step(xb_2[:, 16], st_b2)
+    lg_b2_r, st_b2_r = eng_b2_ref.step(xb_2[:, 16], st_b2_r)
+    assert lg_b2_s.shape == (2, m_b2.cfg.vocab_size)
+    assert float((lg_b2_s - lg_b2_r).abs().max().item()) < 2e-5
+
+    for bad_model in (
+        _build_s_infer_smoke_model("v6", max_entries=None).to(dev),
+        _build_s_infer_smoke_model("v6", max_entries=16).double().to(dev),
+        CalciteV7LM(build_calcite_v7_probe4_config(use_byte_engram=True, tier_name="S1_5M", smoke=True)).to(dev).eval(),
+        CalciteV7LM(build_calcite_v7_r4_config("r4_dp_swa48_ptrv6", "S1_5M", store_max_entries=16, smoke=True)).to(dev).eval(),
+    ):
+        eng_fb = CalciteV7StreamEngine(bad_model, use_cuda_graph=True)
+        _, st_fb = eng_fb.prefill(xb_g[:, :12], return_all_logits=False)
+        lg_fb, _ = eng_fb.step(xb_g[:, 12], st_fb)
+        assert eng_fb._cg_runner is None and torch.isfinite(lg_fb).all()
+
+    # 6. External eager step on CG-attached state followed by CG detach to a 2nd state must preserve exact parity
+    m_ext = _build_s_infer_smoke_model("v6", max_entries=16).to(dev)
+    eng_cg_ext = CalciteV7StreamEngine(m_ext, use_cuda_graph=True)
+    eng_eag_ext = CalciteV7StreamEngine(m_ext, use_cuda_graph=False)
+    seq1 = torch.tensor([[68, 35, 69, 35, 70, 71, 35, 72]], device=dev, dtype=torch.long)
+    seq2 = torch.tensor([[72, 73, 74, 75, 76, 77, 78, 79]], device=dev, dtype=torch.long)
+    s_ref = eng_eag_ext.init_state(1, dev, torch.float32)
+    lg_ref = torch.empty(0, device=dev)
+    for t in range(seq1.size(1)):
+        lg_ref, s_ref = eng_eag_ext.step(seq1[:, t], s_ref)
+    s1 = eng_cg_ext.init_state(1, dev, torch.float32)
+    s2 = eng_cg_ext.init_state(1, dev, torch.float32)
+    _, s1 = eng_cg_ext.step(seq1[:, 0], s1)
+    _, s1 = eng_eag_ext.step(seq1[:, 1], s1)
+    _, s2 = eng_cg_ext.step(seq2[:, 0], s2)
+    lg_mix = torch.empty(0, device=dev)
+    for t in range(2, seq1.size(1)):
+        lg_mix, s1 = eng_eag_ext.step(seq1[:, t], s1)
+    assert float((lg_ref - lg_mix).abs().max().item()) < 2e-5

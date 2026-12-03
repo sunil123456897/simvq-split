@@ -18,6 +18,11 @@ from calcite_v5.semantic_store import SemanticStoreStreamState
 
 from .delta_product import DeltaProductStreamState
 from .episodic_attn import EpisodicKVStreamState
+from .fast_stream import (
+    _MinimalCPUFastRunner,
+    _MinimalCUDAGraphRunner,
+    is_minimal_fast_stream_eligible,
+)
 from .hnet_chunker import HNetStreamState
 from .model import CalciteV7Config, CalciteV7LM
 from .recurrent import rms_match
@@ -55,11 +60,39 @@ class CalciteV7StreamState:
 
 
 class CalciteV7StreamEngine:
-    """Exact byte-streaming engine for `CalciteV7LM` (Probe 1)."""
+    """Exact byte-streaming engine for `CalciteV7LM` (Probe 1..4 / Phase S-Infer)."""
 
-    def __init__(self, model: CalciteV7LM):
+    def __init__(self, model: CalciteV7LM, use_cuda_graph: bool = False):
         self.model = model
         self.cfg: CalciteV7Config = model.cfg
+        self.use_cuda_graph: bool = bool(use_cuda_graph)
+        self._cg_runner: Optional[_MinimalCUDAGraphRunner] = None
+        self._cpu_runner: Optional[_MinimalCPUFastRunner] = None
+
+    def enable_cuda_graph(self, enabled: bool = True) -> None:
+        self.use_cuda_graph = bool(enabled)
+        if (not self.use_cuda_graph) and self._cg_runner is not None:
+            self._cg_runner.detach_current()
+            self._cg_runner = None
+
+    def _get_cg_runner(self, state: CalciteV7StreamState) -> _MinimalCUDAGraphRunner:
+        cur_z = state.chunker.cur_z_bar
+        dev = cur_z.device
+        dt = cur_z.dtype
+        if (
+            self._cg_runner is None
+            or self._cg_runner.device != dev
+            or self._cg_runner.dtype != dt
+        ):
+            if self._cg_runner is not None:
+                self._cg_runner.detach_current()
+            self._cg_runner = _MinimalCUDAGraphRunner(self.model, dev, dt)
+        return self._cg_runner
+
+    def _get_cpu_runner(self) -> _MinimalCPUFastRunner:
+        if self._cpu_runner is None:
+            self._cpu_runner = _MinimalCPUFastRunner(self.model)
+        return self._cpu_runner
 
     def init_state(
         self,
@@ -492,11 +525,21 @@ class CalciteV7StreamEngine:
             return torch.cat(outs, dim=0), state
 
         m = self.model
-        ch = m.byte_chunker
         was_training = m.training
         if was_training:
             m.train(False)
         try:
+            if self.use_cuda_graph and is_minimal_fast_stream_eligible(
+                m, state, device_type="cuda"
+            ):
+                logits_t = self._get_cg_runner(state).step_tensor(token_t, state)
+                return logits_t, state
+
+            if is_minimal_fast_stream_eligible(m, state, device_type="cpu"):
+                logits_t = self._get_cpu_runner().step_tensor(token_t, state)
+                return logits_t, state
+
+            ch = m.byte_chunker
             e_tok_t = m.tok_emb(token_t)
             fire_t, p_t, h_byte_t, c_norm_t, win8_t, offset_t, _ = ch.encode_byte_step(
                 token_t, e_tok_t, state.chunker, compute_lex=False
@@ -1029,8 +1072,42 @@ class CalciteV7StreamEngine:
         if prompt_ids.ndim == 1:
             prompt_ids = prompt_ids.unsqueeze(0)
         logits, state = self.prefill(prompt_ids, return_all_logits=False)
+        n_gen = int(max_new_bytes)
+        if n_gen <= 0:
+            return prompt_ids, state
+
+        if prompt_ids.size(0) == 1 and temperature <= 0.0:
+            m = self.model
+            fast_runner: Optional[_MinimalCUDAGraphRunner | _MinimalCPUFastRunner] = None
+            if self.use_cuda_graph and is_minimal_fast_stream_eligible(
+                m, state, device_type="cuda"
+            ):
+                fast_runner = self._get_cg_runner(state)
+            elif is_minimal_fast_stream_eligible(m, state, device_type="cpu"):
+                fast_runner = self._get_cpu_runner()
+            if fast_runner is not None:
+                was_training = m.training
+                if was_training:
+                    m.train(False)
+                try:
+                    next_id = int(logits[0].argmax(dim=-1).item())
+                    gen_ids: List[int] = []
+                    eos_i = int(eos_token_id) if eos_token_id is not None else -1
+                    for _ in range(n_gen):
+                        gen_ids.append(next_id)
+                        if eos_token_id is not None and next_id == eos_i:
+                            break
+                        next_id = fast_runner.step_greedy_int(next_id, state)
+                finally:
+                    if was_training:
+                        m.train(True)
+                gen_t = torch.tensor(
+                    [gen_ids], device=prompt_ids.device, dtype=prompt_ids.dtype
+                )
+                return torch.cat((prompt_ids, gen_t), dim=1), state
+
         generated = [prompt_ids]
-        for _ in range(int(max_new_bytes)):
+        for _ in range(n_gen):
             if temperature <= 0.0:
                 next_tok = logits.argmax(dim=-1)
             else:

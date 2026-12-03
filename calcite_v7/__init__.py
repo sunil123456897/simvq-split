@@ -13,8 +13,18 @@ from calcite_v5.model import StoreForwardDiagnostics
 
 from .delta_product import DeltaProductStreamState, GatedDeltaProductLayer
 from .dense_ptr import DensePtrV4Store, DensePtrV5Store, DensePtrV6Store
-from .dp_triton import dp_matrix_scan_triton, is_dp_triton_available
+from .dp_triton import (
+    dp_matrix_scan_triton,
+    dp_prefill_scan_triton,
+    dp_step_triton,
+    is_dp_triton_available,
+)
+from .fast_cpu_ops import get_fast_cpu_ops_info, is_fast_cpu_ops_available
 from .fast_triton_ops import (
+    denseptr_fuse_logits_triton,
+    denseptr_ptr_scatter_triton,
+    denseptr_push_byte_triton,
+    denseptr_score_topk_triton,
     ema_scan_triton,
     is_fast_triton_ops_available,
     spacebyte_enforce_max_span_triton,
@@ -48,6 +58,7 @@ from .model import (
 )
 from .quant_qat import (
     TernaryQATLinear,
+    accelerate_v7_lut_model,
     apply_v7_ternary_qat,
     pack_v7_model_2bit_lut,
     quest_ternary_ste,
@@ -79,6 +90,7 @@ __all__ = [
     "SpaceByteStreamState",
     "StoreForwardDiagnostics",
     "TernaryQATLinear",
+    "accelerate_v7_lut_model",
     "apply_v7_ternary_qat",
     "associative_ema_scan",
     "build_calcite_v7_probe2_config",
@@ -93,9 +105,17 @@ __all__ = [
     "build_calcite_v7_tier_config",
     "compute_v7_linear_matrix_kb",
     "compute_v7_state_cache_kb",
+    "denseptr_fuse_logits_triton",
+    "denseptr_ptr_scatter_triton",
+    "denseptr_push_byte_triton",
+    "denseptr_score_topk_triton",
     "dp_matrix_scan_triton",
+    "dp_prefill_scan_triton",
+    "dp_step_triton",
     "ema_scan_triton",
+    "get_fast_cpu_ops_info",
     "is_dp_triton_available",
+    "is_fast_cpu_ops_available",
     "is_fast_triton_ops_available",
     "pack_v7_model_2bit_lut",
     "quest_ternary_ste",

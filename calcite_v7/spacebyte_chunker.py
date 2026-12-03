@@ -466,9 +466,9 @@ class SpaceByteSSMChunker(nn.Module):
 
         if self.crisp_win8:
             assert self.enc_norm_in is not None and self.enc_up is not None
-            c_norm = self.enc_norm_in(c_win8)
+            c_norm = fast_rms_norm(c_win8, self.enc_norm_in)
             h_enc0 = e_tok + self.enc_up(c_norm)
-            h_byte = h_enc0 + self.enc_mlp(self.enc_mlp_norm(h_enc0))
+            h_byte = h_enc0 + self.enc_mlp(fast_rms_norm(h_enc0, self.enc_mlp_norm))
         else:
             c_norm = c_win8
             h_byte = e_tok
@@ -477,7 +477,7 @@ class SpaceByteSSMChunker(nn.Module):
                     h_byte, state.enc_s[i], state.enc_u_rings[i]
                 )
                 state.enc_ptrs[i] = 0
-            h_byte = h_byte + self.enc_mlp(self.enc_mlp_norm(h_byte))
+            h_byte = h_byte + self.enc_mlp(fast_rms_norm(h_byte, self.enc_mlp_norm))
 
         is_start = state.step_idx == 0
         valid_mask = token_ids != self.pad_token_id
@@ -567,11 +567,11 @@ class SpaceByteSSMChunker(nn.Module):
 
         flat_slot = ctx.slot_idx.reshape(-1)
         z_up = z_hat.contiguous().view(M_max, D).index_select(0, flat_slot).view(1, T, D).to(dt)
-        z_normed = self.dechunk_norm(z_up) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
+        z_normed = fast_rms_norm(z_up, self.dechunk_norm) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
         if self.crisp_win8:
             assert self.dec_fuse_norm is not None and self.dec_fuse is not None
             dec_cat = torch.cat((z_normed, ctx.c_win8.to(dt)), dim=-1)
-            dec_in = ctx.h_byte + self.dec_fuse(self.dec_fuse_norm(dec_cat))
+            dec_in = ctx.h_byte + self.dec_fuse(fast_rms_norm(dec_cat, self.dec_fuse_norm))
         else:
             assert self.dechunk_proj is not None
             dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
@@ -610,16 +610,16 @@ class SpaceByteSSMChunker(nn.Module):
 
         if self.crisp_win8:
             assert self.enc_norm_in is not None and self.enc_up is not None
-            c_norm_t = self.enc_norm_in(win8_t)
+            c_norm_t = fast_rms_norm(win8_t, self.enc_norm_in)
             h_enc0_t = e_tok_t + self.enc_up(c_norm_t)
-            h_byte_t = h_enc0_t + self.enc_mlp(self.enc_mlp_norm(h_enc0_t))
+            h_byte_t = h_enc0_t + self.enc_mlp(fast_rms_norm(h_enc0_t, self.enc_mlp_norm))
         else:
             h_byte_t = e_tok_t
             for i, blk in enumerate(self.enc_blocks):
                 h_byte_t, state.enc_ptrs[i] = blk.step(
                     h_byte_t, state.enc_s[i], state.enc_u_rings[i], state.enc_ptrs[i]
                 )
-            h_byte_t = h_byte_t + self.enc_mlp(self.enc_mlp_norm(h_byte_t))
+            h_byte_t = h_byte_t + self.enc_mlp(fast_rms_norm(h_byte_t, self.enc_mlp_norm))
             c_norm_t = h_byte_t
 
         is_cont_t, is_ws_t, is_alnum_t, is_punct_t = self._byte_class_flags(token_t)
@@ -665,11 +665,11 @@ class SpaceByteSSMChunker(nn.Module):
         if z_hat_new is not None:
             state.cur_z_bar = torch.where(fire_t.unsqueeze(-1), z_hat_new.to(dt), state.cur_z_bar)
 
-        z_normed = self.dechunk_norm(state.cur_z_bar) + self.byte_offset_emb(offset_t).to(dt)
+        z_normed = fast_rms_norm(state.cur_z_bar, self.dechunk_norm) + self.byte_offset_emb(offset_t).to(dt)
         if self.crisp_win8:
             assert self.dec_fuse_norm is not None and self.dec_fuse is not None
             dec_cat = torch.cat((z_normed, c_norm_t.to(dt)), dim=-1)
-            dec_in = h_byte_t + self.dec_fuse(self.dec_fuse_norm(dec_cat))
+            dec_in = h_byte_t + self.dec_fuse(fast_rms_norm(dec_cat, self.dec_fuse_norm))
         else:
             assert self.dechunk_proj is not None
             dec_in = h_byte_t + self.dechunk_proj(z_normed)
@@ -681,7 +681,7 @@ class SpaceByteSSMChunker(nn.Module):
 
     @torch.no_grad()
     def decode_byte_step_post_mlp(self, dec_in: torch.Tensor) -> torch.Tensor:
-        return dec_in + self.dec_mlp(self.dec_norm(dec_in))
+        return dec_in + self.dec_mlp(fast_rms_norm(dec_in, self.dec_norm))
 
     @torch.no_grad()
     def decode_byte_step(

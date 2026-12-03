@@ -122,6 +122,103 @@ if _HAS_TRITON:
                     tl.store(u_ptr + m_i64 * BH_i64 + bh, u_val)
 
     @triton.jit
+    def _dp_infer_scan_triton_kernel(
+        S_io_ptr,
+        q_ptr,
+        k_ptr,
+        v_ptr,
+        b_ptr,
+        a_ptr,
+        out_ptr,
+        u_ptr,
+        S_hist_ptr,
+        M_len,
+        BH,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        N_H: tl.constexpr,
+        SINGLE_STEP: tl.constexpr,
+        STORE_HIST: tl.constexpr,
+    ):
+        """
+        Inference-only in-place DeltaProduct scan (`load S_io -> scan -> store S_io`).
+        `SINGLE_STEP=True` executes one chunk step (`step()`); `SINGLE_STEP=False` executes
+        `M_len` steps (`prefill_commit_with_state()`), optionally writing `S_hist`.
+        """
+        bh = tl.program_id(0).to(tl.int64)
+        BH_i64 = tl.cast(BH, tl.int64)
+        offs = tl.arange(0, BLOCK_D)
+        m1 = offs < D
+        m2 = m1[:, None] & m1[None, :]
+        mat_offs = offs[:, None] * D + offs[None, :]
+        stride_mat = tl.cast(D, tl.int64) * D
+        s_base = bh * stride_mat + mat_offs
+
+        S = tl.load(S_io_ptr + s_base, mask=m2, other=0.0).to(tl.float32)
+        inv_D = 1.0 / D
+        inv_nh = 1.0 / N_H
+
+        if SINGLE_STEP:
+            vec_off = bh * D + offs
+            am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+            qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+            S = (S * am[None, :]) * m2
+            u_acc = tl.full((), 0.0, dtype=tl.float32)
+            for j in tl.static_range(N_H):
+                kv_off = (bh * N_H + j) * D + offs
+                b_off = bh * N_H + j
+                kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                bj = tl.load(b_ptr + b_off).to(tl.float32)
+
+                sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
+                v_eff = vj * sv
+                p = tl.sum(S * kj[None, :], axis=1)
+                r = v_eff - p
+                u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
+                S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+
+            y = tl.sum(S * qm[None, :], axis=1)
+            tl.store(out_ptr + vec_off, y, mask=m1)
+            tl.store(u_ptr + bh, tl.minimum(u_acc * inv_nh, 1.5))
+            tl.store(S_io_ptr + s_base, S, mask=m2)
+        else:
+            stride_m_d = BH_i64 * D
+            stride_m_nhd = BH_i64 * (N_H * D)
+            stride_m_nh = BH_i64 * N_H
+            for m in range(M_len):
+                m_i64 = tl.cast(m, tl.int64)
+                vec_off = m_i64 * stride_m_d + bh * D + offs
+                am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+
+                S = (S * am[None, :]) * m2
+                u_acc = tl.full((), 0.0, dtype=tl.float32)
+                for j in tl.static_range(N_H):
+                    kv_off = m_i64 * stride_m_nhd + (bh * N_H + j) * D + offs
+                    b_off = m_i64 * stride_m_nh + bh * N_H + j
+                    kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                    vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                    bj = tl.load(b_ptr + b_off).to(tl.float32)
+
+                    sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
+                    v_eff = vj * sv
+                    p = tl.sum(S * kj[None, :], axis=1)
+                    r = v_eff - p
+                    u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
+                    S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+
+                if STORE_HIST:
+                    hist_off = (m_i64 * BH_i64 + bh) * stride_mat + mat_offs
+                    tl.store(S_hist_ptr + hist_off, S, mask=m2)
+
+                y = tl.sum(S * qm[None, :], axis=1)
+                tl.store(out_ptr + vec_off, y, mask=m1)
+                tl.store(u_ptr + m_i64 * BH_i64 + bh, tl.minimum(u_acc * inv_nh, 1.5))
+
+            tl.store(S_io_ptr + s_base, S, mask=m2)
+
+    @triton.jit
     def _dp_bwd_triton_kernel(
         q_ptr,
         k_ptr,
@@ -638,3 +735,108 @@ def dp_matrix_scan_triton_with_hist(
     Bc: int = 8,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     return _TritonDPMatrixScanWithHistFn.apply(q_m, k_m, v_m, b_m, a_m, int(Bc))
+
+
+@torch.no_grad()
+def dp_step_triton(
+    S_mat: torch.Tensor,
+    q_t: torch.Tensor,
+    k_t: torch.Tensor,
+    v_t: torch.Tensor,
+    b_t: torch.Tensor,
+    a_t: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Single-step register-resident in-place DeltaProduct Triton kernel (`step()`, CUDA-Graph safe).
+    Mutates `S_mat` `(BH, D, D)` fp32 in-place and returns `(out_t (BH, D), u_t (BH,))`.
+    """
+    _ensure_triton_cuda_env()
+    BH, D = int(q_t.size(0)), int(q_t.size(1))
+    N_H = int(k_t.size(1))
+    q_f = q_t.float().contiguous()
+    k_f = k_t.float().contiguous()
+    v_f = v_t.float().contiguous()
+    b_f = b_t.float().contiguous()
+    a_f = a_t.float().contiguous()
+    out = torch.empty((BH, D), device=S_mat.device, dtype=torch.float32)
+    u_out = torch.empty((BH,), device=S_mat.device, dtype=torch.float32)
+    BLOCK_D = triton.next_power_of_2(D)
+    num_warps = 4 if BLOCK_D <= 32 else 8
+
+    _dp_infer_scan_triton_kernel[(BH,)](
+        S_mat,
+        q_f,
+        k_f,
+        v_f,
+        b_f,
+        a_f,
+        out,
+        u_out,
+        out,
+        1,
+        BH,
+        D=D,
+        BLOCK_D=BLOCK_D,
+        N_H=N_H,
+        SINGLE_STEP=True,
+        STORE_HIST=False,
+        num_warps=num_warps,
+    )
+    return out, u_out
+
+
+@torch.no_grad()
+def dp_prefill_scan_triton(
+    S_mat: torch.Tensor,
+    q_m: torch.Tensor,
+    k_m: torch.Tensor,
+    v_m: torch.Tensor,
+    b_m: torch.Tensor,
+    a_m: torch.Tensor,
+    *,
+    need_s_hist: bool = False,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+    """
+    Vectorized prefill register-resident in-place DeltaProduct Triton kernel.
+    Mutates `S_mat` `(BH, D, D)` fp32 in-place and returns `(out_m, u_m, s_hist_m | None)`.
+    """
+    _ensure_triton_cuda_env()
+    M_len, BH, D = int(q_m.size(0)), int(q_m.size(1)), int(q_m.size(2))
+    N_H = int(k_m.size(2))
+    q_f = q_m.float().contiguous()
+    k_f = k_m.float().contiguous()
+    v_f = v_m.float().contiguous()
+    b_f = b_m.float().contiguous()
+    a_f = a_m.float().contiguous()
+    out = torch.empty((M_len, BH, D), device=S_mat.device, dtype=torch.float32)
+    u_m = torch.empty((M_len, BH), device=S_mat.device, dtype=torch.float32)
+    s_hist = (
+        torch.empty((M_len, BH, D, D), device=S_mat.device, dtype=torch.float32)
+        if need_s_hist
+        else None
+    )
+    if M_len == 0:
+        return out, u_m, s_hist
+    BLOCK_D = triton.next_power_of_2(D)
+    num_warps = 4 if BLOCK_D <= 32 else 8
+
+    _dp_infer_scan_triton_kernel[(BH,)](
+        S_mat,
+        q_f,
+        k_f,
+        v_f,
+        b_f,
+        a_f,
+        out,
+        u_m,
+        s_hist if s_hist is not None else out,
+        M_len,
+        BH,
+        D=D,
+        BLOCK_D=BLOCK_D,
+        N_H=N_H,
+        SINGLE_STEP=False,
+        STORE_HIST=bool(need_s_hist),
+        num_warps=num_warps,
+    )
+    return out, u_m, s_hist

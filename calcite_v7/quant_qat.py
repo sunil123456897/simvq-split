@@ -196,3 +196,63 @@ def pack_v7_model_2bit_lut(model: nn.Module) -> nn.Module:
 
     _replace_qat(packed)
     return packed
+
+
+def accelerate_v7_lut_model(
+    model: nn.Module,
+    *,
+    backend: str = "auto",
+    fuse_swiglu: bool = True,
+    inplace: bool = False,
+) -> nn.Module:
+    """
+    Accelerates a `CalciteV7LM` 2-bit LUT or QAT model using `kernels.fast_packed_lut`
+    (`cuda_ext` stream-safe T-MAC GEMV / `cpu_ext` AVX-512F L3-resident blk16) plus
+    optional lossless `FusedPackedSwiGLU` fusion, pre-warming backend caches outside
+    `torch.inference_mode()`.
+    """
+    from kernels.fast_packed_lut import (
+        FastPackedLUT2BitLinear,
+        _load_cpu_ext,
+        _load_cuda_ext,
+        accelerate_lut_model,
+        fuse_packed_swiglu_for_inference,
+    )
+
+    if backend == "cpu":
+        backend = "cpu_ext"
+    elif backend == "cuda":
+        backend = "cuda_ext"
+
+    has_qat = any(isinstance(sub, TernaryQATLinear) for sub in model.modules())
+    if has_qat:
+        target = pack_v7_model_2bit_lut(model)
+    else:
+        target = model if inplace else copy.deepcopy(model)
+    target.train(False)
+
+    target = accelerate_lut_model(target, backend=backend, inplace=True)
+    if fuse_swiglu:
+        target = fuse_packed_swiglu_for_inference(target, inplace=True)
+
+    with torch.inference_mode(False), torch.no_grad():
+        has_cuda = False
+        has_cpu = False
+        for mod in target.modules():
+            if isinstance(mod, FastPackedLUT2BitLinear):
+                dev_t = mod.packed_u8.device.type
+                if dev_t == "cuda":
+                    has_cuda = True
+                elif dev_t == "cpu":
+                    has_cpu = True
+        if has_cuda and backend in ("auto", "cuda_ext"):
+            _load_cuda_ext()
+        if has_cpu and backend in ("auto", "cpu_ext"):
+            cpu_mod = _load_cpu_ext()
+            if cpu_mod is not None:
+                for mod in target.modules():
+                    if isinstance(mod, FastPackedLUT2BitLinear) and mod.packed_u8.device.type == "cpu":
+                        mod._ensure_cpu_blk16_cache(cpu_mod)
+
+    target.train(False)
+    return target

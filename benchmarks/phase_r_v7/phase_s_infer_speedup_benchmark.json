@@ -1,0 +1,442 @@
+{
+  "phase": "Phase S-Infer",
+  "smoke": false,
+  "elapsed_sec": 240.97,
+  "hardware": {
+    "gpu_name": "NVIDIA GeForce RTX 5060",
+    "cpu_platform": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "torch_version": "2.11.0.dev20260112+cu130",
+    "triton_version": "3.6.0",
+    "fast_cpu_ops": {
+      "available": true,
+      "isa": "AVX512F",
+      "build_error": null
+    },
+    "lut_backends": {
+      "cuda_ext_available": true,
+      "cuda_build_error": null,
+      "cpu_ext_available": true,
+      "cpu_isa": "AVX512F",
+      "cpu_build_error": null,
+      "nvcc_path": "C:\\Users\\vanya\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\nvidia\\cu13\\bin\\nvcc.EXE",
+      "fallback_backend": "pytorch_vec"
+    },
+    "vram_cap_mb": 5600.0
+  },
+  "configs": {
+    "r4_puredp_ptrv6_real_25m": {
+      "meta": {
+        "source": "benchmarks/phase_r_v7/phase_r4_s2_25m_r4_puredp_ptrv6_lm.pt",
+        "tier": "S2_25M",
+        "n_params": 24079268
+      },
+      "gpu": {
+        "peak_alloc_mb_fp32": 126.65,
+        "bf16_step_eager": {
+          "bytes_per_sec": 127.22,
+          "ms_per_byte": 7.8606,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "bf16_step_cuda_graph": {
+          "bytes_per_sec": 2124.47,
+          "ms_per_byte": 0.4707,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "bf16_step_speedup": 16.7,
+        "bf16_generate_eager": {
+          "e2e_bytes_per_sec": 119.41,
+          "decode_bytes_per_sec": 121.85,
+          "e2e_ms": 1071.93,
+          "prefill_ms": 21.43,
+          "max_new_bytes": 128,
+          "prompt_len": 128
+        },
+        "bf16_generate_cuda_graph": {
+          "e2e_bytes_per_sec": 1493.14,
+          "decode_bytes_per_sec": 2006.21,
+          "e2e_ms": 85.73,
+          "prefill_ms": 21.92,
+          "max_new_bytes": 128,
+          "prompt_len": 128
+        },
+        "bf16_generate_decode_speedup": 16.46,
+        "bf16_prefill": {
+          "L256": {
+            "unfused_eager": {
+              "ms": 172.71,
+              "bytes_per_sec": 1482.3
+            },
+            "fast_triton": {
+              "ms": 20.25,
+              "bytes_per_sec": 12643.5
+            },
+            "speedup": 8.53
+          },
+          "L4096": {
+            "unfused_eager": {
+              "ms": 2443.66,
+              "bytes_per_sec": 1676.2
+            },
+            "fast_triton": {
+              "ms": 37.46,
+              "bytes_per_sec": 109357.6
+            },
+            "speedup": 65.24
+          },
+          "L32768": {
+            "unfused_eager": {
+              "ms": 19440.81,
+              "bytes_per_sec": 1685.5
+            },
+            "fast_triton": {
+              "ms": 326.93,
+              "bytes_per_sec": 100230.8
+            },
+            "speedup": 59.47
+          }
+        },
+        "peak_alloc_mb_bf16": 900.42
+      },
+      "cpu": {
+        "fp32_t1_eager": {
+          "bytes_per_sec": 237.56,
+          "ms_per_byte": 4.2136,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "fp32_t1_fast": {
+          "bytes_per_sec": 523.85,
+          "ms_per_byte": 1.909,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "fp32_t1_speedup": 2.21,
+        "fp32_t6_eager": {
+          "bytes_per_sec": 205.73,
+          "ms_per_byte": 4.8666,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "fp32_t6_fast": {
+          "bytes_per_sec": 452.61,
+          "ms_per_byte": 2.2094,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "fp32_t6_speedup": 2.2
+      },
+      "parity": {
+        "gpu_fp32_cg_vs_eager": {
+          "max_abs_err": 5.722e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 49
+        },
+        "gpu_bf16_cg_vs_eager": {
+          "max_abs_err": 2.861e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 49
+        },
+        "cpu_fp32_fast_vs_eager": {
+          "max_abs_err": 7.6294e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 33
+        }
+      },
+      "o1_ram": {
+        "memory_bytes_by_len": {
+          "128": 318922,
+          "512": 318922,
+          "32768": 318922
+        },
+        "live_kb": 311.45,
+        "formula_32k_kb": 311.45,
+        "formula_diff_kb": 0.0,
+        "o1_ram_constant": true
+      }
+    },
+    "stage2_kd_2bit_lut_real_25m": {
+      "meta": {
+        "source": "benchmarks/phase_r_v7/phase_r2b_s2_25m_stage2_kd_2bit_lut.pt",
+        "tier": "S2_25M",
+        "lut_footprint_kb": 8241.49,
+        "lut_footprint_mb": 8.05,
+        "num_lut_layers": 53
+      },
+      "gpu": {
+        "naive_packed_eager": {
+          "bytes_per_sec": 91.14,
+          "ms_per_byte": 10.9718,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "accel_lut_eager": {
+          "bytes_per_sec": 148.98,
+          "ms_per_byte": 6.7121,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "accel_lut_cuda_graph": {
+          "bytes_per_sec": 2979.97,
+          "ms_per_byte": 0.3356,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "accel_lut_generate_cuda_graph": {
+          "e2e_bytes_per_sec": 2111.95,
+          "decode_bytes_per_sec": 3070.77,
+          "e2e_ms": 60.61,
+          "prefill_ms": 18.92,
+          "max_new_bytes": 128,
+          "prompt_len": 128
+        },
+        "step_speedup_vs_naive": 32.7,
+        "peak_alloc_mb": 1239.97
+      },
+      "cpu": {
+        "t1_naive_eager": {
+          "bytes_per_sec": 140.15,
+          "ms_per_byte": 7.1352,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t1_accel_lut_only": {
+          "bytes_per_sec": 333.39,
+          "ms_per_byte": 3.002,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t1_accel_lut_fast_cpu_ops": {
+          "bytes_per_sec": 1211.91,
+          "ms_per_byte": 0.8251,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t1_generate_fast_cpu_ops": {
+          "e2e_bytes_per_sec": 812.81,
+          "decode_bytes_per_sec": 1265.09,
+          "e2e_ms": 78.74,
+          "prefill_ms": 28.15,
+          "max_new_bytes": 64,
+          "prompt_len": 128
+        },
+        "t1_speedup_vs_naive": 8.65,
+        "t6_naive_eager": {
+          "bytes_per_sec": 147.1,
+          "ms_per_byte": 6.8,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t6_accel_lut_only": {
+          "bytes_per_sec": 289.79,
+          "ms_per_byte": 3.4508,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t6_accel_lut_fast_cpu_ops": {
+          "bytes_per_sec": 1064.51,
+          "ms_per_byte": 0.94,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t6_generate_fast_cpu_ops": {
+          "e2e_bytes_per_sec": 728.12,
+          "decode_bytes_per_sec": 1113.72,
+          "e2e_ms": 87.9,
+          "prefill_ms": 30.43,
+          "max_new_bytes": 64,
+          "prompt_len": 128
+        },
+        "t6_speedup_vs_naive": 7.24
+      },
+      "parity": {
+        "gpu_lut_cg_vs_naive": {
+          "max_abs_err": 5.722e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 49
+        },
+        "cpu_lut_fast_vs_naive": {
+          "max_abs_err": 7.6294e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 33
+        }
+      },
+      "o1_ram": {
+        "memory_bytes_by_len": {
+          "128": 389450,
+          "512": 389450,
+          "32768": 389450
+        },
+        "live_kb": 380.32,
+        "formula_32k_kb": 380.32,
+        "formula_diff_kb": 0.0,
+        "o1_ram_constant": true
+      }
+    },
+    "r4_puredp_ptrv6_packed_2bit_lut_25m": {
+      "meta": {
+        "source": "benchmarks/phase_r_v7/phase_r4_s2_25m_r4_puredp_ptrv6_lm.pt",
+        "tier": "S2_25M",
+        "n_params": 24079268,
+        "packed_on_the_fly": true,
+        "lut_footprint_kb": 8284.82,
+        "lut_footprint_mb": 8.09,
+        "num_lut_layers": 53
+      },
+      "gpu": {
+        "naive_packed_eager": {
+          "bytes_per_sec": 87.88,
+          "ms_per_byte": 11.379,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "accel_lut_cuda_graph": {
+          "bytes_per_sec": 2709.55,
+          "ms_per_byte": 0.3691,
+          "n_bytes": 128,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 3
+        },
+        "accel_lut_generate_cuda_graph": {
+          "e2e_bytes_per_sec": 1854.17,
+          "decode_bytes_per_sec": 2594.68,
+          "e2e_ms": 69.03,
+          "prefill_ms": 19.7,
+          "max_new_bytes": 128,
+          "prompt_len": 128
+        },
+        "step_speedup_vs_naive": 30.83,
+        "peak_alloc_mb": 1261.4
+      },
+      "cpu": {
+        "t1_naive_eager": {
+          "bytes_per_sec": 133.81,
+          "ms_per_byte": 7.4736,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t1_accel_lut_fast_cpu_ops": {
+          "bytes_per_sec": 1074.89,
+          "ms_per_byte": 0.9307,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t1_generate_fast_cpu_ops": {
+          "e2e_bytes_per_sec": 695.97,
+          "decode_bytes_per_sec": 1014.11,
+          "e2e_ms": 91.96,
+          "prefill_ms": 28.85,
+          "max_new_bytes": 64,
+          "prompt_len": 128
+        },
+        "t1_speedup_vs_naive": 8.03,
+        "t6_naive_eager": {
+          "bytes_per_sec": 145.62,
+          "ms_per_byte": 6.8709,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t6_accel_lut_fast_cpu_ops": {
+          "bytes_per_sec": 924.58,
+          "ms_per_byte": 1.0818,
+          "n_bytes": 64,
+          "prompt_len": 2560,
+          "store_n_fill": 512,
+          "repeats": 2
+        },
+        "t6_generate_fast_cpu_ops": {
+          "e2e_bytes_per_sec": 584.16,
+          "decode_bytes_per_sec": 830.04,
+          "e2e_ms": 109.56,
+          "prefill_ms": 32.45,
+          "max_new_bytes": 64,
+          "prompt_len": 128
+        },
+        "t6_speedup_vs_naive": 6.35
+      },
+      "parity": {
+        "gpu_lut_cg_vs_naive": {
+          "max_abs_err": 7.6294e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 49
+        },
+        "cpu_lut_fast_vs_naive": {
+          "max_abs_err": 7.6294e-06,
+          "argmax_match": 1.0,
+          "generate_exact": true,
+          "n_checked_bytes": 33
+        }
+      },
+      "o1_ram": {
+        "memory_bytes_by_len": {
+          "128": 448586,
+          "512": 448586,
+          "32768": 448586
+        },
+        "live_kb": 438.07,
+        "formula_32k_kb": 438.07,
+        "formula_diff_kb": 0.0,
+        "o1_ram_constant": true
+      }
+    }
+  },
+  "gates": {
+    "cfg1_gpu_fp32_parity": true,
+    "cfg1_gpu_bf16_parity": true,
+    "cfg1_cpu_fp32_parity": true,
+    "cfg1_o1_ram": true,
+    "cfg2_gpu_lut_parity": true,
+    "cfg2_cpu_lut_parity": true,
+    "cfg2_o1_ram": true,
+    "cfg3_gpu_lut_parity": true,
+    "cfg3_cpu_lut_parity": true,
+    "cfg3_o1_ram": true
+  },
+  "all_gates_passed": true
+}

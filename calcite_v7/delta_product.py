@@ -23,7 +23,14 @@ from calcite_v5.norm import V5RMSNorm
 from .dp_triton import (
     dp_matrix_scan_triton,
     dp_matrix_scan_triton_with_hist,
+    dp_prefill_scan_triton,
+    dp_step_triton,
     is_dp_triton_available,
+)
+from .fast_cpu_ops import (
+    dp_prefill_scan_cpu,
+    dp_step_cpu,
+    is_fast_cpu_ops_available,
 )
 from .recurrent import fast_rms_norm
 
@@ -620,7 +627,8 @@ class GatedDeltaProductLayer(nn.Module):
         if h_lex_t is not None:
             w_lex = torch.sigmoid(self.lex_logit.to(acc_dt))
             z_u_t = self._safe_unit(
-                w_lex * self._safe_unit(self.lex_norm(h_lex_t)) + (1.0 - w_lex) * x_u_t
+                w_lex * self._safe_unit(fast_rms_norm(h_lex_t, self.lex_norm))
+                + (1.0 - w_lex) * x_u_t
             )
         else:
             z_u_t = x_u_t
@@ -653,11 +661,11 @@ class GatedDeltaProductLayer(nn.Module):
         state.ring_z[:, ptr] = zc_t
         state.z_ptr = (ptr + 1) % 3
 
-        qt = self._safe_unit(self.q_proj(self.qk_norm(qc_t)).view(B, self.H, self.D)).reshape(
-            BH, self.D
-        )
+        qt = self._safe_unit(
+            self.q_proj(fast_rms_norm(qc_t, self.qk_norm)).view(B, self.H, self.D)
+        ).reshape(BH, self.D)
         kt = self._safe_unit(
-            self.k_proj(self.qk_norm(kc_t)).view(B, self.H, self.n_h, self.D)
+            self.k_proj(fast_rms_norm(kc_t, self.qk_norm)).view(B, self.H, self.n_h, self.D)
         ).reshape(BH, self.n_h, self.D)
         vt = self.v_proj(x_t).to(acc_dt).reshape(BH, self.n_h, self.D)
         at = torch.sigmoid(self.alpha_up(F.silu(self.alpha_down(x_t)))).to(acc_dt).reshape(
@@ -666,28 +674,50 @@ class GatedDeltaProductLayer(nn.Module):
         bt = (2.0 * torch.sigmoid(self.beta_proj(x_t))).to(acc_dt).reshape(BH, self.n_h)
         g_out_t = torch.sigmoid(self.g_up(F.silu(self.g_down(x_t)))).to(dt)
 
-        inv_d = 1.0 / float(self.D)
-        inv_nh = 1.0 / float(self.n_h)
+        use_triton_step = (
+            self.use_fast_kernels
+            and x_t.is_cuda
+            and acc_dt == torch.float32
+            and is_dp_triton_available(x_t.device, self.D, self.n_h)
+        )
+        use_cpu_step = (
+            self.use_fast_kernels
+            and (not x_t.is_cuda)
+            and acc_dt == torch.float32
+            and self.D <= 64
+            and is_fast_cpu_ops_available()
+        )
         with torch.amp.autocast(x_t.device.type, enabled=False):
-            S_mat = state.S_mat * at.unsqueeze(1)
-            u_acc = torch.zeros(BH, device=x_t.device, dtype=acc_dt)
-            for j in range(self.n_h):
-                kj = kt[:, j, :]
-                vj = vt[:, j, :]
-                bj = bt[:, j]
-                sv = torch.rsqrt(1.0 + vj.pow(2).sum(dim=-1, keepdim=True) * inv_d)
-                v_eff = vj * sv
-                p = torch.bmm(S_mat, kj.unsqueeze(-1)).squeeze(-1)
-                r = v_eff - p
-                u_acc = u_acc + torch.sqrt(r.pow(2).sum(dim=-1) * inv_d + 1e-8)
-                S_mat = S_mat + torch.bmm((bj.unsqueeze(-1) * r).unsqueeze(-1), kj.unsqueeze(1))
-            read_t = torch.bmm(S_mat, qt.unsqueeze(-1)).squeeze(-1).reshape(B, self.total_dim)
-            state.S_mat.copy_(S_mat)
-            u_t = (u_acc * inv_nh).clamp(max=1.5).reshape(B, 1, self.H)
+            if use_triton_step:
+                out_bh, u_bh = dp_step_triton(state.S_mat, qt, kt, vt, bt, at)
+                read_t = out_bh.reshape(B, self.total_dim)
+                u_t = u_bh.reshape(B, 1, self.H)
+            elif use_cpu_step:
+                out_bh, u_bh = dp_step_cpu(state.S_mat, qt, kt, vt, bt, at)
+                read_t = out_bh.reshape(B, self.total_dim)
+                u_t = u_bh.reshape(B, 1, self.H)
+            else:
+                inv_d = 1.0 / float(self.D)
+                inv_nh = 1.0 / float(self.n_h)
+                S_mat = state.S_mat * at.unsqueeze(1)
+                u_acc = torch.zeros(BH, device=x_t.device, dtype=acc_dt)
+                for j in range(self.n_h):
+                    kj = kt[:, j, :]
+                    vj = vt[:, j, :]
+                    bj = bt[:, j]
+                    sv = torch.rsqrt(1.0 + vj.pow(2).sum(dim=-1, keepdim=True) * inv_d)
+                    v_eff = vj * sv
+                    p = torch.bmm(S_mat, kj.unsqueeze(-1)).squeeze(-1)
+                    r = v_eff - p
+                    u_acc = u_acc + torch.sqrt(r.pow(2).sum(dim=-1) * inv_d + 1e-8)
+                    S_mat = S_mat + torch.bmm((bj.unsqueeze(-1) * r).unsqueeze(-1), kj.unsqueeze(1))
+                read_t = torch.bmm(S_mat, qt.unsqueeze(-1)).squeeze(-1).reshape(B, self.total_dim)
+                state.S_mat.copy_(S_mat)
+                u_t = (u_acc * inv_nh).clamp(max=1.5).reshape(B, 1, self.H)
 
         self.last_query_surprise = u_t
         self.last_write_surprise = u_t
-        normed_read = self.out_norm(read_t.to(dt)) * g_out_t
+        normed_read = fast_rms_norm(read_t.to(dt), self.out_norm) * g_out_t
         return self.out_proj(normed_read)
 
     @torch.no_grad()
@@ -745,7 +775,8 @@ class GatedDeltaProductLayer(nn.Module):
         if h_lex is not None:
             w_lex = torch.sigmoid(self.lex_logit.to(acc_dt))
             z_u = self._safe_unit(
-                w_lex * self._safe_unit(self.lex_norm(h_lex)) + (1.0 - w_lex) * x_u
+                w_lex * self._safe_unit(fast_rms_norm(h_lex, self.lex_norm))
+                + (1.0 - w_lex) * x_u
             )
         else:
             z_u = x_u
@@ -765,9 +796,11 @@ class GatedDeltaProductLayer(nn.Module):
 
         qc = self._dw_conv4_batch(zc, self.conv_q)
         kc = self._dw_conv4_batch(zc, self.conv_k)
-        q_seq = self._safe_unit(self.q_proj(self.qk_norm(qc)).view(1, M, self.H, self.D))
+        q_seq = self._safe_unit(
+            self.q_proj(fast_rms_norm(qc, self.qk_norm)).view(1, M, self.H, self.D)
+        )
         k_seq = self._safe_unit(
-            self.k_proj(self.qk_norm(kc)).view(1, M, self.H, self.n_h, self.D)
+            self.k_proj(fast_rms_norm(kc, self.qk_norm)).view(1, M, self.H, self.n_h, self.D)
         )
         v_seq = self.v_proj(x).to(acc_dt).view(1, M, self.H, self.n_h, self.D)
         a_seq = torch.sigmoid(self.alpha_up(F.silu(self.alpha_down(x)))).to(acc_dt).view(
@@ -782,33 +815,57 @@ class GatedDeltaProductLayer(nn.Module):
         b_m = b_seq.permute(1, 0, 2, 3).reshape(M, BH, self.n_h).contiguous()
         a_m = a_seq.permute(1, 0, 2, 3).reshape(M, BH, self.D).contiguous()
 
+        use_triton_pf = (
+            self.use_fast_kernels
+            and x.is_cuda
+            and acc_dt == torch.float32
+            and is_dp_triton_available(x.device, self.D, self.n_h)
+        )
+        use_cpu_pf = (
+            self.use_fast_kernels
+            and (not x.is_cuda)
+            and acc_dt == torch.float32
+            and self.D <= 64
+            and is_fast_cpu_ops_available()
+        )
         s_hist_out: torch.Tensor | None = None
         with torch.amp.autocast(x.device.type, enabled=False):
-            S_cur = state.S_mat
-            out_m = torch.empty(M, BH, self.D, device=x.device, dtype=acc_dt)
-            u_m = torch.empty(M, BH, device=x.device, dtype=acc_dt)
-            s_hist_m = (
-                torch.empty(M, BH, self.D, self.D, device=x.device, dtype=acc_dt)
-                if need_s_hist
-                else None
-            )
-            Bc = self.block_size
-            for s in range(0, M, Bc):
-                e = min(M, s + Bc)
-                if need_s_hist and s_hist_m is not None:
-                    o_b, u_b, h_b, S_cur = _dp_block_scan_with_hist_jit(
-                        S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
-                    )
-                    s_hist_m[s:e].copy_(h_b)
-                else:
-                    o_b, u_b, S_cur = _dp_block_scan_jit(
-                        S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
-                    )
-                out_m[s:e].copy_(o_b)
-                u_m[s:e].copy_(u_b)
-            state.S_mat.copy_(S_cur)
+            if use_triton_pf:
+                out_m, u_m, s_hist_m = dp_prefill_scan_triton(
+                    state.S_mat, q_m, k_m, v_m, b_m, a_m, need_s_hist=need_s_hist
+                )
+            elif use_cpu_pf:
+                out_m, u_m, s_hist_m = dp_prefill_scan_cpu(
+                    state.S_mat, q_m, k_m, v_m, b_m, a_m, need_s_hist=need_s_hist
+                )
+            else:
+                S_cur = state.S_mat
+                out_m = torch.empty(M, BH, self.D, device=x.device, dtype=acc_dt)
+                u_m = torch.empty(M, BH, device=x.device, dtype=acc_dt)
+                s_hist_m = (
+                    torch.empty(M, BH, self.D, self.D, device=x.device, dtype=acc_dt)
+                    if need_s_hist
+                    else None
+                )
+                Bc = self.block_size
+                for s in range(0, M, Bc):
+                    e = min(M, s + Bc)
+                    if need_s_hist and s_hist_m is not None:
+                        o_b, u_b, h_b, S_cur = _dp_block_scan_with_hist_jit(
+                            S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
+                        )
+                        s_hist_m[s:e].copy_(h_b)
+                    else:
+                        o_b, u_b, S_cur = _dp_block_scan_jit(
+                            S_cur, q_m[s:e], k_m[s:e], v_m[s:e], b_m[s:e], a_m[s:e]
+                        )
+                    out_m[s:e].copy_(o_b)
+                    u_m[s:e].copy_(u_b)
+                state.S_mat.copy_(S_cur)
             if s_hist_m is not None:
-                s_hist_out = s_hist_m.view(M, 1, self.H, self.D, self.D).permute(1, 0, 2, 3, 4).contiguous()
+                s_hist_out = (
+                    s_hist_m.view(M, 1, self.H, self.D, self.D).permute(1, 0, 2, 3, 4).contiguous()
+                )
 
         u_surp = u_m.view(M, 1, self.H).permute(1, 0, 2)
         self.last_query_surprise = u_surp
@@ -817,5 +874,5 @@ class GatedDeltaProductLayer(nn.Module):
         read_seq = (
             out_m.view(M, 1, self.H, self.D).permute(1, 0, 2, 3).reshape(1, M, self.total_dim)
         )
-        normed_read = self.out_norm(read_seq.to(dt)) * g_out
+        normed_read = fast_rms_norm(read_seq.to(dt), self.out_norm) * g_out
         return self.out_proj(normed_read), s_hist_out

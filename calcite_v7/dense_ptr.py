@@ -481,7 +481,11 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
         state.last_u_q.copy_(u_q_t.to(acc_dt))
 
         pw = state.z_w_ptr
-        rz_w = state.ring_z_w if pw == 0 else torch.cat((state.ring_z_w[:, pw:], state.ring_z_w[:, :pw]), dim=1)
+        rz_w = (
+            state.ring_z_w
+            if (pw == 0 or acc_dt != torch.float64)
+            else torch.cat((state.ring_z_w[:, pw:], state.ring_z_w[:, :pw]), dim=1)
+        )
         pool_w_t = rz_w.to(acc_dt).mean(dim=1)
         k_lex_t = torch.cat(
             (self._safe_unit(pool_w_t[:, :d_h]), self._safe_unit(pool_w_t[:, d_h:])),
@@ -591,7 +595,11 @@ class DensePtrV4Store(SurpriseGatedSemanticStore):
         v_slot = state.valid_slot[:, :N_cur]
 
         pq = state.z_q_ptr
-        rz_q = state.ring_z_q if pq == 0 else torch.cat((state.ring_z_q[:, pq:], state.ring_z_q[:, :pq]), dim=1)
+        rz_q = (
+            state.ring_z_q
+            if (pq == 0 or acc_dt != torch.float64)
+            else torch.cat((state.ring_z_q[:, pq:], state.ring_z_q[:, :pq]), dim=1)
+        )
         pool_q_t = rz_q.to(acc_dt).mean(dim=1)
         ql3 = self._safe_unit(pool_q_t[:, :d_h])
         ql4 = self._safe_unit(pool_q_t[:, d_h:])
@@ -983,7 +991,11 @@ class DensePtrV5Store(DensePtrV4Store):
         v_slot = state.valid_slot[:, :N_cur]
 
         pq = state.z_q_ptr
-        rz_q = state.ring_z_q if pq == 0 else torch.cat((state.ring_z_q[:, pq:], state.ring_z_q[:, :pq]), dim=1)
+        rz_q = (
+            state.ring_z_q
+            if (pq == 0 or acc_dt != torch.float64)
+            else torch.cat((state.ring_z_q[:, pq:], state.ring_z_q[:, :pq]), dim=1)
+        )
         pool_q_t = rz_q.to(acc_dt).mean(dim=1)
         ql3 = self._safe_unit(pool_q_t[:, :d_h])
         ql4 = self._safe_unit(pool_q_t[:, d_h:])
@@ -1374,7 +1386,11 @@ class DensePtrV6Store(DensePtrV5Store):
         state.last_u_q.copy_(u_q_t.to(acc_dt))
 
         pw = state.z_w_ptr
-        rz_w = state.ring_z_w if pw == 0 else torch.cat((state.ring_z_w[:, pw:], state.ring_z_w[:, :pw]), dim=1)
+        rz_w = (
+            state.ring_z_w
+            if (pw == 0 or acc_dt != torch.float64)
+            else torch.cat((state.ring_z_w[:, pw:], state.ring_z_w[:, :pw]), dim=1)
+        )
         pool_w_t = rz_w.to(acc_dt).mean(dim=1)
         k_lex_t = torch.cat(
             (self._safe_unit(pool_w_t[:, :d_h]), self._safe_unit(pool_w_t[:, d_h:])),
@@ -1658,7 +1674,11 @@ class DensePtrV6Store(DensePtrV5Store):
         v_slot = state.valid_slot[:, :N_cur]
 
         pq = state.z_q_ptr
-        rz_q = state.ring_z_q if pq == 0 else torch.cat((state.ring_z_q[:, pq:], state.ring_z_q[:, :pq]), dim=1)
+        rz_q = (
+            state.ring_z_q
+            if (pq == 0 or acc_dt != torch.float64)
+            else torch.cat((state.ring_z_q[:, pq:], state.ring_z_q[:, :pq]), dim=1)
+        )
         pool_q_t = rz_q.to(acc_dt).mean(dim=1)
         ql3 = self._safe_unit(pool_q_t[:, :d_h])
         ql4 = self._safe_unit(pool_q_t[:, d_h:])
