@@ -39,6 +39,7 @@ from calcite_v7 import (
     CalciteV7StreamEngine,
     CausalByteSSMBlock,
     DensePtrV4Store,
+    DensePtrV5Store,
     GatedDeltaProductLayer,
     HNetByteChunker,
     MoRDepthRouter,
@@ -55,6 +56,7 @@ from calcite_v7 import (
     build_calcite_v7_probe4b_config,
     build_calcite_v7_probe4c_config,
     build_calcite_v7_probe4d_config,
+    build_calcite_v7_r3_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
@@ -2449,3 +2451,156 @@ def test_probe4d_s3_85m_smoke_forward():
     b_mask = ctx.b_mask[0].cpu().tolist()
     mid_cuts = sum(1 for i, f in enumerate(b_mask) if f and (0x80 <= raw[i] <= 0xBF))
     assert mid_cuts == 0, f"S3_85M CrispSpaceByte made {mid_cuts} mid-UTF8 cuts"
+
+
+def test_v7_denseptr_v5_gate2_isolation_adamw_quat_and_fp64_parity():
+    from scripts.muon_opt import MuonAdamWHybrid
+
+    # 1. Exact O(1) RAM & param checks on S1_5M, S2_25M, S3_85M (Ring512, d_lex=36)
+    tier_specs = (
+        ("S1_5M", "crisp_sb_puredp_ptrv5_lag24", 5_700_000, 6_000_000, 212.6, 212.8),
+        ("S1_5M", "crisp_sb_puredp_ptrv5_lag8", 5_700_000, 6_000_000, 212.6, 212.8),
+        ("S2_25M", "crisp_sb_puredp_ptrv5_lag24", 23_900_000, 24_250_000, 311.4, 311.6),
+        ("S3_85M", "crisp_sb_puredp_ptrv5_lag24", 84_000_000, 86_500_000, 525.1, 525.3),
+    )
+    for tier, arm, p_lo, p_hi, kb_lo, kb_hi in tier_specs:
+        cfg_t = build_calcite_v7_r3_config(arm, tier, store_max_entries=512, n_h=4)
+        with torch.device("meta"):
+            m_meta = CalciteV7LM(cfg_t)
+        assert isinstance(m_meta.semantic_store, DensePtrV5Store)
+        n_p = sum(p.numel() for p in m_meta.parameters())
+        assert p_lo <= n_p <= p_hi, f"{tier}/{arm} params={n_p:,} out of [{p_lo:,}, {p_hi:,}]"
+        for nm, p in m_meta.semantic_store.named_parameters():
+            if p.ndim >= 2:
+                assert min(p.shape) < 32, f"{tier}/{arm} store param `{nm}` shape={tuple(p.shape)} >= 32"
+        form_kb = compute_v7_state_cache_kb(cfg_t, 32768, dtype_bytes=2, int_bytes=8)
+        assert kb_lo <= form_kb <= kb_hi, f"{tier}/{arm} form_kb={form_kb:.2f} out of [{kb_lo}, {kb_hi}]"
+
+    # Live state RAM match on S1_5M and S2_25M
+    for tier in ("S1_5M", "S2_25M"):
+        cfg_live = build_calcite_v7_r3_config(
+            "crisp_sb_puredp_ptrv5_lag24", tier, store_max_entries=512, n_h=4
+        )
+        m_live = CalciteV7LM(cfg_live)
+        st_live = CalciteV7StreamEngine(m_live).init_state(1, torch.device("cpu"), torch.bfloat16)
+        live_kb = st_live.memory_bytes() / 1024.0
+        form_kb = compute_v7_state_cache_kb(cfg_live, 32768, dtype_bytes=2, int_bytes=8)
+        assert abs(live_kb - form_kb) < 0.01, f"{tier} live={live_kb:.2f} != form={form_kb:.2f}"
+        del m_live, st_live
+
+    # 2. Gate-2 100% live Step-0 grads, 0 Muon & 0 QAT on semantic_store.*, mem_res isolation & causality
+    for arm, exp_lag in (("crisp_sb_puredp_ptrv5_lag24", 24), ("crisp_sb_puredp_ptrv5_lag8", 8)):
+        torch.manual_seed(7300 + exp_lag)
+        cfg = build_calcite_v7_r3_config(arm, "S1_5M", store_max_entries=16, n_h=4, smoke=True)
+        cfg.use_fast_kernels = False
+        assert cfg.store_version == "v5"
+        assert cfg.store_lex_dim_per_head == 36
+        assert cfg.store_min_byte_lag == exp_lag
+
+        model = CalciteV7LM(cfg)
+        assert isinstance(model.semantic_store, DensePtrV5Store)
+
+        # Verify 100% AdamW / 0 Muon on semantic_store.*
+        opt = MuonAdamWHybrid(
+            model,
+            base_lr=1.8e-3,
+            weight_decay=0.04,
+            muon_lr_mult=6.0,
+            device="cpu",
+            woodbury_lr_mult=1.0,
+            protect_crystal=False,
+        )
+        muon_ids = {id(p) for g in opt.param_groups if g.get("is_muon", False) for p in g["params"]}
+        for nm, p in model.semantic_store.named_parameters():
+            assert id(p) not in muon_ids, f"DensePtrV5 param `{nm}` leaked into Muon ({arm})"
+        del opt
+
+        # Verify 0 QAT layers inside semantic_store.*
+        m_qat = CalciteV7LM(cfg)
+        n_q, n_prot = apply_v7_ternary_qat(m_qat)
+        assert n_q > 0 and n_prot > 0
+        for nm, mod in m_qat.semantic_store.named_modules():
+            assert not isinstance(mod, TernaryQATLinear), (
+                f"DensePtrV5 submodule `{nm}` was wrongly quantized by apply_v7_ternary_qat"
+            )
+        del m_qat
+
+        # Gate-2 live Step-0 grads on all parameters
+        raw = (
+            "Vault code Orion -> 76NT9F6M. Привет мир! Key Alpha = 99XZ. "
+            "Repeat: Vault code Orion -> 76NT9F6M. End."
+        ).encode("utf-8")[:96]
+        xb = torch.tensor([[b + 3 for b in raw]], dtype=torch.long)
+        logits, diag = model(xb, return_store_diag=True)
+        assert isinstance(diag, StoreForwardDiagnostics)
+        loss = (
+            F.cross_entropy(logits[:, :-1].reshape(-1, cfg.vocab_size), xb[:, 1:].reshape(-1))
+            + 1.0 * model.get_sparsity_loss()
+        )
+        assert torch.isfinite(loss).item()
+        loss.backward()
+        dead = [
+            nm
+            for nm, p in model.named_parameters()
+            if p.requires_grad and (p.grad is None or float(p.grad.abs().max().item()) == 0.0)
+        ]
+        assert not dead, f"Dead Step-0 grads in {arm}: {dead}"
+        for nm, p in model.named_parameters():
+            if p.grad is not None:
+                assert torch.isfinite(p.grad).all().item(), f"Non-finite grad in `{nm}` ({arm})"
+
+        # Verify mem_res == 0 when n_vis == 0 AND 0.0 backward grad leak into tok_emb / dec_pre / trunk h
+        model.zero_grad(set_to_none=True)
+        e_t = model.tok_emb(xb)
+        h_enc, _, ctx = model.byte_chunker.encode_to_chunks(e_t, xb)
+        h_leaf = h_enc.detach().clone().requires_grad_(True)
+        u_w = torch.full((1, h_leaf.size(1), len(model.dp_layers)), 0.6, dtype=h_leaf.dtype)
+        u_q = torch.full((1, h_leaf.size(1), len(model.dp_layers)), 0.6, dtype=h_leaf.dtype)
+        store_ctx = model.semantic_store.build_batch_store(h_leaf, u_w, u_q, ctx)
+        dec_leaf = model.byte_chunker.decode_pre_mlp(h_leaf.detach(), ctx).detach().clone().requires_grad_(True)
+        tok_w_leaf = model.tok_emb.weight.detach().clone().requires_grad_(True)
+        mem_res, _, _, g_copy = model.semantic_store.read_batch(
+            dec_leaf, store_ctx, ctx, u_q, tok_w_leaf
+        )
+        # Strictly zero on prefix positions where n_vis == 0
+        assert float(mem_res[:, :exp_lag].abs().max().item()) == 0.0
+        assert float(g_copy[:, :exp_lag].abs().max().item()) == 0.0
+        assert float(mem_res[:, exp_lag:].abs().max().item()) > 0.0
+        mem_res.pow(2).sum().backward()
+        assert h_leaf.grad is None or float(h_leaf.grad.abs().max().item()) == 0.0
+        assert dec_leaf.grad is None or float(dec_leaf.grad.abs().max().item()) == 0.0
+        assert tok_w_leaf.grad is None or float(tok_w_leaf.grad.abs().max().item()) == 0.0
+        assert model.semantic_store.mem_read_fc1.weight.grad is not None
+        assert float(model.semantic_store.mem_read_fc1.weight.grad.abs().max().item()) > 0.0
+        assert model.semantic_store.mem_read_fc2.weight.grad is not None
+        assert float(model.semantic_store.mem_read_fc2.weight.grad.abs().max().item()) > 0.0
+
+        # Strict causality check
+        model.eval()
+        xb_mut = xb.clone()
+        cut = 48
+        xb_mut[:, cut:] = ((xb_mut[:, cut:] - 3 + 17) % 256) + 3
+        with torch.no_grad():
+            l_a = model(xb)
+            l_b = model(xb_mut)
+        caus_diff = float((l_a[:, :cut] - l_b[:, :cut]).abs().max().item())
+        assert caus_diff < 2e-6, f"Causality violation in {arm}: diff={caus_diff:.3e}"
+
+        # Full-model CPU FP64 split prefill + step parity (< 1e-10, argmax == 100%)
+        m64 = model.double().eval()
+        eng = CalciteV7StreamEngine(m64)
+        T = xb.size(1)
+        split_t = 37
+        with torch.no_grad():
+            ref = m64(xb)
+            st = eng.init_state(1, torch.device("cpu"), torch.float64)
+            out_pre, st = eng.prefill(xb[:, :split_t], st, return_all_logits=True)
+            steps = []
+            for t in range(split_t, T):
+                lg_t, st = eng.step(xb[:, t], st)
+                steps.append(lg_t)
+            stream_out = torch.cat([out_pre, torch.stack(steps, dim=1)], dim=1)
+        max_err = float((ref - stream_out).abs().max().item())
+        arg_match = float((ref.argmax(-1) == stream_out.argmax(-1)).float().mean().item())
+        assert max_err < 1e-10, f"FP64 split parity failed for {arm}: max_err={max_err:.3e}"
+        assert arg_match == 1.0, f"FP64 argmax mismatch for {arm}: {arg_match:.4f}"

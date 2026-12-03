@@ -28,7 +28,7 @@ from calcite_v5.semantic_store import SurpriseGatedSemanticStore
 from simvq_split.baselines import SwiGLU
 
 from .delta_product import GatedDeltaProductLayer
-from .dense_ptr import DensePtrV4Store
+from .dense_ptr import DensePtrV4Store, DensePtrV5Store
 from .episodic_attn import BoundedEpisodicAttentionBlock
 from .hnet_chunker import HNetByteChunker
 from .recurrent import BlockAttnRes, MoRDepthRouter, SharedKVLocalSWABlock, rms_match
@@ -523,7 +523,13 @@ class CalciteV7LM(nn.Module):
             self.dca_mixers = None
 
         if cfg.use_semantic_store:
-            store_cls = DensePtrV4Store if str(cfg.store_version) == "v4" else SurpriseGatedSemanticStore
+            sv = str(cfg.store_version)
+            if sv == "v5":
+                store_cls: type[SurpriseGatedSemanticStore] = DensePtrV5Store
+            elif sv == "v4":
+                store_cls = DensePtrV4Store
+            else:
+                store_cls = SurpriseGatedSemanticStore
             self.semantic_store: SurpriseGatedSemanticStore | None = store_cls(
                 d_model=cfg.d_model,
                 vocab_size=cfg.vocab_size,
@@ -1929,3 +1935,41 @@ def build_calcite_v7_probe4d_config(
         spacebyte_crisp_win8=True,
         use_fast_kernels=True,
     )
+
+
+def build_calcite_v7_r3_config(
+    arm: str = "crisp_sb_puredp_ptrv5_lag24",
+    tier_name: str = "S1_5M",
+    *,
+    store_max_entries: int | None = 512,
+    n_h: int = 4,
+    smoke: bool = False,
+) -> CalciteV7Config:
+    """
+    Builds Phase R-3 (`DensePtrV5Store` on `CrispSB_PureDP_R512`, `d_lex=36`) configs:
+    - `crisp_sb_puredp_ptrv5_lag24`: evidence-aware `copy_gate` + gated `mem_res` read-back
+      + `DensePtrV4` detached `g_miss` / un-inverted recency + `d_lex=36`, `min_byte_lag=24`.
+    - `crisp_sb_puredp_ptrv5_lag8`: identical with `min_byte_lag=8` to expose short-lag
+      ICL 4-shot query arguments (`lag 5..20` bytes) to the store.
+    """
+    arm_l = str(arm).lower()
+    if arm_l == "crisp_sb_puredp_ptrv5_lag24":
+        min_lag = 24
+    elif arm_l == "crisp_sb_puredp_ptrv5_lag8":
+        min_lag = 8
+    else:
+        raise ValueError(
+            f"Unknown Phase R-3 arm `{arm}`: expected "
+            "('crisp_sb_puredp_ptrv5_lag24', 'crisp_sb_puredp_ptrv5_lag8')"
+        )
+    cfg = build_calcite_v7_probe4d_config(
+        "crisp_sb_pure_dp_r512",
+        tier_name,
+        store_max_entries=store_max_entries,
+        n_h=n_h,
+        smoke=smoke,
+    )
+    cfg.store_version = "v5"
+    cfg.store_lex_dim_per_head = 36
+    cfg.store_min_byte_lag = min_lag
+    return cfg

@@ -12,7 +12,7 @@ Calcite v7 Post-Transformer Byte Language Model (`calcite_v7`, Phase R — Probe
 from calcite_v5.model import StoreForwardDiagnostics
 
 from .delta_product import DeltaProductStreamState, GatedDeltaProductLayer
-from .dense_ptr import DensePtrV4Store
+from .dense_ptr import DensePtrV4Store, DensePtrV5Store
 from .dp_triton import dp_matrix_scan_triton, is_dp_triton_available
 from .episodic_attn import (
     BoundedEpisodicAttention,
@@ -35,6 +35,7 @@ from .model import (
     build_calcite_v7_probe4b_config,
     build_calcite_v7_probe4c_config,
     build_calcite_v7_probe4d_config,
+    build_calcite_v7_r3_config,
     build_calcite_v7_tier_config,
     compute_v7_linear_matrix_kb,
     compute_v7_state_cache_kb,
@@ -60,6 +61,7 @@ __all__ = [
     "CausalByteSSMBlock",
     "DeltaProductStreamState",
     "DensePtrV4Store",
+    "DensePtrV5Store",
     "EpisodicKVStreamState",
     "GatedDeltaProductLayer",
     "HNetByteChunker",
@@ -79,6 +81,7 @@ __all__ = [
     "build_calcite_v7_probe4b_config",
     "build_calcite_v7_probe4c_config",
     "build_calcite_v7_probe4d_config",
+    "build_calcite_v7_r3_config",
     "build_calcite_v7_tier_config",
     "compute_v7_linear_matrix_kb",
     "compute_v7_state_cache_kb",
