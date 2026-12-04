@@ -1,0 +1,4058 @@
+[
+  {
+    "ID": "mawps__n1AoPOyhCUa26LO3",
+    "question": "Jacqueline had 241 Book. Christine clasped some Book. Now Jacqueline has 89  Book. How many did Christine claspeds?",
+    "answer_val": 152.0,
+    "Answer": 152.0,
+    "answer": "#### 152",
+    "Equation": "x = 241 - 89"
+  },
+  {
+    "ID": "mawps__7SXTEen0Xr7x94HE",
+    "question": "Dan found 56 seashells on the beach, he gave Jessica some of his seashells. He has 22 seashell left. How many seashells did he give to Jessica ?",
+    "answer_val": 34.0,
+    "Answer": 34.0,
+    "answer": "#### 34",
+    "Equation": "56-x=22"
+  },
+  {
+    "ID": "mawps__61401QmRtLNbWM7T",
+    "question": "Christopher obtain 9 bags of kiwi . how many kiwi in each bag? If total 56 kiwi Christopher  obtain.",
+    "answer_val": 6.222222222222222,
+    "Answer": 6.222222222222222,
+    "answer": "#### 6.22222",
+    "Equation": "x = 56 / 9"
+  },
+  {
+    "ID": "mawps__YPN2SbxXRhH3kUYy",
+    "question": "Teresa wants to share some cherry among 12 friends.If each friend get 37 cherry, then how many cherry john would have?",
+    "answer_val": 444.0,
+    "Answer": 444.0,
+    "answer": "#### 444",
+    "Equation": "x = 37 * 12"
+  },
+  {
+    "ID": "mawps__st06KaxPaPZ0w3Dk",
+    "question": "Alberta wants to distribute 320 Watchs among 19 friends. How many would each friend obtain?",
+    "answer_val": 16.842105263157894,
+    "Answer": 16.842105263157894,
+    "answer": "#### 16.8421",
+    "Equation": "x = 320 / 19"
+  },
+  {
+    "ID": "mawps__cdo42gUQynfBSoKj",
+    "question": "Valerie had 213 watermelon. Richard lay hold of some watermelon. Now Valerie has 78  watermelon. How many did Richard lay hold ofs?",
+    "answer_val": 135.0,
+    "Answer": 135.0,
+    "answer": "#### 135",
+    "Equation": "x = 213 - 78"
+  },
+  {
+    "ID": "mawps__XCkqfBjPUEcySxfV",
+    "question": "Steven wants to split a collection of cards into groups of 6. Steven has 30 cards. How many groups will be created?",
+    "answer_val": 5.0,
+    "Answer": 5.0,
+    "answer": "#### 5",
+    "Equation": "x=(30.0/6.0)"
+  },
+  {
+    "ID": "mawps__6Ylon6VrChp0iWIi",
+    "question": "Russell wants to sunder 146 Breads among 33 friends. How many would each friend come by?",
+    "answer_val": 4.424242424242424,
+    "Answer": 4.424242424242424,
+    "answer": "#### 4.42424",
+    "Equation": "x = 146 / 33"
+  },
+  {
+    "ID": "mawps__NkQArspgShSrWbMx",
+    "question": "William had some apple. Larry took 23 from him. Now William has 44 apple. How many apple William had at first?",
+    "answer_val": 67.0,
+    "Answer": 67.0,
+    "answer": "#### 67",
+    "Equation": "x = 44 + 23"
+  },
+  {
+    "ID": "mawps__mBZc0naHubYzScSO",
+    "question": "Kesha has 162 Marbles. Charlotte gave him 77 more. How many Marbles does Kesha have combined?",
+    "answer_val": 239.0,
+    "Answer": 239.0,
+    "answer": "#### 239",
+    "Equation": "x = 77 + 162"
+  },
+  {
+    "ID": "mawps__bSkyQkkmfuXYjL9Z",
+    "question": "Lisa had 172 Pen. Alfred took 5 from him. Now How many Pen Lisa have reduced?",
+    "answer_val": 167.0,
+    "Answer": 167.0,
+    "answer": "#### 167",
+    "Equation": "x = 172 - 5"
+  },
+  {
+    "ID": "mawps__xqNHNf18thgykLAa",
+    "question": "Ora had 4 Book . He mince each Book into 17 slices . How many Book slices did Ora make?",
+    "answer_val": 68.0,
+    "Answer": 68.0,
+    "answer": "#### 68",
+    "Equation": "x = 17 * 4"
+  },
+  {
+    "ID": "mawps__Zw34uHfvEgtPxLRx",
+    "question": "Daniel obtain 13 bags of Box . how many Box in each bag? If total 52 Box Daniel  obtain.",
+    "answer_val": 4.0,
+    "Answer": 4.0,
+    "answer": "#### 4",
+    "Equation": "x = 52 / 13"
+  },
+  {
+    "ID": "mawps__KIHFD9ZIk4nK0TuA",
+    "question": "Tera had some mango. Becky gave him 7 more. Now Tera has 31 mango. How many mango did Tera have initially?",
+    "answer_val": 24.0,
+    "Answer": 24.0,
+    "answer": "#### 24",
+    "Equation": "x = 31 - 7"
+  },
+  {
+    "ID": "mawps__56pVLOzJK1BoFfVy",
+    "question": "Gordon snap up 3 bags of coconut . how many coconut in each bag? If total 83 coconut Gordon  snap up.",
+    "answer_val": 27.666666666666668,
+    "Answer": 27.666666666666668,
+    "answer": "#### 27.6667",
+    "Equation": "x = 83 / 3"
+  },
+  {
+    "ID": "mawps__u6yxxQVTNfFanExq",
+    "question": "Ella had some Pen. Byron took 50 from him. Now Ella has 95 Pen. How many Pen Ella had incipiently?",
+    "answer_val": 145.0,
+    "Answer": 145.0,
+    "answer": "#### 145",
+    "Equation": "x = 95 + 50"
+  },
+  {
+    "ID": "mawps__9rJavvI1nZ9XSjA1",
+    "question": "Edith wants to share some Mango among 13 friends.If each friend get 17 Mango, then how many Mango john would have?",
+    "answer_val": 221.0,
+    "Answer": 221.0,
+    "answer": "#### 221",
+    "Equation": "x = 17 * 13"
+  },
+  {
+    "ID": "mawps__chhQPYkgEfTy3Ice",
+    "question": "Barbara had 24 watermelon . He slice each watermelon into 15 slices . How many watermelon slices did Barbara make?",
+    "answer_val": 360.0,
+    "Answer": 360.0,
+    "answer": "#### 360",
+    "Equation": "x = 15 * 24"
+  },
+  {
+    "ID": "mawps__UlUq1R5blnDjZCnr",
+    "question": "Daisy had some cherry. Edward gave him 2 more. Now Daisy has 12 cherry. How many cherry did Daisy have originally?",
+    "answer_val": 10.0,
+    "Answer": 10.0,
+    "answer": "#### 10",
+    "Equation": "x = 12 - 2"
+  },
+  {
+    "ID": "mawps__VDb2NTSJTUWA8NLJ",
+    "question": "Scott had 11 Biscuit . He slice each Biscuit into 14 slices . How many Biscuit slices did Scott make?",
+    "answer_val": 154.0,
+    "Answer": 154.0,
+    "answer": "#### 154",
+    "Equation": "x = 14 * 11"
+  },
+  {
+    "ID": "mawps__o9pVzcOuilWtN2Mi",
+    "question": "John wants to share some Pen among 39 friends.If each friend get 28 Pen, then how many Pen john would have?",
+    "answer_val": 1092.0,
+    "Answer": 1092.0,
+    "answer": "#### 1092",
+    "Equation": "x = 28 * 39"
+  },
+  {
+    "ID": "mawps__U6WQl9V7k9TNdmvA",
+    "question": "Patricia had 58 quinces. He dispenses all quinces evenly among some friends. How many friends were there, If each of his friend get 34 quinces?",
+    "answer_val": 1.7058823529411764,
+    "Answer": 1.7058823529411764,
+    "answer": "#### 1.70588",
+    "Equation": "x = 58 / 34"
+  },
+  {
+    "ID": "mawps__b1qPKLTJ4oOS1jF9",
+    "question": "Rosa had 188 mango. Danny took 83 from him. Now How many mango Rosa have left over?",
+    "answer_val": 105.0,
+    "Answer": 105.0,
+    "answer": "#### 105",
+    "Equation": "x = 188 - 83"
+  },
+  {
+    "ID": "mawps__UmYpb4Qap8mITuGu",
+    "question": "Samuel wants to divide 733 peachs among 20 friends. How many would each friend achieve?",
+    "answer_val": 36.65,
+    "Answer": 36.65,
+    "answer": "#### 36.65",
+    "Equation": "x = 733 / 20"
+  },
+  {
+    "ID": "mawps__8eAVzK2nBdAoqfOY",
+    "question": "Alice had some Mango. Virginia gave him 9 more. Now Alice has 39 Mango. How many Mango did Alice have at first?",
+    "answer_val": 30.0,
+    "Answer": 30.0,
+    "answer": "#### 30",
+    "Equation": "x = 39 - 9"
+  },
+  {
+    "ID": "mawps__tsDWJkTcRHNalaBb",
+    "question": "Paul take 8 bags of apple . how many apple in each bag? If total 30 apple Paul  take.",
+    "answer_val": 3.75,
+    "Answer": 3.75,
+    "answer": "#### 3.75",
+    "Equation": "x = 30 / 8"
+  },
+  {
+    "ID": "mawps__vr8CWAKpDuhnqYG0",
+    "question": "Julie has 178 Marbles. Jeffrey gave him 29 more. How many Marbles does Julie have in all?",
+    "answer_val": 207.0,
+    "Answer": 207.0,
+    "answer": "#### 207",
+    "Equation": "x = 29 + 178"
+  },
+  {
+    "ID": "mawps__gQSr0QFp6zaOlEIc",
+    "question": "Vernon had 177 Mango. Eric gripped some Mango. Now Vernon has 33  Mango. How many did Eric grippeds?",
+    "answer_val": 144.0,
+    "Answer": 144.0,
+    "answer": "#### 144",
+    "Equation": "x = 177 - 33"
+  },
+  {
+    "ID": "mawps__H9Yh5q42psEgBoBY",
+    "question": "Sarah wants to share some papaya among 4 friends.If each friend get 39 papaya, then how many papaya john would have?",
+    "answer_val": 156.0,
+    "Answer": 156.0,
+    "answer": "#### 156",
+    "Equation": "x = 39 * 4"
+  },
+  {
+    "ID": "mawps__fNonSOjrbOK1ss5F",
+    "question": "Lindsey had some Chocolate. He chop each Chocolate into 26 slices. If total 115 Chocolate slices Lindsey make, then how many Chocolate Lindsey had?",
+    "answer_val": 4.423076923076923,
+    "Answer": 4.423076923076923,
+    "answer": "#### 4.42308",
+    "Equation": "x = 115 / 26"
+  },
+  {
+    "ID": "mawps__VoiSkr7BXUtnCxp4",
+    "question": "Rita had some blueberry. Patricia took 17 from him. Now Rita has 42 blueberry. How many blueberry Rita had at first?",
+    "answer_val": 59.0,
+    "Answer": 59.0,
+    "answer": "#### 59",
+    "Equation": "x = 42 + 17"
+  },
+  {
+    "ID": "mawps__iKALV3W67P6wjf2r",
+    "question": "Earl has 109 Marbles. Joseph gave him 71 more. How many Marbles does Earl have total?",
+    "answer_val": 180.0,
+    "Answer": 180.0,
+    "answer": "#### 180",
+    "Equation": "x = 71 + 109"
+  },
+  {
+    "ID": "mawps__NEo83EgvEflYr51y",
+    "question": "Jonah added 0.3 cup of yellow raisins and 0.4 cup of black raisins to a batch of trail mix . How many cups of raisins did Jonah add in all ?",
+    "answer_val": 0.7,
+    "Answer": 0.7,
+    "answer": "#### 0.7",
+    "Equation": "x = 0.3 + 0.4"
+  },
+  {
+    "ID": "mawps__CXb9fMUMTOSxjiOe",
+    "question": "Linda had some strawberry. He cut each strawberry into 8 slices. If total 50 strawberry slices Linda make, then how many strawberry Linda had?",
+    "answer_val": 6.25,
+    "Answer": 6.25,
+    "answer": "#### 6.25",
+    "Equation": "x = 50 / 8"
+  },
+  {
+    "ID": "mawps__ZRCRp7W5eL70jS1f",
+    "question": "Beth wants to share some banana among 25 friends.If each friend get 28 banana, then how many banana john would have?",
+    "answer_val": 700.0,
+    "Answer": 700.0,
+    "answer": "#### 700",
+    "Equation": "x = 28 * 25"
+  },
+  {
+    "ID": "mawps__TZZr3yGbfEmWznjk",
+    "question": "Carla has 126 Marbles. Aaron gave him 11 more. How many Marbles does Carla have total?",
+    "answer_val": 137.0,
+    "Answer": 137.0,
+    "answer": "#### 137",
+    "Equation": "x = 11 + 126"
+  },
+  {
+    "ID": "mawps__KnAmvZXIsKyamcsm",
+    "question": "Jason had 49 quarters in his bank. His dad gave him 25 more quarters. How many quarters does he have now ?",
+    "answer_val": 74.0,
+    "Answer": 74.0,
+    "answer": "#### 74",
+    "Equation": "49+25=x"
+  },
+  {
+    "ID": "mawps__5O9l9zcHhPtqYUk9",
+    "question": "Anthony wants to impart 67 strawberrys among 26 friends. How many would each friend receive?",
+    "answer_val": 2.576923076923077,
+    "Answer": 2.576923076923077,
+    "answer": "#### 2.57692",
+    "Equation": "x = 67 / 26"
+  },
+  {
+    "ID": "mawps__2p0tHu4tGY0yDCsk",
+    "question": "William has 78 Marbles. George gave him 157 more. How many Marbles does William have all together?",
+    "answer_val": 235.0,
+    "Answer": 235.0,
+    "answer": "#### 235",
+    "Equation": "x = 157 + 78"
+  },
+  {
+    "ID": "mawps__7jLeUvkeHruIRl1G",
+    "question": "Kasey had 23 Car. Nancy accorded him some more. Now Kasey has 200 Car. How many did Nancy accord him?",
+    "answer_val": 177.0,
+    "Answer": 177.0,
+    "answer": "#### 177",
+    "Equation": "x = 200 - 23"
+  },
+  {
+    "ID": "mawps__VGc5UAOE6CwCSDZp",
+    "question": "Nancy wants to share some lychee among 30 friends.If each friend get 29 lychee, then how many lychee john would have?",
+    "answer_val": 870.0,
+    "Answer": 870.0,
+    "answer": "#### 870",
+    "Equation": "x = 29 * 30"
+  },
+  {
+    "ID": "mawps__vTaYM1V8Ic4DBbxA",
+    "question": "Nathan has 15 Marbles. Roland gave him 64 more. How many Marbles does Nathan have total?",
+    "answer_val": 79.0,
+    "Answer": 79.0,
+    "answer": "#### 79",
+    "Equation": "x = 64 + 15"
+  },
+  {
+    "ID": "mawps__zvTfbvkbbudHrf5Q",
+    "question": "Martin had some Box. Robert gave him 2 more. Now Martin has 48 Box. How many Box did Martin have incipiently?",
+    "answer_val": 46.0,
+    "Answer": 46.0,
+    "answer": "#### 46",
+    "Equation": "x = 48 - 2"
+  },
+  {
+    "ID": "mawps__7p4GDClTXa6IJxmb",
+    "question": "Hallie wants to share some orange among 22 friends.If each friend get 10 orange, then how many orange john would have?",
+    "answer_val": 220.0,
+    "Answer": 220.0,
+    "answer": "#### 220",
+    "Equation": "x = 10 * 22"
+  },
+  {
+    "ID": "mawps__KnlExeAgqew7Vrhz",
+    "question": "Richard had 187 peach. Amelia took 103 from him. Now How many peach Richard have removed?",
+    "answer_val": 84.0,
+    "Answer": 84.0,
+    "answer": "#### 84",
+    "Equation": "x = 187 - 103"
+  },
+  {
+    "ID": "mawps__jfpKBStJQPl6Scw9",
+    "question": "Shanelle had 194 Bread. Donald gripped some Bread. Now Shanelle has 24  Bread. How many did Donald grippeds?",
+    "answer_val": 170.0,
+    "Answer": 170.0,
+    "answer": "#### 170",
+    "Equation": "x = 194 - 24"
+  },
+  {
+    "ID": "mawps__o9UoYuht0bOeJi14",
+    "question": "Sherry wants to split 165 Pens among 4 friends. How many would each friend earn?",
+    "answer_val": 41.25,
+    "Answer": 41.25,
+    "answer": "#### 41.25",
+    "Equation": "x = 165 / 4"
+  },
+  {
+    "ID": "mawps__0eCWu002w10ziwdX",
+    "question": "Andrew had 375 pears. He divides all pears evenly among some friends. How many friends were there, If each of his friend get 40 pears?",
+    "answer_val": 9.375,
+    "Answer": 9.375,
+    "answer": "#### 9.375",
+    "Equation": "x = 375 / 40"
+  },
+  {
+    "ID": "mawps__fyTz5DE2o6Lbmobs",
+    "question": "Kerry had some Book. Elizabeth took 82 from him. Now Kerry has 96 Book. How many Book Kerry had in the beginning?",
+    "answer_val": 178.0,
+    "Answer": 178.0,
+    "answer": "#### 178",
+    "Equation": "x = 96 + 82"
+  },
+  {
+    "ID": "mawps__rV1NN7aImfGEFcC4",
+    "question": "Brian has 170 Marbles. Rose gave him 162 more. How many Marbles does Brian have all?",
+    "answer_val": 332.0,
+    "Answer": 332.0,
+    "answer": "#### 332",
+    "Equation": "x = 162 + 170"
+  },
+  {
+    "ID": "mawps__2N2GvHsIUjWRDpT1",
+    "question": "Mary had some strawberry. He hash each strawberry into 5 slices. If total 48 strawberry slices Mary make, then how many strawberry Mary had?",
+    "answer_val": 9.6,
+    "Answer": 9.6,
+    "answer": "#### 9.6",
+    "Equation": "x = 48 / 5"
+  },
+  {
+    "ID": "mawps__kwS32RhF9p3EXYFj",
+    "question": "Amber has 138 Marbles. William gave him 122 more. How many Marbles does Amber have together?",
+    "answer_val": 260.0,
+    "Answer": 260.0,
+    "answer": "#### 260",
+    "Equation": "x = 122 + 138"
+  },
+  {
+    "ID": "mawps__8SNPLxfKsZN6iobE",
+    "question": "Carlos had 53 mango. Ryan took 52 from him. Now How many mango Carlos have removed?",
+    "answer_val": 1.0,
+    "Answer": 1.0,
+    "answer": "#### 1",
+    "Equation": "x = 53 - 52"
+  },
+  {
+    "ID": "mawps__P4dklz2d7DLAdH2F",
+    "question": "Lula had 35 toy. Ernest granted him some more. Now Lula has 70 toy. How many did Ernest grant him?",
+    "answer_val": 35.0,
+    "Answer": 35.0,
+    "answer": "#### 35",
+    "Equation": "x = 70 - 35"
+  },
+  {
+    "ID": "mawps__s3HmwquqcK5zmOOJ",
+    "question": "Antony had 30 Flower. Bonnie gifted him some more. Now Antony has 152 Flower. How many did Bonnie gift him?",
+    "answer_val": 122.0,
+    "Answer": 122.0,
+    "answer": "#### 122",
+    "Equation": "x = 152 - 30"
+  },
+  {
+    "ID": "mawps__mgIeezQtptk2inmQ",
+    "question": "Judy wants to share some toy among 7 friends.If each friend get 27 toy, then how many toy john would have?",
+    "answer_val": 189.0,
+    "Answer": 189.0,
+    "answer": "#### 189",
+    "Equation": "x = 27 * 7"
+  },
+  {
+    "ID": "mawps__IiRtrfVQROhMBZ89",
+    "question": "Donald had 40 pineapple. Paula presented him some more. Now Donald has 121 pineapple. How many did Paula present him?",
+    "answer_val": 81.0,
+    "Answer": 81.0,
+    "answer": "#### 81",
+    "Equation": "x = 121 - 40"
+  },
+  {
+    "ID": "mawps__QvIZBiCrySkXqxKS",
+    "question": "Geneva invest 5 bags of orange . how many orange in each bag? If total 81 orange Geneva  invest.",
+    "answer_val": 16.2,
+    "Answer": 16.2,
+    "answer": "#### 16.2",
+    "Equation": "x = 81 / 5"
+  },
+  {
+    "ID": "mawps__bmIhNG56dt3rVMVH",
+    "question": "Alice had 128 coconut. Ralph clasped some coconut. Now Alice has 20  coconut. How many did Ralph claspeds?",
+    "answer_val": 108.0,
+    "Answer": 108.0,
+    "answer": "#### 108",
+    "Equation": "x = 128 - 20"
+  },
+  {
+    "ID": "mawps__qctKk5bFa9z8d4iR",
+    "question": "Jacquelynn has 158 Marbles. Edward gave him 90 more. How many Marbles does Jacquelynn have altogether?",
+    "answer_val": 248.0,
+    "Answer": 248.0,
+    "answer": "#### 248",
+    "Equation": "x = 90 + 158"
+  },
+  {
+    "ID": "mawps__2R7Va3oEf5mO2FTk",
+    "question": "Jack had 295 Breads. He divides all Breads evenly among some friends. How many friends were there, If each of his friend get 3 Breads?",
+    "answer_val": 98.33333333333333,
+    "Answer": 98.33333333333333,
+    "answer": "#### 98.3333",
+    "Equation": "x = 295 / 3"
+  },
+  {
+    "ID": "mawps__vwuKodTBrtPSQJAz",
+    "question": "Candice wants to share some Beg among 24 friends.If each friend get 8 Beg, then how many Beg john would have?",
+    "answer_val": 192.0,
+    "Answer": 192.0,
+    "answer": "#### 192",
+    "Equation": "x = 8 * 24"
+  },
+  {
+    "ID": "mawps__Q3jpBvNKqbRvMxgz",
+    "question": "Lee get hold of 5 bags of blueberry . how many blueberry in each bag? If total 63 blueberry Lee  get hold of.",
+    "answer_val": 12.6,
+    "Answer": 12.6,
+    "answer": "#### 12.6",
+    "Equation": "x = 63 / 5"
+  },
+  {
+    "ID": "mawps__tNtKdRVuVGDzNKzw",
+    "question": "Georgina has 57 Marbles. Shirley gave him 134 more. How many Marbles does Georgina have altogether?",
+    "answer_val": 191.0,
+    "Answer": 191.0,
+    "answer": "#### 191",
+    "Equation": "x = 134 + 57"
+  },
+  {
+    "ID": "mawps__pClVWrf9YUfq2BD4",
+    "question": "Adriana pick up 9 bags of Flower . how many Flower in each bag? If total 31 Flower Adriana  pick up.",
+    "answer_val": 3.4444444444444446,
+    "Answer": 3.4444444444444446,
+    "answer": "#### 3.44444",
+    "Equation": "x = 31 / 9"
+  },
+  {
+    "ID": "mawps__ZPulpXUQNT7T1V4c",
+    "question": "Peter had 296 blueberry. Carmen clutched some blueberry. Now Peter has 40  blueberry. How many did Carmen clutcheds?",
+    "answer_val": 256.0,
+    "Answer": 256.0,
+    "answer": "#### 256",
+    "Equation": "x = 296 - 40"
+  },
+  {
+    "ID": "mawps__C0HGSVsn2Bp4XMk1",
+    "question": "Martha had 124 fig. Lois took 57 from him. Now How many fig Martha have left?",
+    "answer_val": 67.0,
+    "Answer": 67.0,
+    "answer": "#### 67",
+    "Equation": "x = 124 - 57"
+  },
+  {
+    "ID": "mawps__pTxht4XIHu0yiQ4Q",
+    "question": "Anne wants to share some Book among 24 friends.If each friend get 9 Book, then how many Book john would have?",
+    "answer_val": 216.0,
+    "Answer": 216.0,
+    "answer": "#### 216",
+    "Equation": "x = 9 * 24"
+  },
+  {
+    "ID": "mawps__Ag4mWTZ2OWEniWnO",
+    "question": "Samuel had 22 toy. Harry furnished him some more. Now Samuel has 143 toy. How many did Harry furnish him?",
+    "answer_val": 121.0,
+    "Answer": 121.0,
+    "answer": "#### 121",
+    "Equation": "x = 143 - 22"
+  },
+  {
+    "ID": "mawps__cEmIWKFxN2xGzKvi",
+    "question": "Carl had 11 orange . He cut up each orange into 13 slices . How many orange slices did Carl make?",
+    "answer_val": 143.0,
+    "Answer": 143.0,
+    "answer": "#### 143",
+    "Equation": "x = 13 * 11"
+  },
+  {
+    "ID": "mawps__j6NDvcqOvaqtGpzo",
+    "question": "Leslie snap up 5 bags of plum . how many plum in each bag? If total 91 plum Leslie  snap up.",
+    "answer_val": 18.2,
+    "Answer": 18.2,
+    "answer": "#### 18.2",
+    "Equation": "x = 91 / 5"
+  },
+  {
+    "ID": "mawps__vothvFUDXjS9Kbom",
+    "question": "Carrie had some raspberry. He cut up each raspberry into 21 slices. If total 54 raspberry slices Carrie make, then how many raspberry Carrie had?",
+    "answer_val": 2.5714285714285716,
+    "Answer": 2.5714285714285716,
+    "answer": "#### 2.57143",
+    "Equation": "x = 54 / 21"
+  },
+  {
+    "ID": "mawps__9NybOPuMyKhM7niU",
+    "question": "Peggy wants to share some Biscuit among 22 friends.If each friend get 16 Biscuit, then how many Biscuit john would have?",
+    "answer_val": 352.0,
+    "Answer": 352.0,
+    "answer": "#### 352",
+    "Equation": "x = 16 * 22"
+  },
+  {
+    "ID": "mawps__sDzzrqt73xhhDp0F",
+    "question": "Teresa had 195 Breads. He sunders all Breads evenly among some friends. How many friends were there, If each of his friend get 21 Breads?",
+    "answer_val": 9.285714285714286,
+    "Answer": 9.285714285714286,
+    "answer": "#### 9.28571",
+    "Equation": "x = 195 / 21"
+  },
+  {
+    "ID": "mawps__mitf9rv7QwQdVgdv",
+    "question": "Veronica pick up 16 bags of avocado . how many avocado in each bag? If total 33 avocado Veronica  pick up.",
+    "answer_val": 2.0625,
+    "Answer": 2.0625,
+    "answer": "#### 2.0625",
+    "Equation": "x = 33 / 16"
+  },
+  {
+    "ID": "mawps__TxuOyEwI1AyMebjG",
+    "question": "Amanda wants to diverge 601 figs among 13 friends. How many would each friend acquire?",
+    "answer_val": 46.23076923076923,
+    "Answer": 46.23076923076923,
+    "answer": "#### 46.2308",
+    "Equation": "x = 601 / 13"
+  },
+  {
+    "ID": "mawps__qMmFC872d7bexBQD",
+    "question": "Mildred had 215 orange. Mary take hold of some orange. Now Mildred has 75  orange. How many did Mary take hold ofs?",
+    "answer_val": 140.0,
+    "Answer": 140.0,
+    "answer": "#### 140",
+    "Equation": "x = 215 - 75"
+  },
+  {
+    "ID": "mawps__0nisOs40ZrGYT3oZ",
+    "question": "Raymond had some Banana. Sandra took 17 from him. Now Raymond has 74 Banana. How many Banana Raymond had at first?",
+    "answer_val": 91.0,
+    "Answer": 91.0,
+    "answer": "#### 91",
+    "Equation": "x = 74 + 17"
+  },
+  {
+    "ID": "mawps__R02XwkbZxcFp2lTA",
+    "question": "Irene wants to diverge 642 Pens among 33 friends. How many would each friend come by?",
+    "answer_val": 19.454545454545453,
+    "Answer": 19.454545454545453,
+    "answer": "#### 19.4545",
+    "Equation": "x = 642 / 33"
+  },
+  {
+    "ID": "mawps__MwDeO6MxzYHzcCfc",
+    "question": "Richard had 292 Flower. Erica clasped some Flower. Now Richard has 40  Flower. How many did Erica claspeds?",
+    "answer_val": 252.0,
+    "Answer": 252.0,
+    "answer": "#### 252",
+    "Equation": "x = 292 - 40"
+  },
+  {
+    "ID": "mawps__7A1Ey6HJvxtlWXdb",
+    "question": "Bryan had 8 precious stones in his collection which he sold to his friend from the jewelry store. If the stones were sold at 1785 dollar each, how much money did Bryan get in total?",
+    "answer_val": 14280.0,
+    "Answer": 14280.0,
+    "answer": "#### 14280",
+    "Equation": "8*1785=x"
+  },
+  {
+    "ID": "mawps__jLmt1og77n2Po1b5",
+    "question": "Yolanda had some Doll. Sheena took 87 from him. Now Yolanda has 99 Doll. How many Doll Yolanda had primitively?",
+    "answer_val": 186.0,
+    "Answer": 186.0,
+    "answer": "#### 186",
+    "Equation": "x = 99 + 87"
+  },
+  {
+    "ID": "mawps__nuYMmgfEsAEnod9Z",
+    "question": "James snap up 7 bags of strawberry . how many strawberry in each bag? If total 35 strawberry James  snap up.",
+    "answer_val": 5.0,
+    "Answer": 5.0,
+    "answer": "#### 5",
+    "Equation": "x = 35 / 7"
+  },
+  {
+    "ID": "mawps__B7s7NqFP2LAwmPG9",
+    "question": "Roland wants to share some watermelon among 22 friends.If each friend get 20 watermelon, then how many watermelon john would have?",
+    "answer_val": 440.0,
+    "Answer": 440.0,
+    "answer": "#### 440",
+    "Equation": "x = 20 * 22"
+  },
+  {
+    "ID": "mawps__zE2mwlY6I1uhz1na",
+    "question": "Deborah had some papaya. Courtney took 49 from him. Now Deborah has 68 papaya. How many papaya Deborah had to begin with?",
+    "answer_val": 117.0,
+    "Answer": 117.0,
+    "answer": "#### 117",
+    "Equation": "x = 68 + 49"
+  },
+  {
+    "ID": "mawps__65V0PqGz1OttVdFo",
+    "question": "Richard had 209 kiwi. Joe grasped some kiwi. Now Richard has 14  kiwi. How many did Joe graspeds?",
+    "answer_val": 195.0,
+    "Answer": 195.0,
+    "answer": "#### 195",
+    "Equation": "x = 209 - 14"
+  },
+  {
+    "ID": "mawps__AxFncQ5sZPODaIMX",
+    "question": "Jesse had 3 blackberry . He cut up each blackberry into 10 slices . How many blackberry slices did Jesse make?",
+    "answer_val": 30.0,
+    "Answer": 30.0,
+    "answer": "#### 30",
+    "Equation": "x = 10 * 3"
+  },
+  {
+    "ID": "mawps__KpZ7Dn3I4s9IzGHU",
+    "question": "Paul wants to impart 165 mangos among 28 friends. How many would each friend experience?",
+    "answer_val": 5.892857142857143,
+    "Answer": 5.892857142857143,
+    "answer": "#### 5.89286",
+    "Equation": "x = 165 / 28"
+  },
+  {
+    "ID": "mawps__9agBxla0P31mtFxf",
+    "question": "Shirley has 196 Marbles. Betty gave him 131 more. How many Marbles does Shirley have combined?",
+    "answer_val": 327.0,
+    "Answer": 327.0,
+    "answer": "#### 327",
+    "Equation": "x = 131 + 196"
+  },
+  {
+    "ID": "mawps__2RCub9c7LL3deqgG",
+    "question": "Sylvia had some mango. Eugene took 43 from him. Now Sylvia has 53 mango. How many mango Sylvia had earlier?",
+    "answer_val": 96.0,
+    "Answer": 96.0,
+    "answer": "#### 96",
+    "Equation": "x = 53 + 43"
+  },
+  {
+    "ID": "mawps__Qr0IPl5NDl5VsxxE",
+    "question": "April had 86 peachs. He distributes all peachs evenly among some friends. How many friends were there, If each of his friend get 22 peachs?",
+    "answer_val": 3.909090909090909,
+    "Answer": 3.909090909090909,
+    "answer": "#### 3.90909",
+    "Equation": "x = 86 / 22"
+  },
+  {
+    "ID": "mawps__Ow9unfhWcrZBPshN",
+    "question": "Thomas had 156 nectarines. He diverges all nectarines evenly among some friends. How many friends were there, If each of his friend get 31 nectarines?",
+    "answer_val": 5.032258064516129,
+    "Answer": 5.032258064516129,
+    "answer": "#### 5.03226",
+    "Equation": "x = 156 / 31"
+  },
+  {
+    "ID": "mawps__fb37NfKs7shvWFoa",
+    "question": "Catherine wants to divide 530 cherrys among 10 friends. How many would each friend come by?",
+    "answer_val": 53.0,
+    "Answer": 53.0,
+    "answer": "#### 53",
+    "Equation": "x = 530 / 10"
+  },
+  {
+    "ID": "mawps__p64dGu9S6y5Aol7r",
+    "question": "Ed had 25 Bread . He cut each Bread into 7 slices . How many Bread slices did Ed make?",
+    "answer_val": 175.0,
+    "Answer": 175.0,
+    "answer": "#### 175",
+    "Equation": "x = 7 * 25"
+  },
+  {
+    "ID": "mawps__yCGxfRLGUbocEjAQ",
+    "question": "Kelley had 177 Chocolates. He dispenses all Chocolates evenly among some friends. How many friends were there, If each of his friend get 12 Chocolates?",
+    "answer_val": 14.75,
+    "Answer": 14.75,
+    "answer": "#### 14.75",
+    "Equation": "x = 177 / 12"
+  },
+  {
+    "ID": "mawps__HUiu9ohkqenU5kZl",
+    "question": "Each day , the polar bear at Richmond 's zoo eats 0.2 bucket of trout and 0.4 bucket of salmon . How many buckets of fish does the polar bear eat daily ?",
+    "answer_val": 0.6000000000000001,
+    "Answer": 0.6000000000000001,
+    "answer": "#### 0.6",
+    "Equation": "x = 0.2 + 0.4"
+  },
+  {
+    "ID": "mawps__uF3LXqp3RUdWuvTw",
+    "question": "Robert wants to impart 529 Breads among 40 friends. How many would each friend receive?",
+    "answer_val": 13.225,
+    "Answer": 13.225,
+    "answer": "#### 13.225",
+    "Equation": "x = 529 / 40"
+  },
+  {
+    "ID": "mawps__DppQWYu48uJnuMJe",
+    "question": "Duane had some toy. Cecilia gave him 7 more. Now Duane has 34 toy. How many toy did Duane have originally?",
+    "answer_val": 27.0,
+    "Answer": 27.0,
+    "answer": "#### 27",
+    "Equation": "x = 34 - 7"
+  },
+  {
+    "ID": "mawps__IxILtktvqs2nQCJ6",
+    "question": "Marguerite wants to sunder 713 Boxs among 29 friends. How many would each friend acquire?",
+    "answer_val": 24.586206896551722,
+    "Answer": 24.586206896551722,
+    "answer": "#### 24.5862",
+    "Equation": "x = 713 / 29"
+  },
+  {
+    "ID": "mawps__0H4G3bAn781m9ABh",
+    "question": "Harold wants to share some Mango among 3 friends.If each friend get 37 Mango, then how many Mango john would have?",
+    "answer_val": 111.0,
+    "Answer": 111.0,
+    "answer": "#### 111",
+    "Equation": "x = 37 * 3"
+  },
+  {
+    "ID": "mawps__BjjIc0tJaXkfBZeS",
+    "question": "Crystal had some blackcurrant. Gail took 44 from him. Now Crystal has 57 blackcurrant. How many blackcurrant Crystal had originally?",
+    "answer_val": 101.0,
+    "Answer": 101.0,
+    "answer": "#### 101",
+    "Equation": "x = 57 + 44"
+  },
+  {
+    "ID": "mawps__27WQYxravynM3Y72",
+    "question": "Keith wants to share some Biscuit among 11 friends.If each friend get 28 Biscuit, then how many Biscuit john would have?",
+    "answer_val": 308.0,
+    "Answer": 308.0,
+    "answer": "#### 308",
+    "Equation": "x = 28 * 11"
+  },
+  {
+    "ID": "mawps__FykwXIYDX5etdibJ",
+    "question": "Chris had some toy. Catherine took 14 from him. Now Chris has 51 toy. How many toy Chris had to begin with?",
+    "answer_val": 65.0,
+    "Answer": 65.0,
+    "answer": "#### 65",
+    "Equation": "x = 51 + 14"
+  },
+  {
+    "ID": "mawps__39ND8X0hlMc0H04Q",
+    "question": "William has 164 Marbles. Alma gave him 134 more. How many Marbles does William have how much?",
+    "answer_val": 298.0,
+    "Answer": 298.0,
+    "answer": "#### 298",
+    "Equation": "x = 134 + 164"
+  },
+  {
+    "ID": "mawps__3lYgsh1GHNB8vi68",
+    "question": "Tracy had some Book. Steve took 30 from him. Now Tracy has 65 Book. How many Book Tracy had at first?",
+    "answer_val": 95.0,
+    "Answer": 95.0,
+    "answer": "#### 95",
+    "Equation": "x = 65 + 30"
+  },
+  {
+    "ID": "mawps__RJLp9ZPIuUXlbT1W",
+    "question": "Vivien wants to share some Pen among 35 friends.If each friend get 25 Pen, then how many Pen john would have?",
+    "answer_val": 875.0,
+    "Answer": 875.0,
+    "answer": "#### 875",
+    "Equation": "x = 25 * 35"
+  },
+  {
+    "ID": "mawps__jDa0Ef9XVkwpDSX7",
+    "question": "Frances had 7 blueberry . He cut up each blueberry into 9 slices . How many blueberry slices did Frances make?",
+    "answer_val": 63.0,
+    "Answer": 63.0,
+    "answer": "#### 63",
+    "Equation": "x = 9 * 7"
+  },
+  {
+    "ID": "mawps__CLLr6KMe5wRsGOUg",
+    "question": "Sandra had 15 blackberry . He mince each blackberry into 12 slices . How many blackberry slices did Sandra make?",
+    "answer_val": 180.0,
+    "Answer": 180.0,
+    "answer": "#### 180",
+    "Equation": "x = 12 * 15"
+  },
+  {
+    "ID": "mawps__uQktWWT2l7jrIv77",
+    "question": "Melvin pick up 14 bags of toy . how many toy in each bag? If total 42 toy Melvin  pick up.",
+    "answer_val": 3.0,
+    "Answer": 3.0,
+    "answer": "#### 3",
+    "Equation": "x = 42 / 14"
+  },
+  {
+    "ID": "mawps__oxUKDifN1jIdKxDU",
+    "question": "Jeffrey had 149 kiwi. Tom clutched some kiwi. Now Jeffrey has 9  kiwi. How many did Tom clutcheds?",
+    "answer_val": 140.0,
+    "Answer": 140.0,
+    "answer": "#### 140",
+    "Equation": "x = 149 - 9"
+  },
+  {
+    "ID": "mawps__FIP6noL04Qv2LBQW",
+    "question": "Darrell has 79 Marbles. Michael gave him 138 more. How many Marbles does Darrell have together?",
+    "answer_val": 217.0,
+    "Answer": 217.0,
+    "answer": "#### 217",
+    "Equation": "x = 138 + 79"
+  },
+  {
+    "ID": "mawps__FfXyOutVSOfcyqfy",
+    "question": "Priscilla buy 7 bags of Book . how many Book in each bag? If total 95 Book Priscilla  buy.",
+    "answer_val": 13.571428571428571,
+    "Answer": 13.571428571428571,
+    "answer": "#### 13.5714",
+    "Equation": "x = 95 / 7"
+  },
+  {
+    "ID": "mawps__msvFKcm0m1yeUIpW",
+    "question": "Jackie has 12 Marbles. Alia gave him 14 more. How many Marbles does Jackie have combined?",
+    "answer_val": 26.0,
+    "Answer": 26.0,
+    "answer": "#### 26",
+    "Equation": "x = 14 + 12"
+  },
+  {
+    "ID": "mawps__9JLUq27DatbNnbFo",
+    "question": "Rick had 215 watermelon. Felicita clasped some watermelon. Now Rick has 41  watermelon. How many did Felicita claspeds?",
+    "answer_val": 174.0,
+    "Answer": 174.0,
+    "answer": "#### 174",
+    "Equation": "x = 215 - 41"
+  },
+  {
+    "ID": "mawps__cpslzd6vuH0Uogo1",
+    "question": "Jose had 176 Doll. Andrew get hold of some Doll. Now Jose has 60  Doll. How many did Andrew get hold ofs?",
+    "answer_val": 116.0,
+    "Answer": 116.0,
+    "answer": "#### 116",
+    "Equation": "x = 176 - 60"
+  },
+  {
+    "ID": "mawps__hM0Jdcr0EcRylY0l",
+    "question": "Robin had 34 lime. Patricia giveed him some more. Now Robin has 99 lime. How many did Patricia give him?",
+    "answer_val": 65.0,
+    "Answer": 65.0,
+    "answer": "#### 65",
+    "Equation": "x = 99 - 34"
+  },
+  {
+    "ID": "mawps__0JGTtavqog76IHi2",
+    "question": "Michelle had 18 blackcurrant . He cut each blackcurrant into 7 slices . How many blackcurrant slices did Michelle make?",
+    "answer_val": 126.0,
+    "Answer": 126.0,
+    "answer": "#### 126",
+    "Equation": "x = 7 * 18"
+  },
+  {
+    "ID": "mawps__tti0yGmc5HqBF1G3",
+    "question": "Norma has 107 Marbles. Celia gave him 1 more. How many Marbles does Norma have total?",
+    "answer_val": 108.0,
+    "Answer": 108.0,
+    "answer": "#### 108",
+    "Equation": "x = 1 + 107"
+  },
+  {
+    "ID": "mawps__wvnfVnDrOXbV0S0u",
+    "question": "Doris acquire 5 bags of mango . how many mango in each bag? If total 20 mango Doris  acquire.",
+    "answer_val": 4.0,
+    "Answer": 4.0,
+    "answer": "#### 4",
+    "Equation": "x = 20 / 5"
+  },
+  {
+    "ID": "mawps__bTzPixFzllgkgJNh",
+    "question": "Angie wants to diverge 738 cherrys among 28 friends. How many would each friend achieve?",
+    "answer_val": 26.357142857142858,
+    "Answer": 26.357142857142858,
+    "answer": "#### 26.3571",
+    "Equation": "x = 738 / 28"
+  },
+  {
+    "ID": "mawps__wDVgGjr492RxTmmC",
+    "question": "Geraldine had 230 blackcurrants. He splits all blackcurrants evenly among some friends. How many friends were there, If each of his friend get 17 blackcurrants?",
+    "answer_val": 13.529411764705882,
+    "Answer": 13.529411764705882,
+    "answer": "#### 13.5294",
+    "Equation": "x = 230 / 17"
+  },
+  {
+    "ID": "mawps__dYgWjvR9329H9VVF",
+    "question": "Diana invest 11 bags of pear . how many pear in each bag? If total 73 pear Diana  invest.",
+    "answer_val": 6.636363636363637,
+    "Answer": 6.636363636363637,
+    "answer": "#### 6.63636",
+    "Equation": "x = 73 / 11"
+  },
+  {
+    "ID": "mawps__CIwXv4EY7FwAIk4x",
+    "question": "Nicholas had 159 fig. Dorothy lay hold of some fig. Now Nicholas has 35  fig. How many did Dorothy lay hold ofs?",
+    "answer_val": 124.0,
+    "Answer": 124.0,
+    "answer": "#### 124",
+    "Equation": "x = 159 - 35"
+  },
+  {
+    "ID": "mawps__bMvPiWDFG9lBfURb",
+    "question": "Chris had 39 apricot. Robert confered him some more. Now Chris has 185 apricot. How many did Robert confer him?",
+    "answer_val": 146.0,
+    "Answer": 146.0,
+    "answer": "#### 146",
+    "Equation": "x = 185 - 39"
+  },
+  {
+    "ID": "mawps__fycFM2WEYlqXDGqG",
+    "question": "Michael had 329 watermelons. He imparts all watermelons evenly among some friends. How many friends were there, If each of his friend get 28 watermelons?",
+    "answer_val": 11.75,
+    "Answer": 11.75,
+    "answer": "#### 11.75",
+    "Equation": "x = 329 / 28"
+  },
+  {
+    "ID": "mawps__KP22upetVSW59Y3x",
+    "question": "John had 287 toys. He shares all toys evenly among some friends. How many friends were there, If each of his friend get 11 toys?",
+    "answer_val": 26.09090909090909,
+    "Answer": 26.09090909090909,
+    "answer": "#### 26.0909",
+    "Equation": "x = 287 / 11"
+  },
+  {
+    "ID": "mawps__xi54vw21RJi9o7CU",
+    "question": "Mary had 84 Biscuit. Dwayne took 26 from him. Now How many Biscuit Mary have left over?",
+    "answer_val": 58.0,
+    "Answer": 58.0,
+    "answer": "#### 58",
+    "Equation": "x = 84 - 26"
+  },
+  {
+    "ID": "mawps__KhP1opjQmclXoM9B",
+    "question": "Phyllis had some Book. He cube each Book into 2 slices. If total 95 Book slices Phyllis make, then how many Book Phyllis had?",
+    "answer_val": 47.5,
+    "Answer": 47.5,
+    "answer": "#### 47.5",
+    "Equation": "x = 95 / 2"
+  },
+  {
+    "ID": "mawps__QwfetvuHi9BMHtXx",
+    "question": "Leona had 39 Doll . He cut up each Doll into 6 slices . How many Doll slices did Leona make?",
+    "answer_val": 234.0,
+    "Answer": 234.0,
+    "answer": "#### 234",
+    "Equation": "x = 6 * 39"
+  },
+  {
+    "ID": "mawps__pYRo1u4DVFdaEEgf",
+    "question": "Mary had some lemon. Elizabeth gave him 1 more. Now Mary has 16 lemon. How many lemon did Mary have initially?",
+    "answer_val": 15.0,
+    "Answer": 15.0,
+    "answer": "#### 15",
+    "Equation": "x = 16 - 1"
+  },
+  {
+    "ID": "mawps__M64AyizNFSZKdMSc",
+    "question": "Gary wants to dispense 442 apples among 6 friends. How many would each friend receive?",
+    "answer_val": 73.66666666666667,
+    "Answer": 73.66666666666667,
+    "answer": "#### 73.6667",
+    "Equation": "x = 442 / 6"
+  },
+  {
+    "ID": "mawps__YnBMsCG9gofe8LxD",
+    "question": "Ernestine wants to share 497 toys among 32 friends. How many would each friend receive?",
+    "answer_val": 15.53125,
+    "Answer": 15.53125,
+    "answer": "#### 15.5312",
+    "Equation": "x = 497 / 32"
+  },
+  {
+    "ID": "mawps__DIW8HJSq81Eg42PC",
+    "question": "Edwin had 65 Car. Shane took 9 from him. Now How many Car Edwin have removed?",
+    "answer_val": 56.0,
+    "Answer": 56.0,
+    "answer": "#### 56",
+    "Equation": "x = 65 - 9"
+  },
+  {
+    "ID": "mawps__DYMEHhFXNPrDGgeL",
+    "question": "Edward procure 18 bags of Book . how many Book in each bag? If total 88 Book Edward  procure.",
+    "answer_val": 4.888888888888889,
+    "Answer": 4.888888888888889,
+    "answer": "#### 4.88889",
+    "Equation": "x = 88 / 18"
+  },
+  {
+    "ID": "mawps__4lytT56biKm7mxB7",
+    "question": "Edward had 193 Watchs. He imparts all Watchs evenly among some friends. How many friends were there, If each of his friend get 25 Watchs?",
+    "answer_val": 7.72,
+    "Answer": 7.72,
+    "answer": "#### 7.72",
+    "Equation": "x = 193 / 25"
+  },
+  {
+    "ID": "mawps__WCJuQqPVNKqvgMel",
+    "question": "Michael had 313 Books. He distributes all Books evenly among some friends. How many friends were there, If each of his friend get 27 Books?",
+    "answer_val": 11.592592592592593,
+    "Answer": 11.592592592592593,
+    "answer": "#### 11.5926",
+    "Equation": "x = 313 / 27"
+  },
+  {
+    "ID": "mawps__rkViymiJ8uEwFBce",
+    "question": "Curtis had 116 peach. Dolores took 116 from him. Now How many peach Curtis have minus?",
+    "answer_val": 0.0,
+    "Answer": 0.0,
+    "answer": "#### 0",
+    "Equation": "x = 116 - 116"
+  },
+  {
+    "ID": "mawps__kqIpJXcjDSZ92dgd",
+    "question": "Kelvin had 38 lemon. Vera awarded him some more. Now Kelvin has 164 lemon. How many did Vera award him?",
+    "answer_val": 126.0,
+    "Answer": 126.0,
+    "answer": "#### 126",
+    "Equation": "x = 164 - 38"
+  },
+  {
+    "ID": "mawps__RIzvChYLIQY4K40X",
+    "question": "Kathryn had some lychee. Pauline took 10 from him. Now Kathryn has 28 lychee. How many lychee Kathryn had initially?",
+    "answer_val": 38.0,
+    "Answer": 38.0,
+    "answer": "#### 38",
+    "Equation": "x = 28 + 10"
+  },
+  {
+    "ID": "mawps__eNcBnyDKTzHeduId",
+    "question": "Val has 173 Marbles. Pearlie gave him 89 more. How many Marbles does Val have increased by?",
+    "answer_val": 262.0,
+    "Answer": 262.0,
+    "answer": "#### 262",
+    "Equation": "x = 89 + 173"
+  },
+  {
+    "ID": "mawps__0v0idCX138Kif3Sx",
+    "question": "Christopher had some apple. He divide each apple into 25 slices. If total 190 apple slices Christopher make, then how many apple Christopher had?",
+    "answer_val": 7.6,
+    "Answer": 7.6,
+    "answer": "#### 7.6",
+    "Equation": "x = 190 / 25"
+  },
+  {
+    "ID": "mawps__fwSu1EXfp1txoga9",
+    "question": "Natalie had 3 blackberry. Bill contributeed him some more. Now Natalie has 144 blackberry. How many did Bill contribute him?",
+    "answer_val": 141.0,
+    "Answer": 141.0,
+    "answer": "#### 141",
+    "Equation": "x = 144 - 3"
+  },
+  {
+    "ID": "mawps__1E7pZJJECjpwMWEe",
+    "question": "Lawrence snap up 7 bags of avocado . how many avocado in each bag? If total 66 avocado Lawrence  snap up.",
+    "answer_val": 9.428571428571429,
+    "Answer": 9.428571428571429,
+    "answer": "#### 9.42857",
+    "Equation": "x = 66 / 7"
+  },
+  {
+    "ID": "mawps__1I7v1VUo057Yd5lj",
+    "question": "Viola had some raspberry. He mince each raspberry into 4 slices. If total 84 raspberry slices Viola make, then how many raspberry Viola had?",
+    "answer_val": 21.0,
+    "Answer": 21.0,
+    "answer": "#### 21",
+    "Equation": "x = 84 / 4"
+  },
+  {
+    "ID": "mawps__SCBVqGiqgWW4ZHLt",
+    "question": "William had some plum. He cube each plum into 22 slices. If total 34 plum slices William make, then how many plum William had?",
+    "answer_val": 1.5454545454545454,
+    "Answer": 1.5454545454545454,
+    "answer": "#### 1.54545",
+    "Equation": "x = 34 / 22"
+  },
+  {
+    "ID": "mawps__3XgRIftYC1Gp5Ivu",
+    "question": "Angel had some Biscuit. Lois took 60 from him. Now Angel has 80 Biscuit. How many Biscuit Angel had in the beginning?",
+    "answer_val": 140.0,
+    "Answer": 140.0,
+    "answer": "#### 140",
+    "Equation": "x = 80 + 60"
+  },
+  {
+    "ID": "mawps__30260ItOiEq61eKz",
+    "question": "Roger had 20 Biscuit. Joseph granted him some more. Now Roger has 105 Biscuit. How many did Joseph grant him?",
+    "answer_val": 85.0,
+    "Answer": 85.0,
+    "answer": "#### 85",
+    "Equation": "x = 105 - 20"
+  },
+  {
+    "ID": "mawps__tTkknzEiw5TI1BuY",
+    "question": "Rebecca acquire 8 bags of Press . how many Press in each bag? If total 80 Press Rebecca  acquire.",
+    "answer_val": 10.0,
+    "Answer": 10.0,
+    "answer": "#### 10",
+    "Equation": "x = 80 / 8"
+  },
+  {
+    "ID": "mawps__xb3npn0oVv4CRfWX",
+    "question": "Evan has 14 Marbles. Maria gave him 28 more. How many Marbles does Evan have how much?",
+    "answer_val": 42.0,
+    "Answer": 42.0,
+    "answer": "#### 42",
+    "Equation": "x = 28 + 14"
+  },
+  {
+    "ID": "mawps__2Ngk11GfzqZ1KuBS",
+    "question": "Juan had 38 blueberry. Lois awarded him some more. Now Juan has 70 blueberry. How many did Lois award him?",
+    "answer_val": 32.0,
+    "Answer": 32.0,
+    "answer": "#### 32",
+    "Equation": "x = 70 - 38"
+  },
+  {
+    "ID": "mawps__D2I6d8ITOE2fk3ga",
+    "question": "Cammie had some peach. Nicole took 70 from him. Now Cammie has 92 peach. How many peach Cammie had in the first?",
+    "answer_val": 162.0,
+    "Answer": 162.0,
+    "answer": "#### 162",
+    "Equation": "x = 92 + 70"
+  },
+  {
+    "ID": "mawps__bKDexNnWataPmetr",
+    "question": "David wants to share some Chocolate among 10 friends.If each friend get 3 Chocolate, then how many Chocolate john would have?",
+    "answer_val": 30.0,
+    "Answer": 30.0,
+    "answer": "#### 30",
+    "Equation": "x = 3 * 10"
+  },
+  {
+    "ID": "mawps__rf8cR1EDCggecGT2",
+    "question": "Oma had some Beg. Jamie gave him 5 more. Now Oma has 20 Beg. How many Beg did Oma have to begin with?",
+    "answer_val": 15.0,
+    "Answer": 15.0,
+    "answer": "#### 15",
+    "Equation": "x = 20 - 5"
+  },
+  {
+    "ID": "mawps__fjW9PJ0Njndz3LsZ",
+    "question": "Mary had some Press. He dice each Press into 21 slices. If total 111 Press slices Mary make, then how many Press Mary had?",
+    "answer_val": 5.285714285714286,
+    "Answer": 5.285714285714286,
+    "answer": "#### 5.28571",
+    "Equation": "x = 111 / 21"
+  },
+  {
+    "ID": "mawps__5SiZOU2D0d74Pj7K",
+    "question": "Mildred has 53 Marbles. Carlos gave him 9 more. How many Marbles does Mildred have all?",
+    "answer_val": 62.0,
+    "Answer": 62.0,
+    "answer": "#### 62",
+    "Equation": "x = 9 + 53"
+  },
+  {
+    "ID": "mawps__T6azCutkAgkFmj4q",
+    "question": "Cathy had 120 Pen. Barbara took 70 from him. Now How many Pen Cathy have removed?",
+    "answer_val": 50.0,
+    "Answer": 50.0,
+    "answer": "#### 50",
+    "Equation": "x = 120 - 70"
+  },
+  {
+    "ID": "mawps__WUBMwBe8qcJTDSQB",
+    "question": "Robert had some cherry. Ruth gave him 4 more. Now Robert has 25 cherry. How many cherry did Robert have in the first?",
+    "answer_val": 21.0,
+    "Answer": 21.0,
+    "answer": "#### 21",
+    "Equation": "x = 25 - 4"
+  },
+  {
+    "ID": "mawps__J1tB0SHU8Qt31DMk",
+    "question": "Julia wants to divide 608 Flowers among 15 friends. How many would each friend achieve?",
+    "answer_val": 40.53333333333333,
+    "Answer": 40.53333333333333,
+    "answer": "#### 40.5333",
+    "Equation": "x = 608 / 15"
+  },
+  {
+    "ID": "mawps__6LGfd4N7vu0Raf3N",
+    "question": "Beulah had 20 avocado . He divide each avocado into 9 slices . How many avocado slices did Beulah make?",
+    "answer_val": 180.0,
+    "Answer": 180.0,
+    "answer": "#### 180",
+    "Equation": "x = 9 * 20"
+  },
+  {
+    "ID": "mawps__Ab8ew5yIZqF41Evo",
+    "question": "If Anne wandered for 3 hours at 2 miles per hour. How far did Anne go?",
+    "answer_val": 6.0,
+    "Answer": 6.0,
+    "answer": "#### 6",
+    "Equation": "x=(3.0*2.0)"
+  },
+  {
+    "ID": "mawps__9mnZmOJxoqRg3bHB",
+    "question": "John had 183 apricot. Marshall take hold of some apricot. Now John has 83  apricot. How many did Marshall take hold ofs?",
+    "answer_val": 100.0,
+    "Answer": 100.0,
+    "answer": "#### 100",
+    "Equation": "x = 183 - 83"
+  },
+  {
+    "ID": "mawps__nNAw8SHSc1nL8DCP",
+    "question": "Katherine had some Bread. Christopher gave him 6 more. Now Katherine has 20 Bread. How many Bread did Katherine have incipiently?",
+    "answer_val": 14.0,
+    "Answer": 14.0,
+    "answer": "#### 14",
+    "Equation": "x = 20 - 6"
+  },
+  {
+    "ID": "mawps__yYaMHGOjKGd6DeNl",
+    "question": "Kenneth has 145 Marbles. Mamie gave him 51 more. How many Marbles does Kenneth have total?",
+    "answer_val": 196.0,
+    "Answer": 196.0,
+    "answer": "#### 196",
+    "Equation": "x = 51 + 145"
+  },
+  {
+    "ID": "mawps__ULE516fON7VdBp6V",
+    "question": "Donald wants to share some Flower among 33 friends.If each friend get 40 Flower, then how many Flower john would have?",
+    "answer_val": 1320.0,
+    "Answer": 1320.0,
+    "answer": "#### 1320",
+    "Equation": "x = 40 * 33"
+  },
+  {
+    "ID": "mawps__gQfv6JE1LMoLF6jF",
+    "question": "Harry wants to dispense 792 Biscuits among 20 friends. How many would each friend come by?",
+    "answer_val": 39.6,
+    "Answer": 39.6,
+    "answer": "#### 39.6",
+    "Equation": "x = 792 / 20"
+  },
+  {
+    "ID": "mawps__1ZwIZyivn9Ut4Ani",
+    "question": "Sarah had 147 apple. Linwood took 80 from him. Now How many apple Sarah have take away?",
+    "answer_val": 67.0,
+    "Answer": 67.0,
+    "answer": "#### 67",
+    "Equation": "x = 147 - 80"
+  },
+  {
+    "ID": "mawps__Z1u1WvAetKfrNw56",
+    "question": "Thomas has 77 Marbles. Olive gave him 151 more. How many Marbles does Thomas have all together?",
+    "answer_val": 228.0,
+    "Answer": 228.0,
+    "answer": "#### 228",
+    "Equation": "x = 151 + 77"
+  },
+  {
+    "ID": "mawps__Hoy5z9wUWlDM2fkm",
+    "question": "Hilton had 89 Cars. He shares all Cars evenly among some friends. How many friends were there, If each of his friend get 39 Cars?",
+    "answer_val": 2.282051282051282,
+    "Answer": 2.282051282051282,
+    "answer": "#### 2.28205",
+    "Equation": "x = 89 / 39"
+  },
+  {
+    "ID": "mawps__2acHOC5t7mQIOFXQ",
+    "question": "Tami pay for 10 bags of Banana . how many Banana in each bag? If total 31 Banana Tami  pay for.",
+    "answer_val": 3.1,
+    "Answer": 3.1,
+    "answer": "#### 3.1",
+    "Equation": "x = 31 / 10"
+  },
+  {
+    "ID": "mawps__25bOr9u9JF6LDV3g",
+    "question": "Albert had 24 lychee. Leonard offered him some more. Now Albert has 129 lychee. How many did Leonard offer him?",
+    "answer_val": 105.0,
+    "Answer": 105.0,
+    "answer": "#### 105",
+    "Equation": "x = 129 - 24"
+  },
+  {
+    "ID": "mawps__sfnBIb4JEy4AmVax",
+    "question": "There were 73 bales of hay in the barn. Jason stacked more bales in the barn today. There are now 96 bales of hay in the barn. How many bales did he store in the barn ?",
+    "answer_val": 23.0,
+    "Answer": 23.0,
+    "answer": "#### 23",
+    "Equation": "73+x=96"
+  },
+  {
+    "ID": "mawps__xihHo2ysUk3H7Fmu",
+    "question": "Clarissa had 283 Bananas. He distributes all Bananas evenly among some friends. How many friends were there, If each of his friend get 30 Bananas?",
+    "answer_val": 9.433333333333334,
+    "Answer": 9.433333333333334,
+    "answer": "#### 9.43333",
+    "Equation": "x = 283 / 30"
+  },
+  {
+    "ID": "mawps__3nTeIkg4HLN98zv4",
+    "question": "Each banana costs $5.00. How much do 4 bananas cost?",
+    "answer_val": 20.0,
+    "Answer": 20.0,
+    "answer": "#### 20",
+    "Equation": "x=(5.0*4.0)"
+  },
+  {
+    "ID": "mawps__erAWicpS6Q5prJMv",
+    "question": "Matthew had 221 Bananas. He divides all Bananas evenly among some friends. How many friends were there, If each of his friend get 33 Bananas?",
+    "answer_val": 6.696969696969697,
+    "Answer": 6.696969696969697,
+    "answer": "#### 6.69697",
+    "Equation": "x = 221 / 33"
+  },
+  {
+    "ID": "mawps__8WBS22rGMePOy2Jr",
+    "question": "Linda wants to divide 509 lemons among 27 friends. How many would each friend receive?",
+    "answer_val": 18.85185185185185,
+    "Answer": 18.85185185185185,
+    "answer": "#### 18.8519",
+    "Equation": "x = 509 / 27"
+  },
+  {
+    "ID": "mawps__un4VamrayI0VMczx",
+    "question": "Alberto had 3 orange . He dice each orange into 6 slices . How many orange slices did Alberto make?",
+    "answer_val": 18.0,
+    "Answer": 18.0,
+    "answer": "#### 18",
+    "Equation": "x = 6 * 3"
+  },
+  {
+    "ID": "mawps__hs2mZ7h2L8XZ1udr",
+    "question": "Joyce wants to dispense 738 lemons among 33 friends. How many would each friend gain?",
+    "answer_val": 22.363636363636363,
+    "Answer": 22.363636363636363,
+    "answer": "#### 22.3636",
+    "Equation": "x = 738 / 33"
+  },
+  {
+    "ID": "mawps__zKg01BrObnGn3SeN",
+    "question": "Alba had 180 Biscuit. Brandie get hold of some Biscuit. Now Alba has 54  Biscuit. How many did Brandie get hold ofs?",
+    "answer_val": 126.0,
+    "Answer": 126.0,
+    "answer": "#### 126",
+    "Equation": "x = 180 - 54"
+  },
+  {
+    "ID": "mawps__grQvcqaDh4TrRJKL",
+    "question": "Matthew had some Pen. John gave him 2 more. Now Matthew has 21 Pen. How many Pen did Matthew have initially?",
+    "answer_val": 19.0,
+    "Answer": 19.0,
+    "answer": "#### 19",
+    "Equation": "x = 21 - 2"
+  },
+  {
+    "ID": "mawps__KMH6fw1Z0LGg6q33",
+    "question": "Elinor wants to share some kiwi among 15 friends.If each friend get 8 kiwi, then how many kiwi john would have?",
+    "answer_val": 120.0,
+    "Answer": 120.0,
+    "answer": "#### 120",
+    "Equation": "x = 8 * 15"
+  },
+  {
+    "ID": "mawps__LtokPuzajfMO0uJP",
+    "question": "Margie has 30 Marbles. Darnell gave him 109 more. How many Marbles does Margie have in all?",
+    "answer_val": 139.0,
+    "Answer": 139.0,
+    "answer": "#### 139",
+    "Equation": "x = 109 + 30"
+  },
+  {
+    "ID": "mawps__GQlT0Q4armP55KAu",
+    "question": "Carmen had 234 Boxs. He dispenses all Boxs evenly among some friends. How many friends were there, If each of his friend get 21 Boxs?",
+    "answer_val": 11.142857142857142,
+    "Answer": 11.142857142857142,
+    "answer": "#### 11.1429",
+    "Equation": "x = 234 / 21"
+  },
+  {
+    "ID": "mawps__vBmyJZLEWP36SAIO",
+    "question": "Richard invest 11 bags of pineapple . how many pineapple in each bag? If total 73 pineapple Richard  invest.",
+    "answer_val": 6.636363636363637,
+    "Answer": 6.636363636363637,
+    "answer": "#### 6.63636",
+    "Equation": "x = 73 / 11"
+  },
+  {
+    "ID": "mawps__kYoAM3dHLQ7luTTr",
+    "question": "Nicole had 233 kiwis. He sunders all kiwis evenly among some friends. How many friends were there, If each of his friend get 22 kiwis?",
+    "answer_val": 10.590909090909092,
+    "Answer": 10.590909090909092,
+    "answer": "#### 10.5909",
+    "Equation": "x = 233 / 22"
+  },
+  {
+    "ID": "mawps__5WOUcXrdnaeMNdNF",
+    "question": "Irene had 103 blackberry. Darlene took 13 from him. Now How many blackberry Irene have subtracted?",
+    "answer_val": 90.0,
+    "Answer": 90.0,
+    "answer": "#### 90",
+    "Equation": "x = 103 - 13"
+  },
+  {
+    "ID": "mawps__DllWgded74Q39olk",
+    "question": "Christina has 155 Marbles. Aaron gave him 89 more. How many Marbles does Christina have how much?",
+    "answer_val": 244.0,
+    "Answer": 244.0,
+    "answer": "#### 244",
+    "Equation": "x = 89 + 155"
+  },
+  {
+    "ID": "mawps__pJhdi2EGsSLr6bgM",
+    "question": "Linda had 82 Car. Doris took 54 from him. Now How many Car Linda have difference?",
+    "answer_val": 28.0,
+    "Answer": 28.0,
+    "answer": "#### 28",
+    "Equation": "x = 82 - 54"
+  },
+  {
+    "ID": "mawps__3HU5DcrWSlqdTity",
+    "question": "Isidro had some orange. Janetta gave him 1 more. Now Isidro has 25 orange. How many orange did Isidro have originally?",
+    "answer_val": 24.0,
+    "Answer": 24.0,
+    "answer": "#### 24",
+    "Equation": "x = 25 - 1"
+  },
+  {
+    "ID": "mawps__uBwsug8GM1AD8AdH",
+    "question": "John had 185 papaya. Arthur took 157 from him. Now How many papaya John have decreased by?",
+    "answer_val": 28.0,
+    "Answer": 28.0,
+    "answer": "#### 28",
+    "Equation": "x = 185 - 157"
+  },
+  {
+    "ID": "mawps__wnxI20kw58uMTnI4",
+    "question": "Thomas get hold of 4 bags of lemon . how many lemon in each bag? If total 53 lemon Thomas  get hold of.",
+    "answer_val": 13.25,
+    "Answer": 13.25,
+    "answer": "#### 13.25",
+    "Equation": "x = 53 / 4"
+  },
+  {
+    "ID": "mawps__eS5HvEDLXkGSiMX0",
+    "question": "Francis had 200 banana. Blanca lay hold of some banana. Now Francis has 77  banana. How many did Blanca lay hold ofs?",
+    "answer_val": 123.0,
+    "Answer": 123.0,
+    "answer": "#### 123",
+    "Equation": "x = 200 - 77"
+  },
+  {
+    "ID": "mawps__NxodJP1fYx9B8aOU",
+    "question": "David had some Book. Sarah took 26 from him. Now David has 65 Book. How many Book David had primitively?",
+    "answer_val": 91.0,
+    "Answer": 91.0,
+    "answer": "#### 91",
+    "Equation": "x = 65 + 26"
+  },
+  {
+    "ID": "mawps__mChnt4YeW0tms4LR",
+    "question": "Harriett had 112 toy. Aaron lay hold of some toy. Now Harriett has 82  toy. How many did Aaron lay hold ofs?",
+    "answer_val": 30.0,
+    "Answer": 30.0,
+    "answer": "#### 30",
+    "Equation": "x = 112 - 82"
+  },
+  {
+    "ID": "mawps__0YTY66xWYJURW9S3",
+    "question": "Cheryl had 175 quince. Nancy took 10 from him. Now How many quince Cheryl have minus?",
+    "answer_val": 165.0,
+    "Answer": 165.0,
+    "answer": "#### 165",
+    "Equation": "x = 175 - 10"
+  },
+  {
+    "ID": "mawps__m4kcD50jY75vvbG6",
+    "question": "Donald had some Watch. Jonathan gave him 7 more. Now Donald has 18 Watch. How many Watch did Donald have initially?",
+    "answer_val": 11.0,
+    "Answer": 11.0,
+    "answer": "#### 11",
+    "Equation": "x = 18 - 7"
+  },
+  {
+    "ID": "mawps__E3p6vIHfmdmSsjdZ",
+    "question": "Richard has 5 Marbles. Carol gave him 199 more. How many Marbles does Richard have how much?",
+    "answer_val": 204.0,
+    "Answer": 204.0,
+    "answer": "#### 204",
+    "Equation": "x = 199 + 5"
+  },
+  {
+    "ID": "mawps__KoX3dXWJqvVFOHLs",
+    "question": "Oliver has 48 Marbles. Annie gave him 12 more. How many Marbles does Oliver have combined?",
+    "answer_val": 60.0,
+    "Answer": 60.0,
+    "answer": "#### 60",
+    "Equation": "x = 12 + 48"
+  },
+  {
+    "ID": "mawps__5EsIwY5SyP9d5eRn",
+    "question": "Douglas wants to share some lemon among 16 friends.If each friend get 36 lemon, then how many lemon john would have?",
+    "answer_val": 576.0,
+    "Answer": 576.0,
+    "answer": "#### 576",
+    "Equation": "x = 36 * 16"
+  },
+  {
+    "ID": "mawps__sGySi33uvm9xdfaE",
+    "question": "Joshua had 15 pear. Eric presented him some more. Now Joshua has 57 pear. How many did Eric present him?",
+    "answer_val": 42.0,
+    "Answer": 42.0,
+    "answer": "#### 42",
+    "Equation": "x = 57 - 15"
+  },
+  {
+    "ID": "mawps__PX22UCUXEImQ7IBF",
+    "question": "Anthony had some strawberry. Shirley took 65 from him. Now Anthony has 99 strawberry. How many strawberry Anthony had incipiently?",
+    "answer_val": 164.0,
+    "Answer": 164.0,
+    "answer": "#### 164",
+    "Equation": "x = 99 + 65"
+  },
+  {
+    "ID": "mawps__kUheXaLxX6Z1vvb4",
+    "question": "Gloria had 94 avocados. He sunders all avocados evenly among some friends. How many friends were there, If each of his friend get 30 avocados?",
+    "answer_val": 3.1333333333333333,
+    "Answer": 3.1333333333333333,
+    "answer": "#### 3.13333",
+    "Equation": "x = 94 / 30"
+  },
+  {
+    "ID": "mawps__fSMJ5ppTBWYPLlPE",
+    "question": "Jeff had some Pen. Denise took 88 from him. Now Jeff has 96 Pen. How many Pen Jeff had primitively?",
+    "answer_val": 184.0,
+    "Answer": 184.0,
+    "answer": "#### 184",
+    "Equation": "x = 96 + 88"
+  },
+  {
+    "ID": "mawps__DSdpug8VxJSbg665",
+    "question": "Kristie had 121 apricot. James took 31 from him. Now How many apricot Kristie have reduced?",
+    "answer_val": 90.0,
+    "Answer": 90.0,
+    "answer": "#### 90",
+    "Equation": "x = 121 - 31"
+  },
+  {
+    "ID": "mawps__zVkTZYLw4vUkdtiX",
+    "question": "Holly wants to split 415 watermelons among 4 friends. How many would each friend obtain?",
+    "answer_val": 103.75,
+    "Answer": 103.75,
+    "answer": "#### 103.75",
+    "Equation": "x = 415 / 4"
+  },
+  {
+    "ID": "mawps__cQXEQyUV4pD8ZAHc",
+    "question": "Mavis had some nectarine. Elvira took 19 from him. Now Mavis has 87 nectarine. How many nectarine Mavis had at first?",
+    "answer_val": 106.0,
+    "Answer": 106.0,
+    "answer": "#### 106",
+    "Equation": "x = 87 + 19"
+  },
+  {
+    "ID": "mawps__UcjPb4zzoOoejnM4",
+    "question": "Jimmie had 255 oranges. He imparts all oranges evenly among some friends. How many friends were there, If each of his friend get 25 oranges?",
+    "answer_val": 10.2,
+    "Answer": 10.2,
+    "answer": "#### 10.2",
+    "Equation": "x = 255 / 25"
+  },
+  {
+    "ID": "mawps__J0FEtzbE7tXQUIOu",
+    "question": "Lena had 8 apricot . He carve each apricot into 20 slices . How many apricot slices did Lena make?",
+    "answer_val": 160.0,
+    "Answer": 160.0,
+    "answer": "#### 160",
+    "Equation": "x = 20 * 8"
+  },
+  {
+    "ID": "mawps__SsV8XMS9LFAHi837",
+    "question": "Jaimee had some lychee. Bryon took 15 from him. Now Jaimee has 98 lychee. How many lychee Jaimee had to begin with?",
+    "answer_val": 113.0,
+    "Answer": 113.0,
+    "answer": "#### 113",
+    "Equation": "x = 98 + 15"
+  },
+  {
+    "ID": "mawps__1pC15ylxS2laFppm",
+    "question": "Tina had 7 mango. Jasmine contributeed him some more. Now Tina has 166 mango. How many did Jasmine contribute him?",
+    "answer_val": 159.0,
+    "Answer": 159.0,
+    "answer": "#### 159",
+    "Equation": "x = 166 - 7"
+  },
+  {
+    "ID": "mawps__MGXNRLrqOV6iHsVE",
+    "question": "John had 40 seashells. Robert accorded him some more. Now John has 65 seashells. How many did Robert accord him?",
+    "answer_val": 25.0,
+    "Answer": 25.0,
+    "answer": "#### 25",
+    "Equation": "x = 65 - 40"
+  },
+  {
+    "ID": "mawps__NkyOxwPtvw5caXoY",
+    "question": "William had some Biscuit. Raymond gave him 9 more. Now William has 42 Biscuit. How many Biscuit did William have in the first?",
+    "answer_val": 33.0,
+    "Answer": 33.0,
+    "answer": "#### 33",
+    "Equation": "x = 42 - 9"
+  },
+  {
+    "ID": "mawps__EbLHhsBJwFMVL5RC",
+    "question": "Joshua had some banana. Marion gave him 5 more. Now Joshua has 16 banana. How many banana did Joshua have primitively?",
+    "answer_val": 11.0,
+    "Answer": 11.0,
+    "answer": "#### 11",
+    "Equation": "x = 16 - 5"
+  },
+  {
+    "ID": "mawps__lDcNGBcrn0HjPwxH",
+    "question": "Lorri had some banana. He dice each banana into 2 slices. If total 166 banana slices Lorri make, then how many banana Lorri had?",
+    "answer_val": 83.0,
+    "Answer": 83.0,
+    "answer": "#### 83",
+    "Equation": "x = 166 / 2"
+  },
+  {
+    "ID": "mawps__MUVlatUuNp7G3kzy",
+    "question": "22 boys went down the slide. 13 more boys went down the slide. How many boys went down the slide?",
+    "answer_val": 35.0,
+    "Answer": 35.0,
+    "answer": "#### 35",
+    "Equation": "x=(22.0+13.0)"
+  },
+  {
+    "ID": "mawps__A44nsDkPEBzgM4Dp",
+    "question": "Marvin had 245 Chocolate. Gloria grabbed some Chocolate. Now Marvin has 68  Chocolate. How many did Gloria grabbeds?",
+    "answer_val": 177.0,
+    "Answer": 177.0,
+    "answer": "#### 177",
+    "Equation": "x = 245 - 68"
+  },
+  {
+    "ID": "mawps__CW0fLwWxdlcU6Pi0",
+    "question": "Charles had 112 mango. Lucy grasped some mango. Now Charles has 96  mango. How many did Lucy graspeds?",
+    "answer_val": 16.0,
+    "Answer": 16.0,
+    "answer": "#### 16",
+    "Equation": "x = 112 - 96"
+  },
+  {
+    "ID": "mawps__JAlSj8InSHSlfc69",
+    "question": "Russell procure 12 bags of papaya . how many papaya in each bag? If total 34 papaya Russell  procure.",
+    "answer_val": 2.8333333333333335,
+    "Answer": 2.8333333333333335,
+    "answer": "#### 2.83333",
+    "Equation": "x = 34 / 12"
+  },
+  {
+    "ID": "mawps__QTzoyfGyeeHX4STP",
+    "question": "Amanda wants to share some banana among 9 friends.If each friend get 17 banana, then how many banana john would have?",
+    "answer_val": 153.0,
+    "Answer": 153.0,
+    "answer": "#### 153",
+    "Equation": "x = 17 * 9"
+  },
+  {
+    "ID": "mawps__W78ji5ryUslYweyZ",
+    "question": "Anthony take 4 bags of papaya . how many papaya in each bag? If total 69 papaya Anthony  take.",
+    "answer_val": 17.25,
+    "Answer": 17.25,
+    "answer": "#### 17.25",
+    "Equation": "x = 69 / 4"
+  },
+  {
+    "ID": "mawps__7Gb01d2ZvV8AamD8",
+    "question": "Bruce obtain 5 bags of Mango . how many Mango in each bag? If total 99 Mango Bruce  obtain.",
+    "answer_val": 19.8,
+    "Answer": 19.8,
+    "answer": "#### 19.8",
+    "Equation": "x = 99 / 5"
+  },
+  {
+    "ID": "mawps__GPdKJ8ECu0uDm9bo",
+    "question": "Patricia acquire 13 bags of cherry . how many cherry in each bag? If total 87 cherry Patricia  acquire.",
+    "answer_val": 6.6923076923076925,
+    "Answer": 6.6923076923076925,
+    "answer": "#### 6.69231",
+    "Equation": "x = 87 / 13"
+  },
+  {
+    "ID": "mawps__3L2yW6ROMh08IzDX",
+    "question": "Sonia had 114 Doll. Susan get hold of some Doll. Now Sonia has 16  Doll. How many did Susan get hold ofs?",
+    "answer_val": 98.0,
+    "Answer": 98.0,
+    "answer": "#### 98",
+    "Equation": "x = 114 - 16"
+  },
+  {
+    "ID": "mawps__VqkRfikvVdcRDA8M",
+    "question": "John had some strawberry. Madeline gave him 1 more. Now John has 37 strawberry. How many strawberry did John have to begin with?",
+    "answer_val": 36.0,
+    "Answer": 36.0,
+    "answer": "#### 36",
+    "Equation": "x = 37 - 1"
+  },
+  {
+    "ID": "mawps__ZCZjJXToTAP2grpK",
+    "question": "James has 94 Marbles. William gave him 103 more. How many Marbles does James have total?",
+    "answer_val": 197.0,
+    "Answer": 197.0,
+    "answer": "#### 197",
+    "Equation": "x = 103 + 94"
+  },
+  {
+    "ID": "mawps__RvKsBO3QPIMYUrHm",
+    "question": "Vanessa had some peach. Larry gave him 9 more. Now Vanessa has 45 peach. How many peach did Vanessa have in the first?",
+    "answer_val": 36.0,
+    "Answer": 36.0,
+    "answer": "#### 36",
+    "Equation": "x = 45 - 9"
+  },
+  {
+    "ID": "mawps__YEDLnBaeSjOOTxfO",
+    "question": "Mellisa acquire 8 bags of Biscuit . how many Biscuit in each bag? If total 32 Biscuit Mellisa  acquire.",
+    "answer_val": 4.0,
+    "Answer": 4.0,
+    "answer": "#### 4",
+    "Equation": "x = 32 / 8"
+  },
+  {
+    "ID": "mawps__L0lQUxEQBUpd5euY",
+    "question": "Jeremy had 233 quince. Ronald grabbed some quince. Now Jeremy has 24  quince. How many did Ronald grabbeds?",
+    "answer_val": 209.0,
+    "Answer": 209.0,
+    "answer": "#### 209",
+    "Equation": "x = 233 - 24"
+  },
+  {
+    "ID": "mawps__dLuiRfNYfq71IZJu",
+    "question": "Ruth had 40 pear. Ruby gifted him some more. Now Ruth has 123 pear. How many did Ruby gift him?",
+    "answer_val": 83.0,
+    "Answer": 83.0,
+    "answer": "#### 83",
+    "Equation": "x = 123 - 40"
+  },
+  {
+    "ID": "mawps__RgY6cWCwyaAF3ony",
+    "question": "Amanda procure 5 bags of banana . how many banana in each bag? If total 62 banana Amanda  procure.",
+    "answer_val": 12.4,
+    "Answer": 12.4,
+    "answer": "#### 12.4",
+    "Equation": "x = 62 / 5"
+  },
+  {
+    "ID": "mawps__Xj1BoojZX1fI4OrU",
+    "question": "Alberta had 296 Watchs. He sunders all Watchs evenly among some friends. How many friends were there, If each of his friend get 10 Watchs?",
+    "answer_val": 29.6,
+    "Answer": 29.6,
+    "answer": "#### 29.6",
+    "Equation": "x = 296 / 10"
+  },
+  {
+    "ID": "mawps__haIExhFYzAAkXlnO",
+    "question": "Dale had some pineapple. He cube each pineapple into 29 slices. If total 176 pineapple slices Dale make, then how many pineapple Dale had?",
+    "answer_val": 6.068965517241379,
+    "Answer": 6.068965517241379,
+    "answer": "#### 6.06897",
+    "Equation": "x = 176 / 29"
+  },
+  {
+    "ID": "mawps__Ko6xCabvO3gFyJ4p",
+    "question": "Kathy had 149 Car. Tina took 142 from him. Now How many Car Kathy have take away?",
+    "answer_val": 7.0,
+    "Answer": 7.0,
+    "answer": "#### 7",
+    "Equation": "x = 149 - 142"
+  },
+  {
+    "ID": "mawps__8QLk7wZaF9NFKrCR",
+    "question": "Miles wants to sunder 554 lemons among 5 friends. How many would each friend obtain?",
+    "answer_val": 110.8,
+    "Answer": 110.8,
+    "answer": "#### 110.8",
+    "Equation": "x = 554 / 5"
+  },
+  {
+    "ID": "mawps__FlMQS6S5M02FHIIO",
+    "question": "Alicia had some kiwi. He hash each kiwi into 16 slices. If total 121 kiwi slices Alicia make, then how many kiwi Alicia had?",
+    "answer_val": 7.5625,
+    "Answer": 7.5625,
+    "answer": "#### 7.5625",
+    "Equation": "x = 121 / 16"
+  },
+  {
+    "ID": "mawps__8YDJ7Tn4QjyxEBZK",
+    "question": "Robert buy 12 bags of Biscuit . how many Biscuit in each bag? If total 75 Biscuit Robert  buy.",
+    "answer_val": 6.25,
+    "Answer": 6.25,
+    "answer": "#### 6.25",
+    "Equation": "x = 75 / 12"
+  },
+  {
+    "ID": "mawps__B7BAX9EI8PZ131Ct",
+    "question": "Robert has 194 Marbles. Delores gave him 114 more. How many Marbles does Robert have join?",
+    "answer_val": 308.0,
+    "Answer": 308.0,
+    "answer": "#### 308",
+    "Equation": "x = 114 + 194"
+  },
+  {
+    "ID": "mawps__oqytWWrfoN1SRpyg",
+    "question": "Refugio had 25 Watch. Ronald offered him some more. Now Refugio has 133 Watch. How many did Ronald offer him?",
+    "answer_val": 108.0,
+    "Answer": 108.0,
+    "answer": "#### 108",
+    "Equation": "x = 133 - 25"
+  },
+  {
+    "ID": "mawps__R97mmYkcgyfo82qA",
+    "question": "Cheri had 193 cherry. Michele grasped some cherry. Now Cheri has 32  cherry. How many did Michele graspeds?",
+    "answer_val": 161.0,
+    "Answer": 161.0,
+    "answer": "#### 161",
+    "Equation": "x = 193 - 32"
+  },
+  {
+    "ID": "mawps__aYFbyH8HrJkcE3ZX",
+    "question": "Edward had 295 figs. He distributes all figs evenly among some friends. How many friends were there, If each of his friend get 30 figs?",
+    "answer_val": 9.833333333333334,
+    "Answer": 9.833333333333334,
+    "answer": "#### 9.83333",
+    "Equation": "x = 295 / 30"
+  },
+  {
+    "ID": "mawps__xYRuqexGjfoOhIRi",
+    "question": "Mark had some apple. He hash each apple into 25 slices. If total 188 apple slices Mark make, then how many apple Mark had?",
+    "answer_val": 7.52,
+    "Answer": 7.52,
+    "answer": "#### 7.52",
+    "Equation": "x = 188 / 25"
+  },
+  {
+    "ID": "mawps__ymR2yWq7dNLs6rw1",
+    "question": "Patricia had 82 Presss. He shares all Presss evenly among some friends. How many friends were there, If each of his friend get 14 Presss?",
+    "answer_val": 5.857142857142857,
+    "Answer": 5.857142857142857,
+    "answer": "#### 5.85714",
+    "Equation": "x = 82 / 14"
+  },
+  {
+    "ID": "mawps__5jaeof93RgHs81UO",
+    "question": "Marie wants to share some blueberry among 23 friends.If each friend get 36 blueberry, then how many blueberry john would have?",
+    "answer_val": 828.0,
+    "Answer": 828.0,
+    "answer": "#### 828",
+    "Equation": "x = 36 * 23"
+  },
+  {
+    "ID": "mawps__0zzrwhZaXilnsepP",
+    "question": "Carrie had some apple. Bennie took 32 from him. Now Carrie has 59 apple. How many apple Carrie had incipiently?",
+    "answer_val": 91.0,
+    "Answer": 91.0,
+    "answer": "#### 91",
+    "Equation": "x = 59 + 32"
+  },
+  {
+    "ID": "mawps__lRoja07cOZXBAsLv",
+    "question": "Dora had 147 Book. Shirley clasped some Book. Now Dora has 71  Book. How many did Shirley claspeds?",
+    "answer_val": 76.0,
+    "Answer": 76.0,
+    "answer": "#### 76",
+    "Equation": "x = 147 - 71"
+  },
+  {
+    "ID": "mawps__LNRx6wUHD5ZD13rS",
+    "question": "Kimberly had 295 kiwi. William lay hold of some kiwi. Now Kimberly has 50  kiwi. How many did William lay hold ofs?",
+    "answer_val": 245.0,
+    "Answer": 245.0,
+    "answer": "#### 245",
+    "Equation": "x = 295 - 50"
+  },
+  {
+    "ID": "mawps__8wolA8q6P3bGH43n",
+    "question": "Mary wants to halve 341 Watchs among 15 friends. How many would each friend earn?",
+    "answer_val": 22.733333333333334,
+    "Answer": 22.733333333333334,
+    "answer": "#### 22.7333",
+    "Equation": "x = 341 / 15"
+  },
+  {
+    "ID": "mawps__YOTlBxlJLfn6Yirn",
+    "question": "James had 234 quince. Elizabeth clutched some quince. Now James has 62  quince. How many did Elizabeth clutcheds?",
+    "answer_val": 172.0,
+    "Answer": 172.0,
+    "answer": "#### 172",
+    "Equation": "x = 234 - 62"
+  },
+  {
+    "ID": "mawps__kaxrhvSJAwdDeC2G",
+    "question": "The sum of 5 and a number is 20. Find the number.",
+    "answer_val": 15.0,
+    "Answer": 15.0,
+    "answer": "#### 15",
+    "Equation": "5.0+x=20.0"
+  },
+  {
+    "ID": "mawps__Z2kmoObdyzayumQU",
+    "question": "Walter has 39 Marbles. Shane gave him 77 more. How many Marbles does Walter have all?",
+    "answer_val": 116.0,
+    "Answer": 116.0,
+    "answer": "#### 116",
+    "Equation": "x = 77 + 39"
+  },
+  {
+    "ID": "mawps__Xx6wlJ4CYCEXaG9d",
+    "question": "Bonnie has 20 Marbles. Edward gave him 12 more. How many Marbles does Bonnie have increased by?",
+    "answer_val": 32.0,
+    "Answer": 32.0,
+    "answer": "#### 32",
+    "Equation": "x = 12 + 20"
+  },
+  {
+    "ID": "mawps__mMx2N9TBaIdebQYi",
+    "question": "Daryl wants to split 552 Chocolates among 7 friends. How many would each friend achieve?",
+    "answer_val": 78.85714285714286,
+    "Answer": 78.85714285714286,
+    "answer": "#### 78.8571",
+    "Equation": "x = 552 / 7"
+  },
+  {
+    "ID": "mawps__nmC3ahHmOv8XRxVX",
+    "question": "Sarah had some strawberry. Janet gave him 3 more. Now Sarah has 37 strawberry. How many strawberry did Sarah have incipiently?",
+    "answer_val": 34.0,
+    "Answer": 34.0,
+    "answer": "#### 34",
+    "Equation": "x = 37 - 3"
+  },
+  {
+    "ID": "mawps__QwKQbJCObTSwDm1T",
+    "question": "Lee had some papaya. Mathew gave him 1 more. Now Lee has 28 papaya. How many papaya did Lee have in the first?",
+    "answer_val": 27.0,
+    "Answer": 27.0,
+    "answer": "#### 27",
+    "Equation": "x = 28 - 1"
+  },
+  {
+    "ID": "mawps__Go0yTG3Pq1YK2FLS",
+    "question": "Harriet wants to distribute 139 cherrys among 15 friends. How many would each friend come by?",
+    "answer_val": 9.266666666666667,
+    "Answer": 9.266666666666667,
+    "answer": "#### 9.26667",
+    "Equation": "x = 139 / 15"
+  },
+  {
+    "ID": "mawps__uSDdsGd8ne6Vr86e",
+    "question": "Becky had some Biscuit. Clinton gave him 1 more. Now Becky has 31 Biscuit. How many Biscuit did Becky have in the first?",
+    "answer_val": 30.0,
+    "Answer": 30.0,
+    "answer": "#### 30",
+    "Equation": "x = 31 - 1"
+  },
+  {
+    "ID": "mawps__RMQN5Ijmwh7vvLUW",
+    "question": "Lisa had some Book. Jane took 24 from him. Now Lisa has 37 Book. How many Book Lisa had earlier?",
+    "answer_val": 61.0,
+    "Answer": 61.0,
+    "answer": "#### 61",
+    "Equation": "x = 37 + 24"
+  },
+  {
+    "ID": "mawps__hTygofoGv0PBPWRE",
+    "question": "Susan had some avocado. Tina took 43 from him. Now Susan has 54 avocado. How many avocado Susan had in the first?",
+    "answer_val": 97.0,
+    "Answer": 97.0,
+    "answer": "#### 97",
+    "Equation": "x = 54 + 43"
+  },
+  {
+    "ID": "mawps__JDaKbeaKII0JPBk5",
+    "question": "Robert had 246 cherrys. He distributes all cherrys evenly among some friends. How many friends were there, If each of his friend get 30 cherrys?",
+    "answer_val": 8.2,
+    "Answer": 8.2,
+    "answer": "#### 8.2",
+    "Equation": "x = 246 / 30"
+  },
+  {
+    "ID": "mawps__NnOJIyw3TlZic3mX",
+    "question": "Joan had some pineapple. He slice each pineapple into 14 slices. If total 189 pineapple slices Joan make, then how many pineapple Joan had?",
+    "answer_val": 13.5,
+    "Answer": 13.5,
+    "answer": "#### 13.5",
+    "Equation": "x = 189 / 14"
+  },
+  {
+    "ID": "mawps__77atd2WLu6wzoboh",
+    "question": "Rocky take 11 bags of Book . how many Book in each bag? If total 53 Book Rocky  take.",
+    "answer_val": 4.818181818181818,
+    "Answer": 4.818181818181818,
+    "answer": "#### 4.81818",
+    "Equation": "x = 53 / 11"
+  },
+  {
+    "ID": "mawps__twXIw90VsRcYdJC6",
+    "question": "Daniel had some orange. He cut each orange into 14 slices. If total 76 orange slices Daniel make, then how many orange Daniel had?",
+    "answer_val": 5.428571428571429,
+    "Answer": 5.428571428571429,
+    "answer": "#### 5.42857",
+    "Equation": "x = 76 / 14"
+  },
+  {
+    "ID": "mawps__R79hatMATARiW8yO",
+    "question": "Martha had 64 blueberry. Robert took 18 from him. Now How many blueberry Martha have difference?",
+    "answer_val": 46.0,
+    "Answer": 46.0,
+    "answer": "#### 46",
+    "Equation": "x = 64 - 18"
+  },
+  {
+    "ID": "mawps__LwTPXqrXLFK6jzVK",
+    "question": "Thaddeus had 125 Mango. Megan lay hold of some Mango. Now Thaddeus has 21  Mango. How many did Megan lay hold ofs?",
+    "answer_val": 104.0,
+    "Answer": 104.0,
+    "answer": "#### 104",
+    "Equation": "x = 125 - 21"
+  },
+  {
+    "ID": "mawps__esCtGxiY6BhoCj1C",
+    "question": "Rebecca had 59 Pens. He imparts all Pens evenly among some friends. How many friends were there, If each of his friend get 26 Pens?",
+    "answer_val": 2.269230769230769,
+    "Answer": 2.269230769230769,
+    "answer": "#### 2.26923",
+    "Equation": "x = 59 / 26"
+  },
+  {
+    "ID": "mawps__E0wRRdRDwTmdqH2u",
+    "question": "Milton had 238 peach. William clasped some peach. Now Milton has 51  peach. How many did William claspeds?",
+    "answer_val": 187.0,
+    "Answer": 187.0,
+    "answer": "#### 187",
+    "Equation": "x = 238 - 51"
+  },
+  {
+    "ID": "mawps__mxih55wi02lZnXNA",
+    "question": "Myron had 282 Biscuit. Tamera grabbed some Biscuit. Now Myron has 9  Biscuit. How many did Tamera grabbeds?",
+    "answer_val": 273.0,
+    "Answer": 273.0,
+    "answer": "#### 273",
+    "Equation": "x = 282 - 9"
+  },
+  {
+    "ID": "mawps__75tkQDv43QamjwzX",
+    "question": "Amanda had some toy. Matthew gave him 9 more. Now Amanda has 20 toy. How many toy did Amanda have earlier?",
+    "answer_val": 11.0,
+    "Answer": 11.0,
+    "answer": "#### 11",
+    "Equation": "x = 20 - 9"
+  },
+  {
+    "ID": "mawps__oyoNjeVrnHwGBybp",
+    "question": "Amanda had 105 Box. Mary took 54 from him. Now How many Box Amanda have subtracted?",
+    "answer_val": 51.0,
+    "Answer": 51.0,
+    "answer": "#### 51",
+    "Equation": "x = 105 - 54"
+  },
+  {
+    "ID": "mawps__kWwEgznUhFn4lg7a",
+    "question": "Timothy had some orange. He cut up each orange into 4 slices. If total 106 orange slices Timothy make, then how many orange Timothy had?",
+    "answer_val": 26.5,
+    "Answer": 26.5,
+    "answer": "#### 26.5",
+    "Equation": "x = 106 / 4"
+  },
+  {
+    "ID": "mawps__KXPIenUqmhUzOqoU",
+    "question": "Susie had 147 plum. Roger took 63 from him. Now How many plum Susie have take away?",
+    "answer_val": 84.0,
+    "Answer": 84.0,
+    "answer": "#### 84",
+    "Equation": "x = 147 - 63"
+  },
+  {
+    "ID": "mawps__4CsVsCyK5tcV79x1",
+    "question": "Wilbur wants to divide 692 watermelons among 8 friends. How many would each friend obtain?",
+    "answer_val": 86.5,
+    "Answer": 86.5,
+    "answer": "#### 86.5",
+    "Equation": "x = 692 / 8"
+  },
+  {
+    "ID": "mawps__i6NCemPmwnpGqj9D",
+    "question": "Sheri pay for 19 bags of Bread . how many Bread in each bag? If total 48 Bread Sheri  pay for.",
+    "answer_val": 2.526315789473684,
+    "Answer": 2.526315789473684,
+    "answer": "#### 2.52632",
+    "Equation": "x = 48 / 19"
+  },
+  {
+    "ID": "mawps__YETHkRMEu2aj2Wob",
+    "question": "John had 206 bananas. He splits all bananas evenly among some friends. How many friends were there, If each of his friend get 15 bananas?",
+    "answer_val": 13.733333333333333,
+    "Answer": 13.733333333333333,
+    "answer": "#### 13.7333",
+    "Equation": "x = 206 / 15"
+  },
+  {
+    "ID": "mawps__S57pnYkjNmH3MDtf",
+    "question": "Debra had some quince. Rickie gave him 3 more. Now Debra has 46 quince. How many quince did Debra have in the first?",
+    "answer_val": 43.0,
+    "Answer": 43.0,
+    "answer": "#### 43",
+    "Equation": "x = 46 - 3"
+  },
+  {
+    "ID": "mawps__WiugDz5NcHjAHgaG",
+    "question": "Leonard invest 4 bags of pear . how many pear in each bag? If total 80 pear Leonard  invest.",
+    "answer_val": 20.0,
+    "Answer": 20.0,
+    "answer": "#### 20",
+    "Equation": "x = 80 / 4"
+  },
+  {
+    "ID": "mawps__OglkY7G6uhSOZa5m",
+    "question": "Suzanne had 136 pineapple. Robert took 87 from him. Now How many pineapple Suzanne have left over?",
+    "answer_val": 49.0,
+    "Answer": 49.0,
+    "answer": "#### 49",
+    "Equation": "x = 136 - 87"
+  },
+  {
+    "ID": "mawps__VlCIHTlAzan72CnI",
+    "question": "Tess had some orange. He cut up each orange into 7 slices. If total 193 orange slices Tess make, then how many orange Tess had?",
+    "answer_val": 27.571428571428573,
+    "Answer": 27.571428571428573,
+    "answer": "#### 27.5714",
+    "Equation": "x = 193 / 7"
+  },
+  {
+    "ID": "mawps__iwWsf3jjJ8ClNHTS",
+    "question": "Ruth wants to share some plum among 25 friends.If each friend get 39 plum, then how many plum john would have?",
+    "answer_val": 975.0,
+    "Answer": 975.0,
+    "answer": "#### 975",
+    "Equation": "x = 39 * 25"
+  },
+  {
+    "ID": "mawps__nwrzf3ul9lP5upep",
+    "question": "Kathleen wants to share some mango among 22 friends.If each friend get 24 mango, then how many mango john would have?",
+    "answer_val": 528.0,
+    "Answer": 528.0,
+    "answer": "#### 528",
+    "Equation": "x = 24 * 22"
+  },
+  {
+    "ID": "mawps__PnnJOa4lP3B75jg3",
+    "question": "Daniel had 23 watermelon . He chop each watermelon into 19 slices . How many watermelon slices did Daniel make?",
+    "answer_val": 437.0,
+    "Answer": 437.0,
+    "answer": "#### 437",
+    "Equation": "x = 19 * 23"
+  },
+  {
+    "ID": "mawps__LxczP5kQtK9Rs7ks",
+    "question": "William had 346 papayas. He splits all papayas evenly among some friends. How many friends were there, If each of his friend get 25 papayas?",
+    "answer_val": 13.84,
+    "Answer": 13.84,
+    "answer": "#### 13.84",
+    "Equation": "x = 346 / 25"
+  },
+  {
+    "ID": "mawps__Oz2ztjPeqinTqM98",
+    "question": "Sally earns $12.50 an hour cleaning houses. If she works for 12 hours, how much money will she make ?",
+    "answer_val": 150.0,
+    "Answer": 150.0,
+    "answer": "#### 150",
+    "Equation": "12.50*12=x"
+  },
+  {
+    "ID": "mawps__kSRLQD39bsLRyz3I",
+    "question": "Sandra had some peach. He chop each peach into 17 slices. If total 40 peach slices Sandra make, then how many peach Sandra had?",
+    "answer_val": 2.3529411764705883,
+    "Answer": 2.3529411764705883,
+    "answer": "#### 2.35294",
+    "Equation": "x = 40 / 17"
+  },
+  {
+    "ID": "mawps__F03PDkoSZkyhpZ3C",
+    "question": "Francis had 13 nectarine . He hash each nectarine into 17 slices . How many nectarine slices did Francis make?",
+    "answer_val": 221.0,
+    "Answer": 221.0,
+    "answer": "#### 221",
+    "Equation": "x = 17 * 13"
+  },
+  {
+    "ID": "mawps__ruqzaKCzIXYPXREI",
+    "question": "Regina had some blueberry. He hash each blueberry into 28 slices. If total 89 blueberry slices Regina make, then how many blueberry Regina had?",
+    "answer_val": 3.1785714285714284,
+    "Answer": 3.1785714285714284,
+    "answer": "#### 3.17857",
+    "Equation": "x = 89 / 28"
+  },
+  {
+    "ID": "mawps__f9zo88ce7YOnCC8b",
+    "question": "Austin had some peach. Karen took 40 from him. Now Austin has 47 peach. How many peach Austin had initially?",
+    "answer_val": 87.0,
+    "Answer": 87.0,
+    "answer": "#### 87",
+    "Equation": "x = 47 + 40"
+  },
+  {
+    "ID": "mawps__wzrOAwxF04pzcXBw",
+    "question": "Jeremy has 50 Marbles. Clara gave him 182 more. How many Marbles does Jeremy have join?",
+    "answer_val": 232.0,
+    "Answer": 232.0,
+    "answer": "#### 232",
+    "Equation": "x = 182 + 50"
+  },
+  {
+    "ID": "mawps__jWflVr4vRvmSOUhJ",
+    "question": "David had some lemon. Dustin took 28 from him. Now David has 51 lemon. How many lemon David had earlier?",
+    "answer_val": 79.0,
+    "Answer": 79.0,
+    "answer": "#### 79",
+    "Equation": "x = 51 + 28"
+  },
+  {
+    "ID": "mawps__V61PJ4lC9qptsEms",
+    "question": "Israel invest 16 bags of Box . how many Box in each bag? If total 83 Box Israel  invest.",
+    "answer_val": 5.1875,
+    "Answer": 5.1875,
+    "answer": "#### 5.1875",
+    "Equation": "x = 83 / 16"
+  },
+  {
+    "ID": "mawps__0IEeDIivQ1w27v2H",
+    "question": "Shelly had 122 fig. Sylvia took 88 from him. Now How many fig Shelly have left over?",
+    "answer_val": 34.0,
+    "Answer": 34.0,
+    "answer": "#### 34",
+    "Equation": "x = 122 - 88"
+  },
+  {
+    "ID": "mawps__98xCqBgwgh09zGkW",
+    "question": "Cathy has 161 Marbles. Ralph gave him 47 more. How many Marbles does Cathy have all together?",
+    "answer_val": 208.0,
+    "Answer": 208.0,
+    "answer": "#### 208",
+    "Equation": "x = 47 + 161"
+  },
+  {
+    "ID": "mawps__lDH1CLVOB3plRQWB",
+    "question": "Irene had 10 lychee. Fred proffered him some more. Now Irene has 64 lychee. How many did Fred proffer him?",
+    "answer_val": 54.0,
+    "Answer": 54.0,
+    "answer": "#### 54",
+    "Equation": "x = 64 - 10"
+  },
+  {
+    "ID": "mawps__hKTuo6ODHFX8PTLy",
+    "question": "Rose has 191 Marbles. Janice gave him 166 more. How many Marbles does Rose have to plus?",
+    "answer_val": 357.0,
+    "Answer": 357.0,
+    "answer": "#### 357",
+    "Equation": "x = 166 + 191"
+  },
+  {
+    "ID": "mawps__Os4sGvy3Wj2MH1N8",
+    "question": "Michael had 109 cherrys. He halves all cherrys evenly among some friends. How many friends were there, If each of his friend get 20 cherrys?",
+    "answer_val": 5.45,
+    "Answer": 5.45,
+    "answer": "#### 5.45",
+    "Equation": "x = 109 / 20"
+  },
+  {
+    "ID": "mawps__8wKdIGig47uYD4Y3",
+    "question": "Angela had some Biscuit. Iva took 31 from him. Now Angela has 79 Biscuit. How many Biscuit Angela had primitively?",
+    "answer_val": 110.0,
+    "Answer": 110.0,
+    "answer": "#### 110",
+    "Equation": "x = 79 + 31"
+  },
+  {
+    "ID": "mawps__lStP2vDFc8EjPTck",
+    "question": "Maxine wants to sunder 483 toys among 25 friends. How many would each friend acquire?",
+    "answer_val": 19.32,
+    "Answer": 19.32,
+    "answer": "#### 19.32",
+    "Equation": "x = 483 / 25"
+  },
+  {
+    "ID": "mawps__DO08NCvN9wBEIF1C",
+    "question": "Teresia has 130 Marbles. Dennis gave him 95 more. How many Marbles does Teresia have altogether?",
+    "answer_val": 225.0,
+    "Answer": 225.0,
+    "answer": "#### 225",
+    "Equation": "x = 95 + 130"
+  },
+  {
+    "ID": "mawps__8lSGTRQNFOD95jpK",
+    "question": "Gail procure 16 bags of lychee . how many lychee in each bag? If total 23 lychee Gail  procure.",
+    "answer_val": 1.4375,
+    "Answer": 1.4375,
+    "answer": "#### 1.4375",
+    "Equation": "x = 23 / 16"
+  },
+  {
+    "ID": "mawps__qXihXsiqqUFAJEYr",
+    "question": "Bryan had some kiwi. Ray took 55 from him. Now Bryan has 55 kiwi. How many kiwi Bryan had incipiently?",
+    "answer_val": 110.0,
+    "Answer": 110.0,
+    "answer": "#### 110",
+    "Equation": "x = 55 + 55"
+  },
+  {
+    "ID": "mawps__1nBkJEI4INE3cBxI",
+    "question": "Gregory has 177 Marbles. Holly gave him 74 more. How many Marbles does Gregory have total?",
+    "answer_val": 251.0,
+    "Answer": 251.0,
+    "answer": "#### 251",
+    "Equation": "x = 74 + 177"
+  },
+  {
+    "ID": "mawps__fu4Nbrhj5RhceUSb",
+    "question": "Robert buy 13 bags of blueberry . how many blueberry in each bag? If total 72 blueberry Robert  buy.",
+    "answer_val": 5.538461538461538,
+    "Answer": 5.538461538461538,
+    "answer": "#### 5.53846",
+    "Equation": "x = 72 / 13"
+  },
+  {
+    "ID": "mawps__a04r3cW8ubp2Noz3",
+    "question": "Roger wants to diverge 55 oranges among 38 friends. How many would each friend earn?",
+    "answer_val": 1.4473684210526316,
+    "Answer": 1.4473684210526316,
+    "answer": "#### 1.44737",
+    "Equation": "x = 55 / 38"
+  },
+  {
+    "ID": "mawps__9rZ2MdoM06Uq8hWZ",
+    "question": "Linda wants to share some coconut among 3 friends.If each friend get 34 coconut, then how many coconut john would have?",
+    "answer_val": 102.0,
+    "Answer": 102.0,
+    "answer": "#### 102",
+    "Equation": "x = 34 * 3"
+  },
+  {
+    "ID": "mawps__3hfhsFryIncLdth1",
+    "question": "Katrina wants to share some pear among 29 friends.If each friend get 2 pear, then how many pear john would have?",
+    "answer_val": 58.0,
+    "Answer": 58.0,
+    "answer": "#### 58",
+    "Equation": "x = 2 * 29"
+  },
+  {
+    "ID": "mawps__I0LFURIAgHN6B4qe",
+    "question": "Thomas had 26 Banana. Robert gifted him some more. Now Thomas has 154 Banana. How many did Robert gift him?",
+    "answer_val": 128.0,
+    "Answer": 128.0,
+    "answer": "#### 128",
+    "Equation": "x = 154 - 26"
+  },
+  {
+    "ID": "mawps__zrwEuST5AqEqPeHr",
+    "question": "Mary had 24 blackcurrant. Donovan offered him some more. Now Mary has 156 blackcurrant. How many did Donovan offer him?",
+    "answer_val": 132.0,
+    "Answer": 132.0,
+    "answer": "#### 132",
+    "Equation": "x = 156 - 24"
+  },
+  {
+    "ID": "mawps__B5zrggDSrjfxvbFG",
+    "question": "Dalton had some Press. William took 74 from him. Now Dalton has 81 Press. How many Press Dalton had initially?",
+    "answer_val": 155.0,
+    "Answer": 155.0,
+    "answer": "#### 155",
+    "Equation": "x = 81 + 74"
+  },
+  {
+    "ID": "mawps__fSqYwTC21dCrteNq",
+    "question": "After a party, 0.625 of the cake is left over. That night, big brother eats 0.25 of the cake. How much is left over after that?",
+    "answer_val": 0.375,
+    "Answer": 0.375,
+    "answer": "#### 0.375",
+    "Equation": "x=(0.625-0.25)"
+  },
+  {
+    "ID": "mawps__2LNJnIV5wolbbOEs",
+    "question": "John had 22 fig. Robert supplyed him some more. Now John has 85 fig. How many did Robert supply him?",
+    "answer_val": 63.0,
+    "Answer": 63.0,
+    "answer": "#### 63",
+    "Equation": "x = 85 - 22"
+  },
+  {
+    "ID": "mawps__2tWB9WX64Ht2YUPW",
+    "question": "Helen had 150 toys. He shares all toys evenly among some friends. How many friends were there, If each of his friend get 29 toys?",
+    "answer_val": 5.172413793103448,
+    "Answer": 5.172413793103448,
+    "answer": "#### 5.17241",
+    "Equation": "x = 150 / 29"
+  },
+  {
+    "ID": "mawps__pGJS190Iil3Xd7qw",
+    "question": "Justin pay for 12 bags of fig . how many fig in each bag? If total 58 fig Justin  pay for.",
+    "answer_val": 4.833333333333333,
+    "Answer": 4.833333333333333,
+    "answer": "#### 4.83333",
+    "Equation": "x = 58 / 12"
+  },
+  {
+    "ID": "mawps__h7tOqYtn5Mi3iZn7",
+    "question": "Patricia has 24 Marbles. Richard gave him 193 more. How many Marbles does Patricia have join?",
+    "answer_val": 217.0,
+    "Answer": 217.0,
+    "answer": "#### 217",
+    "Equation": "x = 193 + 24"
+  },
+  {
+    "ID": "mawps__LcJkxcyDkT94nPHs",
+    "question": "Angela had some orange. Jose gave him 4 more. Now Angela has 50 orange. How many orange did Angela have to begin with?",
+    "answer_val": 46.0,
+    "Answer": 46.0,
+    "answer": "#### 46",
+    "Equation": "x = 50 - 4"
+  },
+  {
+    "ID": "mawps__31wol1g6fX4mYFle",
+    "question": "Anthony wants to diverge 738 toys among 29 friends. How many would each friend acquire?",
+    "answer_val": 25.448275862068964,
+    "Answer": 25.448275862068964,
+    "answer": "#### 25.4483",
+    "Equation": "x = 738 / 29"
+  },
+  {
+    "ID": "mawps__dk7G0TKMipcYgDWi",
+    "question": "Dave had some watermelon. Tiffany gave him 5 more. Now Dave has 29 watermelon. How many watermelon did Dave have incipiently?",
+    "answer_val": 24.0,
+    "Answer": 24.0,
+    "answer": "#### 24",
+    "Equation": "x = 29 - 5"
+  },
+  {
+    "ID": "mawps__FH5aukJXGdNfC4cP",
+    "question": "Amanda has 25 Marbles. David gave him 36 more. How many Marbles does Amanda have join?",
+    "answer_val": 61.0,
+    "Answer": 61.0,
+    "answer": "#### 61",
+    "Equation": "x = 36 + 25"
+  },
+  {
+    "ID": "mawps__Pv8osvfl7ATkWiFL",
+    "question": "Sean had 4 Biscuit . He divide each Biscuit into 12 slices . How many Biscuit slices did Sean make?",
+    "answer_val": 48.0,
+    "Answer": 48.0,
+    "answer": "#### 48",
+    "Equation": "x = 12 * 4"
+  },
+  {
+    "ID": "mawps__czx5R07pFWN3bYaM",
+    "question": "Daniel had 324 figs. He shares all figs evenly among some friends. How many friends were there, If each of his friend get 21 figs?",
+    "answer_val": 15.428571428571429,
+    "Answer": 15.428571428571429,
+    "answer": "#### 15.4286",
+    "Equation": "x = 324 / 21"
+  },
+  {
+    "ID": "mawps__Xo9Xs1iObwZNzIYK",
+    "question": "Stephenie wants to impart 402 limes among 34 friends. How many would each friend gain?",
+    "answer_val": 11.823529411764707,
+    "Answer": 11.823529411764707,
+    "answer": "#### 11.8235",
+    "Equation": "x = 402 / 34"
+  },
+  {
+    "ID": "mawps__jLIotWNheYAIfMz5",
+    "question": "Iris had some pineapple. Jodi gave him 8 more. Now Iris has 43 pineapple. How many pineapple did Iris have in the beginning?",
+    "answer_val": 35.0,
+    "Answer": 35.0,
+    "answer": "#### 35",
+    "Equation": "x = 43 - 8"
+  },
+  {
+    "ID": "mawps__z4DGkX8pTbvJgBXW",
+    "question": "Annie has 158 Marbles. David gave him 142 more. How many Marbles does Annie have join?",
+    "answer_val": 300.0,
+    "Answer": 300.0,
+    "answer": "#### 300",
+    "Equation": "x = 142 + 158"
+  },
+  {
+    "ID": "mawps__YKcqngX9uibkej7f",
+    "question": "Susan pay for 4 bags of banana . how many banana in each bag? If total 30 banana Susan  pay for.",
+    "answer_val": 7.5,
+    "Answer": 7.5,
+    "answer": "#### 7.5",
+    "Equation": "x = 30 / 4"
+  },
+  {
+    "ID": "mawps__ZlfznuUpIo2yVz3G",
+    "question": "Julia had 149 blueberry. James took 51 from him. Now How many blueberry Julia have deducted?",
+    "answer_val": 98.0,
+    "Answer": 98.0,
+    "answer": "#### 98",
+    "Equation": "x = 149 - 51"
+  },
+  {
+    "ID": "mawps__76B4in2lEScdZuN1",
+    "question": "Sean wants to split 219 Watchs among 11 friends. How many would each friend earn?",
+    "answer_val": 19.90909090909091,
+    "Answer": 19.90909090909091,
+    "answer": "#### 19.9091",
+    "Equation": "x = 219 / 11"
+  },
+  {
+    "ID": "mawps__GNlwwsqJ3dC2zKOD",
+    "question": "Stephen wants to split 230 strawberrys among 6 friends. How many would each friend come by?",
+    "answer_val": 38.333333333333336,
+    "Answer": 38.333333333333336,
+    "answer": "#### 38.3333",
+    "Equation": "x = 230 / 6"
+  },
+  {
+    "ID": "mawps__ameckpOGFHrKADAq",
+    "question": "Jerry had 205 coconut. Carissa clutched some coconut. Now Jerry has 45  coconut. How many did Carissa clutcheds?",
+    "answer_val": 160.0,
+    "Answer": 160.0,
+    "answer": "#### 160",
+    "Equation": "x = 205 - 45"
+  },
+  {
+    "ID": "mawps__VF3dpZab2u8FS5yt",
+    "question": "Ronald wants to share some Flower among 17 friends.If each friend get 38 Flower, then how many Flower john would have?",
+    "answer_val": 646.0,
+    "Answer": 646.0,
+    "answer": "#### 646",
+    "Equation": "x = 38 * 17"
+  },
+  {
+    "ID": "mawps__dFgc7JX1Zh1E9q1V",
+    "question": "Shawn had 19 Flower . He cut each Flower into 5 slices . How many Flower slices did Shawn make?",
+    "answer_val": 95.0,
+    "Answer": 95.0,
+    "answer": "#### 95",
+    "Equation": "x = 5 * 19"
+  },
+  {
+    "ID": "mawps__0ljsWMn8ElVCwUFV",
+    "question": "Mary had 138 quince. Heather took 97 from him. Now How many quince Mary have minus?",
+    "answer_val": 41.0,
+    "Answer": 41.0,
+    "answer": "#### 41",
+    "Equation": "x = 138 - 97"
+  },
+  {
+    "ID": "mawps__B8oDyJvXZbgKRDAK",
+    "question": "Lisa wants to share some Press among 38 friends.If each friend get 18 Press, then how many Press john would have?",
+    "answer_val": 684.0,
+    "Answer": 684.0,
+    "answer": "#### 684",
+    "Equation": "x = 18 * 38"
+  },
+  {
+    "ID": "mawps__D9mGQ4oOhSfEbzGg",
+    "question": "Robert buy 8 bags of orange . how many orange in each bag? If total 26 orange Robert  buy.",
+    "answer_val": 3.25,
+    "Answer": 3.25,
+    "answer": "#### 3.25",
+    "Equation": "x = 26 / 8"
+  },
+  {
+    "ID": "mawps__AilWcBp56k7S4DBs",
+    "question": "Marie had 364 Biscuits. He diverges all Biscuits evenly among some friends. How many friends were there, If each of his friend get 32 Biscuits?",
+    "answer_val": 11.375,
+    "Answer": 11.375,
+    "answer": "#### 11.375",
+    "Equation": "x = 364 / 32"
+  },
+  {
+    "ID": "mawps__w01dj1ckv54mpiZ8",
+    "question": "Glenn had 31 Banana . He cube each Banana into 18 slices . How many Banana slices did Glenn make?",
+    "answer_val": 558.0,
+    "Answer": 558.0,
+    "answer": "#### 558",
+    "Equation": "x = 18 * 31"
+  },
+  {
+    "ID": "mawps__IC1VWQZArPtm9NLG",
+    "question": "Maurice had some Box. Walter took 67 from him. Now Maurice has 83 Box. How many Box Maurice had primitively?",
+    "answer_val": 150.0,
+    "Answer": 150.0,
+    "answer": "#### 150",
+    "Equation": "x = 83 + 67"
+  },
+  {
+    "ID": "mawps__EExMY9glnaTCFj8l",
+    "question": "German had some Book. He slice each Book into 4 slices. If total 174 Book slices German make, then how many Book German had?",
+    "answer_val": 43.5,
+    "Answer": 43.5,
+    "answer": "#### 43.5",
+    "Equation": "x = 174 / 4"
+  },
+  {
+    "ID": "mawps__IaO2VLkEcRwjUhQo",
+    "question": "Tonja had some plum. He cut up each plum into 10 slices. If total 104 plum slices Tonja make, then how many plum Tonja had?",
+    "answer_val": 10.4,
+    "Answer": 10.4,
+    "answer": "#### 10.4",
+    "Equation": "x = 104 / 10"
+  },
+  {
+    "ID": "mawps__c27D47nzY1GiWjUZ",
+    "question": "Luz take 18 bags of Watch . how many Watch in each bag? If total 89 Watch Luz  take.",
+    "answer_val": 4.944444444444445,
+    "Answer": 4.944444444444445,
+    "answer": "#### 4.94444",
+    "Equation": "x = 89 / 18"
+  },
+  {
+    "ID": "mawps__WnW2R4eSmSXFs8du",
+    "question": "Deborah has 182 Marbles. Dana gave him 164 more. How many Marbles does Deborah have together?",
+    "answer_val": 346.0,
+    "Answer": 346.0,
+    "answer": "#### 346",
+    "Equation": "x = 164 + 182"
+  },
+  {
+    "ID": "mawps__Irb47LUeL8OE7WT5",
+    "question": "Sandra had 12 Mango . He cube each Mango into 13 slices . How many Mango slices did Sandra make?",
+    "answer_val": 156.0,
+    "Answer": 156.0,
+    "answer": "#### 156",
+    "Equation": "x = 13 * 12"
+  },
+  {
+    "ID": "mawps__8eJyiutJChxRPsst",
+    "question": "Paul had some Banana. Karen gave him 5 more. Now Paul has 27 Banana. How many Banana did Paul have primitively?",
+    "answer_val": 22.0,
+    "Answer": 22.0,
+    "answer": "#### 22",
+    "Equation": "x = 27 - 5"
+  },
+  {
+    "ID": "mawps__nuuzra039mtUaUN5",
+    "question": "Lesley pick up 2 bags of watermelon . how many watermelon in each bag? If total 53 watermelon Lesley  pick up.",
+    "answer_val": 26.5,
+    "Answer": 26.5,
+    "answer": "#### 26.5",
+    "Equation": "x = 53 / 2"
+  },
+  {
+    "ID": "mawps__ohL2XYdAD5pzTFUU",
+    "question": "Gladys had 12 Chocolate. Joshua confered him some more. Now Gladys has 103 Chocolate. How many did Joshua confer him?",
+    "answer_val": 91.0,
+    "Answer": 91.0,
+    "answer": "#### 91",
+    "Equation": "x = 103 - 12"
+  },
+  {
+    "ID": "mawps__BnJ4FwkjWHb7rABs",
+    "question": "Kenneth had some orange. He hash each orange into 26 slices. If total 196 orange slices Kenneth make, then how many orange Kenneth had?",
+    "answer_val": 7.538461538461538,
+    "Answer": 7.538461538461538,
+    "answer": "#### 7.53846",
+    "Equation": "x = 196 / 26"
+  },
+  {
+    "ID": "mawps__TXxoeSG3L4hmQDu5",
+    "question": "Bill had 207 peachs. He dispenses all peachs evenly among some friends. How many friends were there, If each of his friend get 20 peachs?",
+    "answer_val": 10.35,
+    "Answer": 10.35,
+    "answer": "#### 10.35",
+    "Equation": "x = 207 / 20"
+  },
+  {
+    "ID": "mawps__uDMNLGSFrRvtHV8s",
+    "question": "Elsa had 38 fig. Lawrence donateed him some more. Now Elsa has 132 fig. How many did Lawrence donate him?",
+    "answer_val": 94.0,
+    "Answer": 94.0,
+    "answer": "#### 94",
+    "Equation": "x = 132 - 38"
+  },
+  {
+    "ID": "mawps__CB0HLbvbEEVq24uF",
+    "question": "Jacqueline had 36 blackcurrant . He cut up each blackcurrant into 2 slices . How many blackcurrant slices did Jacqueline make?",
+    "answer_val": 72.0,
+    "Answer": 72.0,
+    "answer": "#### 72",
+    "Equation": "x = 2 * 36"
+  },
+  {
+    "ID": "mawps__oNVtIm6fmVM0VPTf",
+    "question": "Minnie wants to share some coconut among 24 friends.If each friend get 31 coconut, then how many coconut john would have?",
+    "answer_val": 744.0,
+    "Answer": 744.0,
+    "answer": "#### 744",
+    "Equation": "x = 31 * 24"
+  },
+  {
+    "ID": "mawps__rPeyEdcW38YuNRh6",
+    "question": "Billy had 140 Banana. Jody took 14 from him. Now How many Banana Billy have left over?",
+    "answer_val": 126.0,
+    "Answer": 126.0,
+    "answer": "#### 126",
+    "Equation": "x = 140 - 14"
+  },
+  {
+    "ID": "mawps__hUcBGbxte0Evhf8D",
+    "question": "Alyson wants to share some toy among 25 friends.If each friend get 8 toy, then how many toy john would have?",
+    "answer_val": 200.0,
+    "Answer": 200.0,
+    "answer": "#### 200",
+    "Equation": "x = 8 * 25"
+  },
+  {
+    "ID": "mawps__rcOCIDGcSSFqN3Pr",
+    "question": "Tina wants to share some toy among 32 friends.If each friend get 33 toy, then how many toy john would have?",
+    "answer_val": 1056.0,
+    "Answer": 1056.0,
+    "answer": "#### 1056",
+    "Equation": "x = 33 * 32"
+  },
+  {
+    "ID": "mawps__SJLuNehIBIPVFVu9",
+    "question": "Curtis had 290 Press. Craig lay hold of some Press. Now Curtis has 64  Press. How many did Craig lay hold ofs?",
+    "answer_val": 226.0,
+    "Answer": 226.0,
+    "answer": "#### 226",
+    "Equation": "x = 290 - 64"
+  },
+  {
+    "ID": "mawps__0j7bI29O7icgTL8l",
+    "question": "Wendy had some fig. James took 37 from him. Now Wendy has 55 fig. How many fig Wendy had incipiently?",
+    "answer_val": 92.0,
+    "Answer": 92.0,
+    "answer": "#### 92",
+    "Equation": "x = 55 + 37"
+  },
+  {
+    "ID": "mawps__RSvBWKNKKSyzqwt6",
+    "question": "Cleo had 49 lemon . He slice each lemon into 13 slices . How many lemon slices did Cleo make?",
+    "answer_val": 637.0,
+    "Answer": 637.0,
+    "answer": "#### 637",
+    "Equation": "x = 13 * 49"
+  },
+  {
+    "ID": "mawps__wDunV1cOC2eRmJ3X",
+    "question": "Beth had some cherry. Joseph took 63 from him. Now Beth has 82 cherry. How many cherry Beth had originally?",
+    "answer_val": 145.0,
+    "Answer": 145.0,
+    "answer": "#### 145",
+    "Equation": "x = 82 + 63"
+  },
+  {
+    "ID": "mawps__VZHO08xXIt8n239D",
+    "question": "Jillian had 120 Chocolate. Karen gripped some Chocolate. Now Jillian has 27  Chocolate. How many did Karen grippeds?",
+    "answer_val": 93.0,
+    "Answer": 93.0,
+    "answer": "#### 93",
+    "Equation": "x = 120 - 27"
+  },
+  {
+    "ID": "mawps__Y6fkfnHNheCzM51v",
+    "question": "Rebecca had 23 nectarine. Justin offered him some more. Now Rebecca has 172 nectarine. How many did Justin offer him?",
+    "answer_val": 149.0,
+    "Answer": 149.0,
+    "answer": "#### 149",
+    "Equation": "x = 172 - 23"
+  },
+  {
+    "ID": "mawps__oAcoKWOPAUN7lh3x",
+    "question": "Jennifer had 131 Bananas. He splits all Bananas evenly among some friends. How many friends were there, If each of his friend get 4 Bananas?",
+    "answer_val": 32.75,
+    "Answer": 32.75,
+    "answer": "#### 32.75",
+    "Equation": "x = 131 / 4"
+  },
+  {
+    "ID": "mawps__tpQfNe9qmBV1kkNj",
+    "question": "Lucy had 190 Press. Sean take hold of some Press. Now Lucy has 63  Press. How many did Sean take hold ofs?",
+    "answer_val": 127.0,
+    "Answer": 127.0,
+    "answer": "#### 127",
+    "Equation": "x = 190 - 63"
+  },
+  {
+    "ID": "mawps__As6IH7htuYOzVjES",
+    "question": "Barbara had some Watch. Roman took 13 from him. Now Barbara has 62 Watch. How many Watch Barbara had to begin with?",
+    "answer_val": 75.0,
+    "Answer": 75.0,
+    "answer": "#### 75",
+    "Equation": "x = 62 + 13"
+  },
+  {
+    "ID": "mawps__nt1IhW9gTMIrDN89",
+    "question": "Benjamin had 263 Biscuit. Gregory clasped some Biscuit. Now Benjamin has 58  Biscuit. How many did Gregory claspeds?",
+    "answer_val": 205.0,
+    "Answer": 205.0,
+    "answer": "#### 205",
+    "Equation": "x = 263 - 58"
+  },
+  {
+    "ID": "mawps__zkwALB4mmsH3qGpq",
+    "question": "Reynaldo pick up 9 bags of blackberry . how many blackberry in each bag? If total 46 blackberry Reynaldo  pick up.",
+    "answer_val": 5.111111111111111,
+    "Answer": 5.111111111111111,
+    "answer": "#### 5.11111",
+    "Equation": "x = 46 / 9"
+  },
+  {
+    "ID": "mawps__dnWYDf2AxUYyr2Iz",
+    "question": "Lauren wants to divide 717 Chocolates among 22 friends. How many would each friend experience?",
+    "answer_val": 32.59090909090909,
+    "Answer": 32.59090909090909,
+    "answer": "#### 32.5909",
+    "Equation": "x = 717 / 22"
+  },
+  {
+    "ID": "mawps__XlLpl4x7XUy6KHF0",
+    "question": "Matthew had 277 raspberrys. He divides all raspberrys evenly among some friends. How many friends were there, If each of his friend get 30 raspberrys?",
+    "answer_val": 9.233333333333333,
+    "Answer": 9.233333333333333,
+    "answer": "#### 9.23333",
+    "Equation": "x = 277 / 30"
+  },
+  {
+    "ID": "mawps__lWVrGmIxo57MZLEH",
+    "question": "Jackie had some fig. John gave him 7 more. Now Jackie has 25 fig. How many fig did Jackie have originally?",
+    "answer_val": 18.0,
+    "Answer": 18.0,
+    "answer": "#### 18",
+    "Equation": "x = 25 - 7"
+  },
+  {
+    "ID": "mawps__oZkteAQeUrAKqd3r",
+    "question": "Brandon had some Pen. James took 28 from him. Now Brandon has 97 Pen. How many Pen Brandon had to begin with?",
+    "answer_val": 125.0,
+    "Answer": 125.0,
+    "answer": "#### 125",
+    "Equation": "x = 97 + 28"
+  },
+  {
+    "ID": "mawps__7B0u82wwQppQtz6t",
+    "question": "Carol had 366 Cars. He splits all Cars evenly among some friends. How many friends were there, If each of his friend get 34 Cars?",
+    "answer_val": 10.764705882352942,
+    "Answer": 10.764705882352942,
+    "answer": "#### 10.7647",
+    "Equation": "x = 366 / 34"
+  },
+  {
+    "ID": "mawps__HL172ICQ53TsUekQ",
+    "question": "Darlene had 159 blackberrys. He imparts all blackberrys evenly among some friends. How many friends were there, If each of his friend get 31 blackberrys?",
+    "answer_val": 5.129032258064516,
+    "Answer": 5.129032258064516,
+    "answer": "#### 5.12903",
+    "Equation": "x = 159 / 31"
+  },
+  {
+    "ID": "mawps__uMSy6MHP8PnZsWui",
+    "question": "Laura had some raspberry. Beatrice took 60 from him. Now Laura has 70 raspberry. How many raspberry Laura had incipiently?",
+    "answer_val": 130.0,
+    "Answer": 130.0,
+    "answer": "#### 130",
+    "Equation": "x = 70 + 60"
+  },
+  {
+    "ID": "mawps__vZ4fDw23Zk8p08Wu",
+    "question": "Ben had 290 lychee. Christopher clutched some lychee. Now Ben has 10  lychee. How many did Christopher clutcheds?",
+    "answer_val": 280.0,
+    "Answer": 280.0,
+    "answer": "#### 280",
+    "Equation": "x = 290 - 10"
+  },
+  {
+    "ID": "mawps__5HWXo2z8ZOiWgIdY",
+    "question": "Henry has 147 Marbles. Carla gave him 45 more. How many Marbles does Henry have to plus?",
+    "answer_val": 192.0,
+    "Answer": 192.0,
+    "answer": "#### 192",
+    "Equation": "x = 45 + 147"
+  },
+  {
+    "ID": "mawps__FPtwJyYojDGMCdxE",
+    "question": "Robert invest 4 bags of apricot . how many apricot in each bag? If total 89 apricot Robert  invest.",
+    "answer_val": 22.25,
+    "Answer": 22.25,
+    "answer": "#### 22.25",
+    "Equation": "x = 89 / 4"
+  },
+  {
+    "ID": "mawps__vsWjg1VWjLGDJjFK",
+    "question": "Emily had some cherry. He divide each cherry into 10 slices. If total 60 cherry slices Emily make, then how many cherry Emily had?",
+    "answer_val": 6.0,
+    "Answer": 6.0,
+    "answer": "#### 6",
+    "Equation": "x = 60 / 10"
+  },
+  {
+    "ID": "mawps__3OkIoKsS1OlyFsey",
+    "question": "Martha had 25 fig . He chop each fig into 6 slices . How many fig slices did Martha make?",
+    "answer_val": 150.0,
+    "Answer": 150.0,
+    "answer": "#### 150",
+    "Equation": "x = 6 * 25"
+  },
+  {
+    "ID": "mawps__dFPoa3R2BU1U5LIX",
+    "question": "Peter wants to halve 42 Bananas among 38 friends. How many would each friend experience?",
+    "answer_val": 1.105263157894737,
+    "Answer": 1.105263157894737,
+    "answer": "#### 1.10526",
+    "Equation": "x = 42 / 38"
+  },
+  {
+    "ID": "mawps__q7d8fgVh04ln59bG",
+    "question": "Patrick had some Box. Ellen gave him 2 more. Now Patrick has 39 Box. How many Box did Patrick have incipiently?",
+    "answer_val": 37.0,
+    "Answer": 37.0,
+    "answer": "#### 37",
+    "Equation": "x = 39 - 2"
+  },
+  {
+    "ID": "mawps__Fj454yXJyhDfUCRv",
+    "question": "Janice has 109 Marbles. Ryan gave him 71 more. How many Marbles does Janice have how much?",
+    "answer_val": 180.0,
+    "Answer": 180.0,
+    "answer": "#### 180",
+    "Equation": "x = 71 + 109"
+  },
+  {
+    "ID": "mawps__DbBpJdAjkmTnZXIw",
+    "question": "Richard take 2 bags of lychee . how many lychee in each bag? If total 37 lychee Richard  take.",
+    "answer_val": 18.5,
+    "Answer": 18.5,
+    "answer": "#### 18.5",
+    "Equation": "x = 37 / 2"
+  },
+  {
+    "ID": "mawps__h2FjM8oxpx7zWCLF",
+    "question": "John wants to share 61 quinces among 12 friends. How many would each friend acquire?",
+    "answer_val": 5.083333333333333,
+    "Answer": 5.083333333333333,
+    "answer": "#### 5.08333",
+    "Equation": "x = 61 / 12"
+  },
+  {
+    "ID": "mawps__KnKfFfkw3o8J4Toc",
+    "question": "Juan had some Chocolate. Charlotte took 14 from him. Now Juan has 22 Chocolate. How many Chocolate Juan had incipiently?",
+    "answer_val": 36.0,
+    "Answer": 36.0,
+    "answer": "#### 36",
+    "Equation": "x = 22 + 14"
+  },
+  {
+    "ID": "mawps__y61AjCWBrZkO89Ia",
+    "question": "Estella wants to diverge 530 limes among 4 friends. How many would each friend acquire?",
+    "answer_val": 132.5,
+    "Answer": 132.5,
+    "answer": "#### 132.5",
+    "Equation": "x = 530 / 4"
+  },
+  {
+    "ID": "mawps__16FFN3xqJ8XoeRzP",
+    "question": "Mike had 34 peaches left at his roadside fruit stand. He went to the orchard and picked more peaches to stock up the stand. There are now 86 peaches at the stand, how many did he pick ?",
+    "answer_val": 52.0,
+    "Answer": 52.0,
+    "answer": "#### 52",
+    "Equation": "34+x=86"
+  },
+  {
+    "ID": "mawps__cp0SoBJzp8NS0qQe",
+    "question": "James wants to share some Flower among 18 friends.If each friend get 6 Flower, then how many Flower john would have?",
+    "answer_val": 108.0,
+    "Answer": 108.0,
+    "answer": "#### 108",
+    "Equation": "x = 6 * 18"
+  },
+  {
+    "ID": "mawps__5GpD8uuQYojSpKuJ",
+    "question": "Frederick has 154 Marbles. John gave him 9 more. How many Marbles does Frederick have to plus?",
+    "answer_val": 163.0,
+    "Answer": 163.0,
+    "answer": "#### 163",
+    "Equation": "x = 9 + 154"
+  },
+  {
+    "ID": "mawps__ZGfRz6345T9xwRb4",
+    "question": "Rosa wants to halve 483 pineapples among 7 friends. How many would each friend obtain?",
+    "answer_val": 69.0,
+    "Answer": 69.0,
+    "answer": "#### 69",
+    "Equation": "x = 483 / 7"
+  },
+  {
+    "ID": "mawps__zsRrUxPoc9isfgek",
+    "question": "Diane has 68 Marbles. Eula gave him 177 more. How many Marbles does Diane have increased by?",
+    "answer_val": 245.0,
+    "Answer": 245.0,
+    "answer": "#### 245",
+    "Equation": "x = 177 + 68"
+  },
+  {
+    "ID": "mawps__rHqop9t3bX3mcUNX",
+    "question": "Thomas had 197 fig. Sonia took 31 from him. Now How many fig Thomas have left?",
+    "answer_val": 166.0,
+    "Answer": 166.0,
+    "answer": "#### 166",
+    "Equation": "x = 197 - 31"
+  },
+  {
+    "ID": "mawps__HNsxi8aa9ygEKxO4",
+    "question": "Louise had 162 apple. Frank grabbed some apple. Now Louise has 19  apple. How many did Frank grabbeds?",
+    "answer_val": 143.0,
+    "Answer": 143.0,
+    "answer": "#### 143",
+    "Equation": "x = 162 - 19"
+  },
+  {
+    "ID": "mawps__YNr2nj9qo9ABhjuf",
+    "question": "Susie wants to share some Watch among 28 friends.If each friend get 10 Watch, then how many Watch john would have?",
+    "answer_val": 280.0,
+    "Answer": 280.0,
+    "answer": "#### 280",
+    "Equation": "x = 10 * 28"
+  },
+  {
+    "ID": "mawps__zqbp81fViF1LcnUQ",
+    "question": "Joseph had some kiwi. Angela took 69 from him. Now Joseph has 91 kiwi. How many kiwi Joseph had earlier?",
+    "answer_val": 160.0,
+    "Answer": 160.0,
+    "answer": "#### 160",
+    "Equation": "x = 91 + 69"
+  },
+  {
+    "ID": "mawps__rMFtWEMG9e93VGX4",
+    "question": "Kenneth had 18 orange. Jacqueline took 13 from him. Now How many orange Kenneth have left?",
+    "answer_val": 5.0,
+    "Answer": 5.0,
+    "answer": "#### 5",
+    "Equation": "x = 18 - 13"
+  },
+  {
+    "ID": "mawps__3wjK7TfGaMw1OnZ1",
+    "question": "Ernest wants to dispense 655 apricots among 16 friends. How many would each friend obtain?",
+    "answer_val": 40.9375,
+    "Answer": 40.9375,
+    "answer": "#### 40.9375",
+    "Equation": "x = 655 / 16"
+  },
+  {
+    "ID": "mawps__owWaNySoD8E5kxxk",
+    "question": "Carolyn had some strawberry. Joseph gave him 9 more. Now Carolyn has 45 strawberry. How many strawberry did Carolyn have earlier?",
+    "answer_val": 36.0,
+    "Answer": 36.0,
+    "answer": "#### 36",
+    "Equation": "x = 45 - 9"
+  },
+  {
+    "ID": "mawps__bx37sw8rRsFVVE89",
+    "question": "Bradly has 33 Marbles. Keith gave him 191 more. How many Marbles does Bradly have how much?",
+    "answer_val": 224.0,
+    "Answer": 224.0,
+    "answer": "#### 224",
+    "Equation": "x = 191 + 33"
+  },
+  {
+    "ID": "mawps__ul5tpYci8wqbhPnd",
+    "question": "Jason went to 11 football games this month. He went to 17 games last month, and plans to go to 16 games next month. How many games will he attend in all ?",
+    "answer_val": 44.0,
+    "Answer": 44.0,
+    "answer": "#### 44",
+    "Equation": "11+17+16=x"
+  },
+  {
+    "ID": "mawps__ra9ZqGhcQOYIZBwn",
+    "question": "Peggy had 226 Banana. James lay hold of some Banana. Now Peggy has 89  Banana. How many did James lay hold ofs?",
+    "answer_val": 137.0,
+    "Answer": 137.0,
+    "answer": "#### 137",
+    "Equation": "x = 226 - 89"
+  },
+  {
+    "ID": "mawps__SCsxGtWIz0H7W2k0",
+    "question": "Patricia wants to split 793 peachs among 26 friends. How many would each friend obtain?",
+    "answer_val": 30.5,
+    "Answer": 30.5,
+    "answer": "#### 30.5",
+    "Equation": "x = 793 / 26"
+  },
+  {
+    "ID": "mawps__b6f6RoEfx8fnj0r3",
+    "question": "George had 268 apricot. Mary take hold of some apricot. Now George has 63  apricot. How many did Mary take hold ofs?",
+    "answer_val": 205.0,
+    "Answer": 205.0,
+    "answer": "#### 205",
+    "Equation": "x = 268 - 63"
+  },
+  {
+    "ID": "mawps__CdbBDgW0XFjtSsQ9",
+    "question": "Leonard had some cherry. Leslie took 74 from him. Now Leonard has 89 cherry. How many cherry Leonard had originally?",
+    "answer_val": 163.0,
+    "Answer": 163.0,
+    "answer": "#### 163",
+    "Equation": "x = 89 + 74"
+  },
+  {
+    "ID": "mawps__uPCl2DSP10TupBU1",
+    "question": "Monique had 249 Flower. Darla lay hold of some Flower. Now Monique has 6  Flower. How many did Darla lay hold ofs?",
+    "answer_val": 243.0,
+    "Answer": 243.0,
+    "answer": "#### 243",
+    "Equation": "x = 249 - 6"
+  },
+  {
+    "ID": "mawps__vapZhxkLMEpW2IQR",
+    "question": "Teresa wants to share some Pen among 24 friends.If each friend get 22 Pen, then how many Pen john would have?",
+    "answer_val": 528.0,
+    "Answer": 528.0,
+    "answer": "#### 528",
+    "Equation": "x = 22 * 24"
+  },
+  {
+    "ID": "mawps__YTSMZaLGMcMexXLY",
+    "question": "Bethann pay for 7 bags of Biscuit . how many Biscuit in each bag? If total 78 Biscuit Bethann  pay for.",
+    "answer_val": 11.142857142857142,
+    "Answer": 11.142857142857142,
+    "answer": "#### 11.1429",
+    "Equation": "x = 78 / 7"
+  },
+  {
+    "ID": "mawps__0z3IG3Xu0GaFLZlt",
+    "question": "Anthony had some cherry. He hash each cherry into 8 slices. If total 169 cherry slices Anthony make, then how many cherry Anthony had?",
+    "answer_val": 21.125,
+    "Answer": 21.125,
+    "answer": "#### 21.125",
+    "Equation": "x = 169 / 8"
+  },
+  {
+    "ID": "mawps__fvq6aK06ky8s7cCg",
+    "question": "Ella had some mango. He divide each mango into 4 slices. If total 151 mango slices Ella make, then how many mango Ella had?",
+    "answer_val": 37.75,
+    "Answer": 37.75,
+    "answer": "#### 37.75",
+    "Equation": "x = 151 / 4"
+  },
+  {
+    "ID": "mawps__ltES38WK7ctA811a",
+    "question": "Beverly wants to split 612 limes among 39 friends. How many would each friend earn?",
+    "answer_val": 15.692307692307692,
+    "Answer": 15.692307692307692,
+    "answer": "#### 15.6923",
+    "Equation": "x = 612 / 39"
+  },
+  {
+    "ID": "mawps__DwOBtcwZEzNREY3M",
+    "question": "Anna had 196 Presss. He divides all Presss evenly among some friends. How many friends were there, If each of his friend get 31 Presss?",
+    "answer_val": 6.32258064516129,
+    "Answer": 6.32258064516129,
+    "answer": "#### 6.32258",
+    "Equation": "x = 196 / 31"
+  },
+  {
+    "ID": "mawps__lEGhUCgRH5A2VU5n",
+    "question": "George had some coconut. Denise gave him 7 more. Now George has 10 coconut. How many coconut did George have to begin with?",
+    "answer_val": 3.0,
+    "Answer": 3.0,
+    "answer": "#### 3",
+    "Equation": "x = 10 - 7"
+  },
+  {
+    "ID": "mawps__DdMOoA4EYz55r9mg",
+    "question": "Mary pick up 18 bags of coconut . how many coconut in each bag? If total 55 coconut Mary  pick up.",
+    "answer_val": 3.0555555555555554,
+    "Answer": 3.0555555555555554,
+    "answer": "#### 3.05556",
+    "Equation": "x = 55 / 18"
+  },
+  {
+    "ID": "mawps__ycq2zTcs0M4lKmRl",
+    "question": "George had some nectarine. He dice each nectarine into 6 slices. If total 154 nectarine slices George make, then how many nectarine George had?",
+    "answer_val": 25.666666666666668,
+    "Answer": 25.666666666666668,
+    "answer": "#### 25.6667",
+    "Equation": "x = 154 / 6"
+  },
+  {
+    "ID": "mawps__MPaIEo6ABYugDVkV",
+    "question": "Kim obtain 18 bags of apple . how many apple in each bag? If total 93 apple Kim  obtain.",
+    "answer_val": 5.166666666666667,
+    "Answer": 5.166666666666667,
+    "answer": "#### 5.16667",
+    "Equation": "x = 93 / 18"
+  },
+  {
+    "ID": "mawps__djxJHNYOjdu7SX0V",
+    "question": "Gordon had 180 Box. Larry took 137 from him. Now How many Box Gordon have remains?",
+    "answer_val": 43.0,
+    "Answer": 43.0,
+    "answer": "#### 43",
+    "Equation": "x = 180 - 137"
+  },
+  {
+    "ID": "mawps__kKb1PzSrmAyKeH3n",
+    "question": "Tim has 22 books . Mike has 20 books . How many books do they have together ?",
+    "answer_val": 42.0,
+    "Answer": 42.0,
+    "answer": "#### 42",
+    "Equation": "x = 22 + 20"
+  },
+  {
+    "ID": "mawps__TMuGlt0obR7xYANT",
+    "question": "Jose had some Banana. He mince each Banana into 21 slices. If total 98 Banana slices Jose make, then how many Banana Jose had?",
+    "answer_val": 4.666666666666667,
+    "Answer": 4.666666666666667,
+    "answer": "#### 4.66667",
+    "Equation": "x = 98 / 21"
+  },
+  {
+    "ID": "mawps__Cf0G7lapJiDJo3GN",
+    "question": "Jean had 182 apple. Duane took 82 from him. Now How many apple Jean have left over?",
+    "answer_val": 100.0,
+    "Answer": 100.0,
+    "answer": "#### 100",
+    "Equation": "x = 182 - 82"
+  },
+  {
+    "ID": "mawps__bI3TIHN8BeMut21P",
+    "question": "Donna acquire 18 bags of coconut . how many coconut in each bag? If total 75 coconut Donna  acquire.",
+    "answer_val": 4.166666666666667,
+    "Answer": 4.166666666666667,
+    "answer": "#### 4.16667",
+    "Equation": "x = 75 / 18"
+  },
+  {
+    "ID": "mawps__Rz34WgJ0r8pKEfKs",
+    "question": "Paul has 26 Marbles. Elizabeth gave him 146 more. How many Marbles does Paul have in all?",
+    "answer_val": 172.0,
+    "Answer": 172.0,
+    "answer": "#### 172",
+    "Equation": "x = 146 + 26"
+  },
+  {
+    "ID": "mawps__RLqF3Zl4cGb3iuov",
+    "question": "Ernestine had 34 watermelon . He dice each watermelon into 15 slices . How many watermelon slices did Ernestine make?",
+    "answer_val": 510.0,
+    "Answer": 510.0,
+    "answer": "#### 510",
+    "Equation": "x = 15 * 34"
+  },
+  {
+    "ID": "mawps__jEWv2N4G2QoOgk9o",
+    "question": "Derrick had 197 nectarine. Marquetta take hold of some nectarine. Now Derrick has 57  nectarine. How many did Marquetta take hold ofs?",
+    "answer_val": 140.0,
+    "Answer": 140.0,
+    "answer": "#### 140",
+    "Equation": "x = 197 - 57"
+  },
+  {
+    "ID": "mawps__dGGtvY4Cva9x2Aa2",
+    "question": "Constance get hold of 5 bags of strawberry . how many strawberry in each bag? If total 32 strawberry Constance  get hold of.",
+    "answer_val": 6.4,
+    "Answer": 6.4,
+    "answer": "#### 6.4",
+    "Equation": "x = 32 / 5"
+  },
+  {
+    "ID": "mawps__FY3byyOcTTEZmoym",
+    "question": "Doris had some cherry. Mary gave him 5 more. Now Doris has 40 cherry. How many cherry did Doris have earlier?",
+    "answer_val": 35.0,
+    "Answer": 35.0,
+    "answer": "#### 35",
+    "Equation": "x = 40 - 5"
+  },
+  {
+    "ID": "mawps__DwtTaGj4AGIl1whb",
+    "question": "Henry had 326 raspberrys. He splits all raspberrys evenly among some friends. How many friends were there, If each of his friend get 35 raspberrys?",
+    "answer_val": 9.314285714285715,
+    "Answer": 9.314285714285715,
+    "answer": "#### 9.31429",
+    "Equation": "x = 326 / 35"
+  },
+  {
+    "ID": "mawps__tDweyZhS5UjZdRqs",
+    "question": "Marion has 128 Marbles. Viola gave him 91 more. How many Marbles does Marion have all together?",
+    "answer_val": 219.0,
+    "Answer": 219.0,
+    "answer": "#### 219",
+    "Equation": "x = 91 + 128"
+  },
+  {
+    "ID": "mawps__chgfGYK6UquS7cey",
+    "question": "Ann had 190 pear. Brian took 17 from him. Now How many pear Ann have removed?",
+    "answer_val": 173.0,
+    "Answer": 173.0,
+    "answer": "#### 173",
+    "Equation": "x = 190 - 17"
+  },
+  {
+    "ID": "mawps__UUOSPfeJYgmj8laP",
+    "question": "If each ball costs $1.54, how much must Kyoko pay for 3 balls?",
+    "answer_val": 4.62,
+    "Answer": 4.62,
+    "answer": "#### 4.62",
+    "Equation": "1.54*3=x"
+  },
+  {
+    "ID": "mawps__x4kgCaPbJdqMMsLu",
+    "question": "Margaret had some pineapple. Anna took 64 from him. Now Margaret has 66 pineapple. How many pineapple Margaret had initially?",
+    "answer_val": 130.0,
+    "Answer": 130.0,
+    "answer": "#### 130",
+    "Equation": "x = 66 + 64"
+  },
+  {
+    "ID": "mawps__vqx85fiAcH7TJL07",
+    "question": "Calvin had some banana. Brian took 34 from him. Now Calvin has 94 banana. How many banana Calvin had at first?",
+    "answer_val": 128.0,
+    "Answer": 128.0,
+    "answer": "#### 128",
+    "Equation": "x = 94 + 34"
+  },
+  {
+    "ID": "mawps__dCA5aEvxsFHe5jtl",
+    "question": "Russell had some Pen. He divide each Pen into 15 slices. If total 117 Pen slices Russell make, then how many Pen Russell had?",
+    "answer_val": 7.8,
+    "Answer": 7.8,
+    "answer": "#### 7.8",
+    "Equation": "x = 117 / 15"
+  },
+  {
+    "ID": "mawps__m1cfWwlaSzjYNSks",
+    "question": "Lorena had some fig. Peter gave him 8 more. Now Lorena has 26 fig. How many fig did Lorena have to begin with?",
+    "answer_val": 18.0,
+    "Answer": 18.0,
+    "answer": "#### 18",
+    "Equation": "x = 26 - 8"
+  },
+  {
+    "ID": "mawps__QfW3oIujVMkovQKH",
+    "question": "Donald snap up 4 bags of blackberry . how many blackberry in each bag? If total 41 blackberry Donald  snap up.",
+    "answer_val": 10.25,
+    "Answer": 10.25,
+    "answer": "#### 10.25",
+    "Equation": "x = 41 / 4"
+  },
+  {
+    "ID": "mawps__YsGfmV2Rsg89yI8S",
+    "question": "David had some lychee. He mince each lychee into 8 slices. If total 45 lychee slices David make, then how many lychee David had?",
+    "answer_val": 5.625,
+    "Answer": 5.625,
+    "answer": "#### 5.625",
+    "Equation": "x = 45 / 8"
+  },
+  {
+    "ID": "mawps__jZ6TWhhM1ekWz74M",
+    "question": "Claudia had 225 banana. Richard get hold of some banana. Now Claudia has 86  banana. How many did Richard get hold ofs?",
+    "answer_val": 139.0,
+    "Answer": 139.0,
+    "answer": "#### 139",
+    "Equation": "x = 225 - 86"
+  },
+  {
+    "ID": "mawps__Jy2zIMTIbcG6S1ce",
+    "question": "Howard had 187 avocado. Timothy took 82 from him. Now How many avocado Howard have less than?",
+    "answer_val": 105.0,
+    "Answer": 105.0,
+    "answer": "#### 105",
+    "Equation": "x = 187 - 82"
+  },
+  {
+    "ID": "mawps__KFkB6MY8yG9695B3",
+    "question": "Dominick had 122 Breads. He divides all Breads evenly among some friends. How many friends were there, If each of his friend get 40 Breads?",
+    "answer_val": 3.05,
+    "Answer": 3.05,
+    "answer": "#### 3.05",
+    "Equation": "x = 122 / 40"
+  },
+  {
+    "ID": "mawps__wpsrlJGhAIJ8VIBJ",
+    "question": "Thomas had some nectarine. Dorothy gave him 1 more. Now Thomas has 44 nectarine. How many nectarine did Thomas have primitively?",
+    "answer_val": 43.0,
+    "Answer": 43.0,
+    "answer": "#### 43",
+    "Equation": "x = 44 - 1"
+  },
+  {
+    "ID": "mawps__PqBjDPh0HfJt0RNa",
+    "question": "Christopher had 150 lime. Sharon took 79 from him. Now How many lime Christopher have remains?",
+    "answer_val": 71.0,
+    "Answer": 71.0,
+    "answer": "#### 71",
+    "Equation": "x = 150 - 79"
+  },
+  {
+    "ID": "mawps__3VCZsMSz3P2fZj4g",
+    "question": "Irma has 187 Marbles. James gave him 72 more. How many Marbles does Irma have all together?",
+    "answer_val": 259.0,
+    "Answer": 259.0,
+    "answer": "#### 259",
+    "Equation": "x = 72 + 187"
+  },
+  {
+    "ID": "mawps__hsRjouWBWC6MjEPG",
+    "question": "Thomas pick up 3 bags of raspberry . how many raspberry in each bag? If total 89 raspberry Thomas  pick up.",
+    "answer_val": 29.666666666666668,
+    "Answer": 29.666666666666668,
+    "answer": "#### 29.6667",
+    "Equation": "x = 89 / 3"
+  },
+  {
+    "ID": "mawps__yQkTdr6n8BI05J8g",
+    "question": "Rosemary has 172 Marbles. Robert gave him 129 more. How many Marbles does Rosemary have all together?",
+    "answer_val": 301.0,
+    "Answer": 301.0,
+    "answer": "#### 301",
+    "Equation": "x = 129 + 172"
+  },
+  {
+    "ID": "mawps__41JIeV0QIZ5xIvxn",
+    "question": "Stephen had 31 Bread . He chop each Bread into 2 slices . How many Bread slices did Stephen make?",
+    "answer_val": 62.0,
+    "Answer": 62.0,
+    "answer": "#### 62",
+    "Equation": "x = 2 * 31"
+  },
+  {
+    "ID": "mawps__KZlcuSwD1Z529QlB",
+    "question": "George had 124 Watch. Constance clasped some Watch. Now George has 68  Watch. How many did Constance claspeds?",
+    "answer_val": 56.0,
+    "Answer": 56.0,
+    "answer": "#### 56",
+    "Equation": "x = 124 - 68"
+  },
+  {
+    "ID": "mawps__kYX8BHKj4ahNeX2V",
+    "question": "Catherine had 17 Bread. Janet donateed him some more. Now Catherine has 145 Bread. How many did Janet donate him?",
+    "answer_val": 128.0,
+    "Answer": 128.0,
+    "answer": "#### 128",
+    "Equation": "x = 145 - 17"
+  },
+  {
+    "ID": "mawps__l7GPlft7l50XQN5b",
+    "question": "Lindy wants to share some plum among 13 friends.If each friend get 20 plum, then how many plum john would have?",
+    "answer_val": 260.0,
+    "Answer": 260.0,
+    "answer": "#### 260",
+    "Equation": "x = 20 * 13"
+  },
+  {
+    "ID": "mawps__w6z69bFz9NyzIonq",
+    "question": "Anthony snap up 16 bags of papaya . how many papaya in each bag? If total 76 papaya Anthony  snap up.",
+    "answer_val": 4.75,
+    "Answer": 4.75,
+    "answer": "#### 4.75",
+    "Equation": "x = 76 / 16"
+  },
+  {
+    "ID": "mawps__xz2m9FxoOqGGddFs",
+    "question": "Susan acquire 19 bags of Press . how many Press in each bag? If total 53 Press Susan  acquire.",
+    "answer_val": 2.789473684210526,
+    "Answer": 2.789473684210526,
+    "answer": "#### 2.78947",
+    "Equation": "x = 53 / 19"
+  },
+  {
+    "ID": "mawps__j2yppM0tp4QUT1EA",
+    "question": "Roger had some lychee. Gordon took 38 from him. Now Roger has 84 lychee. How many lychee Roger had primitively?",
+    "answer_val": 122.0,
+    "Answer": 122.0,
+    "answer": "#### 122",
+    "Equation": "x = 84 + 38"
+  },
+  {
+    "ID": "mawps__PmhYwO2pfDRaGBVG",
+    "question": "Anna had 265 Press. Sally clutched some Press. Now Anna has 72  Press. How many did Sally clutcheds?",
+    "answer_val": 193.0,
+    "Answer": 193.0,
+    "answer": "#### 193",
+    "Equation": "x = 265 - 72"
+  },
+  {
+    "ID": "mawps__KYqLfkZZKXwLU8Kc",
+    "question": "Pamela had some Flower. He mince each Flower into 24 slices. If total 83 Flower slices Pamela make, then how many Flower Pamela had?",
+    "answer_val": 3.4583333333333335,
+    "Answer": 3.4583333333333335,
+    "answer": "#### 3.45833",
+    "Equation": "x = 83 / 24"
+  },
+  {
+    "ID": "mawps__tcicbaa15O7CKuBO",
+    "question": "Eric had some lime. He carve each lime into 26 slices. If total 36 lime slices Eric make, then how many lime Eric had?",
+    "answer_val": 1.3846153846153846,
+    "Answer": 1.3846153846153846,
+    "answer": "#### 1.38462",
+    "Equation": "x = 36 / 26"
+  },
+  {
+    "ID": "mawps__EaCenFxs0ZQ1cRGK",
+    "question": "Christopher had some pineapple. Penny gave him 7 more. Now Christopher has 24 pineapple. How many pineapple did Christopher have initially?",
+    "answer_val": 17.0,
+    "Answer": 17.0,
+    "answer": "#### 17",
+    "Equation": "x = 24 - 7"
+  },
+  {
+    "ID": "mawps__w3Y14yvLpcDf4V7J",
+    "question": "Dorothy wants to share some lychee among 6 friends.If each friend get 2 lychee, then how many lychee john would have?",
+    "answer_val": 12.0,
+    "Answer": 12.0,
+    "answer": "#### 12",
+    "Equation": "x = 2 * 6"
+  },
+  {
+    "ID": "mawps__f3LllEXHpYILeJBI",
+    "question": "Vilma wants to share some lemon among 36 friends.If each friend get 33 lemon, then how many lemon john would have?",
+    "answer_val": 1188.0,
+    "Answer": 1188.0,
+    "answer": "#### 1188",
+    "Equation": "x = 33 * 36"
+  },
+  {
+    "ID": "mawps__IYlhjZGEYBdV59S0",
+    "question": "Angela wants to share some Biscuit among 17 friends.If each friend get 28 Biscuit, then how many Biscuit john would have?",
+    "answer_val": 476.0,
+    "Answer": 476.0,
+    "answer": "#### 476",
+    "Equation": "x = 28 * 17"
+  },
+  {
+    "ID": "mawps__0qEQmtlMebhW4I58",
+    "question": "Thomas had 33 watermelon. Rafael gifted him some more. Now Thomas has 65 watermelon. How many did Rafael gift him?",
+    "answer_val": 32.0,
+    "Answer": 32.0,
+    "answer": "#### 32",
+    "Equation": "x = 65 - 33"
+  },
+  {
+    "ID": "mawps__2dE1qQzN2w5YlF2O",
+    "question": "Wayne had 149 Books. He shares all Books evenly among some friends. How many friends were there, If each of his friend get 4 Books?",
+    "answer_val": 37.25,
+    "Answer": 37.25,
+    "answer": "#### 37.25",
+    "Equation": "x = 149 / 4"
+  },
+  {
+    "ID": "mawps__KXNRmo2GMM9gsbkc",
+    "question": "Andy has 55 Marbles. David gave him 116 more. How many Marbles does Andy have all?",
+    "answer_val": 171.0,
+    "Answer": 171.0,
+    "answer": "#### 171",
+    "Equation": "x = 116 + 55"
+  },
+  {
+    "ID": "mawps__G8XvxAq5ICC9c4Dz",
+    "question": "Patrick had some kiwi(fruit). Susan gave him 2 more. Now Patrick has 36 kiwi(fruit). How many kiwi(fruit) did Patrick have in the beginning?",
+    "answer_val": 34.0,
+    "Answer": 34.0,
+    "answer": "#### 34",
+    "Equation": "x = 36 - 2"
+  },
+  {
+    "ID": "mawps__7IKNVgDcCPSE33uJ",
+    "question": "Rodney wants to divide 208 apricots among 33 friends. How many would each friend experience?",
+    "answer_val": 6.303030303030303,
+    "Answer": 6.303030303030303,
+    "answer": "#### 6.30303",
+    "Equation": "x = 208 / 33"
+  },
+  {
+    "ID": "mawps__YLo9umQ8zCZjCZuc",
+    "question": "Katherine wants to split 778 avocados among 29 friends. How many would each friend come by?",
+    "answer_val": 26.82758620689655,
+    "Answer": 26.82758620689655,
+    "answer": "#### 26.8276",
+    "Equation": "x = 778 / 29"
+  },
+  {
+    "ID": "mawps__FWMwA7Caufwvpr64",
+    "question": "Elizabeth had 24 lemon . He cube each lemon into 12 slices . How many lemon slices did Elizabeth make?",
+    "answer_val": 288.0,
+    "Answer": 288.0,
+    "answer": "#### 288",
+    "Equation": "x = 12 * 24"
+  },
+  {
+    "ID": "mawps__TELLTtpSwpSBex6e",
+    "question": "Gerald has 125 Marbles. Earl gave him 191 more. How many Marbles does Gerald have altogether?",
+    "answer_val": 316.0,
+    "Answer": 316.0,
+    "answer": "#### 316",
+    "Equation": "x = 191 + 125"
+  },
+  {
+    "ID": "mawps__qu4Kxf9WwVWQ8hEY",
+    "question": "Jesse had 21 blackcurrant . He chop each blackcurrant into 8 slices . How many blackcurrant slices did Jesse make?",
+    "answer_val": 168.0,
+    "Answer": 168.0,
+    "answer": "#### 168",
+    "Equation": "x = 8 * 21"
+  },
+  {
+    "ID": "mawps__y5MNO2eQ6wxYxbL9",
+    "question": "Matilda had 208 avocado. Michael gripped some avocado. Now Matilda has 3  avocado. How many did Michael grippeds?",
+    "answer_val": 205.0,
+    "Answer": 205.0,
+    "answer": "#### 205",
+    "Equation": "x = 208 - 3"
+  },
+  {
+    "ID": "mawps__yBeQMIaSm5pArV5s",
+    "question": "Wanda had some papaya. Linda gave him 8 more. Now Wanda has 44 papaya. How many papaya did Wanda have in the first?",
+    "answer_val": 36.0,
+    "Answer": 36.0,
+    "answer": "#### 36",
+    "Equation": "x = 44 - 8"
+  },
+  {
+    "ID": "mawps__n7INBvpnnNsjfSHG",
+    "question": "Marian had 3 toy . He slice each toy into 11 slices . How many toy slices did Marian make?",
+    "answer_val": 33.0,
+    "Answer": 33.0,
+    "answer": "#### 33",
+    "Equation": "x = 11 * 3"
+  },
+  {
+    "ID": "mawps__DaAFuU6fVVYOv0ap",
+    "question": "Ryann take 14 bags of watermelon . how many watermelon in each bag? If total 87 watermelon Ryann  take.",
+    "answer_val": 6.214285714285714,
+    "Answer": 6.214285714285714,
+    "answer": "#### 6.21429",
+    "Equation": "x = 87 / 14"
+  },
+  {
+    "ID": "mawps__jKOjVymOLmMf5b1c",
+    "question": "Phillip had some mango. Hector took 20 from him. Now Phillip has 92 mango. How many mango Phillip had primitively?",
+    "answer_val": 112.0,
+    "Answer": 112.0,
+    "answer": "#### 112",
+    "Equation": "x = 92 + 20"
+  },
+  {
+    "ID": "mawps__2k1ACih58PP9RkZv",
+    "question": "James had 227 quince. Herbert clutched some quince. Now James has 35  quince. How many did Herbert clutcheds?",
+    "answer_val": 192.0,
+    "Answer": 192.0,
+    "answer": "#### 192",
+    "Equation": "x = 227 - 35"
+  },
+  {
+    "ID": "mawps__Ef18W9wTfTiWeSCh",
+    "question": "George had 6 blueberry. William provideed him some more. Now George has 90 blueberry. How many did William provide him?",
+    "answer_val": 84.0,
+    "Answer": 84.0,
+    "answer": "#### 84",
+    "Equation": "x = 90 - 6"
+  },
+  {
+    "ID": "mawps__bBa9F4sLo1BTiNX0",
+    "question": "Lillie wants to dispense 199 oranges among 13 friends. How many would each friend acquire?",
+    "answer_val": 15.307692307692308,
+    "Answer": 15.307692307692308,
+    "answer": "#### 15.3077",
+    "Equation": "x = 199 / 13"
+  },
+  {
+    "ID": "mawps__wfaZBpgoqzITQZXb",
+    "question": "Michael had some Mango. Aaron gave him 8 more. Now Michael has 19 Mango. How many Mango did Michael have in the beginning?",
+    "answer_val": 11.0,
+    "Answer": 11.0,
+    "answer": "#### 11",
+    "Equation": "x = 19 - 8"
+  },
+  {
+    "ID": "mawps__6RohPH2lMgbECUrj",
+    "question": "Randolph has 90 Marbles. Amy gave him 196 more. How many Marbles does Randolph have together?",
+    "answer_val": 286.0,
+    "Answer": 286.0,
+    "answer": "#### 286",
+    "Equation": "x = 196 + 90"
+  },
+  {
+    "ID": "mawps__ePANYBvrh5O98JOT",
+    "question": "Ruby has 179 Marbles. Beverly gave him 145 more. How many Marbles does Ruby have join?",
+    "answer_val": 324.0,
+    "Answer": 324.0,
+    "answer": "#### 324",
+    "Equation": "x = 145 + 179"
+  },
+  {
+    "ID": "mawps__Q3nlHSCuvwrUf2ab",
+    "question": "Naomi had 84 mangos. He divides all mangos evenly among some friends. How many friends were there, If each of his friend get 20 mangos?",
+    "answer_val": 4.2,
+    "Answer": 4.2,
+    "answer": "#### 4.2",
+    "Equation": "x = 84 / 20"
+  },
+  {
+    "ID": "mawps__NyZf52CXoo4Mk66D",
+    "question": "John had 1 raspberry. Billy proffered him some more. Now John has 54 raspberry. How many did Billy proffer him?",
+    "answer_val": 53.0,
+    "Answer": 53.0,
+    "answer": "#### 53",
+    "Equation": "x = 54 - 1"
+  },
+  {
+    "ID": "mawps__lDiKvNEgw5RHdrDU",
+    "question": "Rowena has 112 Marbles. Paul gave him 76 more. How many Marbles does Rowena have in all?",
+    "answer_val": 188.0,
+    "Answer": 188.0,
+    "answer": "#### 188",
+    "Equation": "x = 76 + 112"
+  },
+  {
+    "ID": "mawps__6xGPemeLOnF7RYrb",
+    "question": "Robert procure 8 bags of Book . how many Book in each bag? If total 70 Book Robert  procure.",
+    "answer_val": 8.75,
+    "Answer": 8.75,
+    "answer": "#### 8.75",
+    "Equation": "x = 70 / 8"
+  },
+  {
+    "ID": "mawps__iV62d0dVBIbdyLtf",
+    "question": "Diane had 31 mango. Joseph offered him some more. Now Diane has 123 mango. How many did Joseph offer him?",
+    "answer_val": 92.0,
+    "Answer": 92.0,
+    "answer": "#### 92",
+    "Equation": "x = 123 - 31"
+  },
+  {
+    "ID": "mawps__V9jE2vnBpluHjhHY",
+    "question": "Andrea had 46 avocado . He cube each avocado into 17 slices . How many avocado slices did Andrea make?",
+    "answer_val": 782.0,
+    "Answer": 782.0,
+    "answer": "#### 782",
+    "Equation": "x = 17 * 46"
+  },
+  {
+    "ID": "mawps__fajGkug34Ky2EVSD",
+    "question": "Earnest had some apricot. He carve each apricot into 16 slices. If total 173 apricot slices Earnest make, then how many apricot Earnest had?",
+    "answer_val": 10.8125,
+    "Answer": 10.8125,
+    "answer": "#### 10.8125",
+    "Equation": "x = 173 / 16"
+  },
+  {
+    "ID": "mawps__RIj6frRzpKcG2aGs",
+    "question": "Rhonda had 147 Doll. Geneva take hold of some Doll. Now Rhonda has 12  Doll. How many did Geneva take hold ofs?",
+    "answer_val": 135.0,
+    "Answer": 135.0,
+    "answer": "#### 135",
+    "Equation": "x = 147 - 12"
+  },
+  {
+    "ID": "mawps__YvIpD4DGuVjC2ydd",
+    "question": "Bryan had 132 papaya. Sterling took 84 from him. Now How many papaya Bryan have remains?",
+    "answer_val": 48.0,
+    "Answer": 48.0,
+    "answer": "#### 48",
+    "Equation": "x = 132 - 84"
+  },
+  {
+    "ID": "mawps__JPtKcNVIDjYEjJvD",
+    "question": "Elizabeth has 102 Marbles. Johnny gave him 36 more. How many Marbles does Elizabeth have increased by?",
+    "answer_val": 138.0,
+    "Answer": 138.0,
+    "answer": "#### 138",
+    "Equation": "x = 36 + 102"
+  },
+  {
+    "ID": "mawps__TAxWDiV0BBW2bLaY",
+    "question": "Lila wants to divide 482 avocados among 14 friends. How many would each friend acquire?",
+    "answer_val": 34.42857142857143,
+    "Answer": 34.42857142857143,
+    "answer": "#### 34.4286",
+    "Equation": "x = 482 / 14"
+  },
+  {
+    "ID": "mawps__IyFCP0reFx2GCNO6",
+    "question": "Diana wants to share some orange among 17 friends.If each friend get 9 orange, then how many orange john would have?",
+    "answer_val": 153.0,
+    "Answer": 153.0,
+    "answer": "#### 153",
+    "Equation": "x = 9 * 17"
+  },
+  {
+    "ID": "mawps__0gWvqrNr4uPWM48i",
+    "question": "Belinda buy 6 bags of fig . how many fig in each bag? If total 81 fig Belinda  buy.",
+    "answer_val": 13.5,
+    "Answer": 13.5,
+    "answer": "#### 13.5",
+    "Equation": "x = 81 / 6"
+  },
+  {
+    "ID": "mawps__vo4vk5hqqIW5FKu2",
+    "question": "James had 253 Chocolates. He splits all Chocolates evenly among some friends. How many friends were there, If each of his friend get 26 Chocolates?",
+    "answer_val": 9.73076923076923,
+    "Answer": 9.73076923076923,
+    "answer": "#### 9.73077",
+    "Equation": "x = 253 / 26"
+  },
+  {
+    "ID": "mawps__vrJhlmCAXuTWYAle",
+    "question": "Edmund has 14 Marbles. Pilar gave him 175 more. How many Marbles does Edmund have to sum?",
+    "answer_val": 189.0,
+    "Answer": 189.0,
+    "answer": "#### 189",
+    "Equation": "x = 175 + 14"
+  },
+  {
+    "ID": "mawps__faKVda7sUufmK3PV",
+    "question": "John take 12 bags of Pen . how many Pen in each bag? If total 92 Pen John  take.",
+    "answer_val": 7.666666666666667,
+    "Answer": 7.666666666666667,
+    "answer": "#### 7.66667",
+    "Equation": "x = 92 / 12"
+  },
+  {
+    "ID": "mawps__yTzMD2tCNz1TFK57",
+    "question": "Orlando had 145 mango. John clutched some mango. Now Orlando has 48  mango. How many did John clutcheds?",
+    "answer_val": 97.0,
+    "Answer": 97.0,
+    "answer": "#### 97",
+    "Equation": "x = 145 - 48"
+  },
+  {
+    "ID": "mawps__dYliK9JVJhRcFXeU",
+    "question": "Clifford had 163 kiwi. Joshua take hold of some kiwi. Now Clifford has 24  kiwi. How many did Joshua take hold ofs?",
+    "answer_val": 139.0,
+    "Answer": 139.0,
+    "answer": "#### 139",
+    "Equation": "x = 163 - 24"
+  },
+  {
+    "ID": "mawps__zwENfAGvjgwg1siG",
+    "question": "Joy had 11 strawberry. Daisy granted him some more. Now Joy has 187 strawberry. How many did Daisy grant him?",
+    "answer_val": 176.0,
+    "Answer": 176.0,
+    "answer": "#### 176",
+    "Equation": "x = 187 - 11"
+  },
+  {
+    "ID": "mawps__s4IWxcw0dsdmLyMo",
+    "question": "Thomas snap up 9 bags of pear . how many pear in each bag? If total 28 pear Thomas  snap up.",
+    "answer_val": 3.111111111111111,
+    "Answer": 3.111111111111111,
+    "answer": "#### 3.11111",
+    "Equation": "x = 28 / 9"
+  },
+  {
+    "ID": "mawps__LjILUzOALfhWRyG0",
+    "question": "Jay had some avocado. Angel gave him 6 more. Now Jay has 39 avocado. How many avocado did Jay have in the beginning?",
+    "answer_val": 33.0,
+    "Answer": 33.0,
+    "answer": "#### 33",
+    "Equation": "x = 39 - 6"
+  },
+  {
+    "ID": "mawps__rNgrhYiUYkJb4XiB",
+    "question": "Dwight acquire 11 bags of Watch . how many Watch in each bag? If total 83 Watch Dwight  acquire.",
+    "answer_val": 7.545454545454546,
+    "Answer": 7.545454545454546,
+    "answer": "#### 7.54545",
+    "Equation": "x = 83 / 11"
+  },
+  {
+    "ID": "mawps__YJBIycou6HEKibwW",
+    "question": "Chung had 326 apples. He diverges all apples evenly among some friends. How many friends were there, If each of his friend get 36 apples?",
+    "answer_val": 9.055555555555555,
+    "Answer": 9.055555555555555,
+    "answer": "#### 9.05556",
+    "Equation": "x = 326 / 36"
+  },
+  {
+    "ID": "mawps__Y2h3eASRfJ2EEaL5",
+    "question": "Shannon had some fig. Muriel took 12 from him. Now Shannon has 42 fig. How many fig Shannon had earlier?",
+    "answer_val": 54.0,
+    "Answer": 54.0,
+    "answer": "#### 54",
+    "Equation": "x = 42 + 12"
+  },
+  {
+    "ID": "mawps__nQJryVqP5ADAkyjv",
+    "question": "Alissa has 171 Marbles. Jennifer gave him 148 more. How many Marbles does Alissa have add?",
+    "answer_val": 319.0,
+    "Answer": 319.0,
+    "answer": "#### 319",
+    "Equation": "x = 148 + 171"
+  },
+  {
+    "ID": "mawps__an2cGtTD51afGvom",
+    "question": "Charles had 13 peach. Jane contributeed him some more. Now Charles has 187 peach. How many did Jane contribute him?",
+    "answer_val": 174.0,
+    "Answer": 174.0,
+    "answer": "#### 174",
+    "Equation": "x = 187 - 13"
+  },
+  {
+    "ID": "mawps__Gw7mdomP8GcPXbT9",
+    "question": "Eric had 69 Chocolate. Angela took 22 from him. Now How many Chocolate Eric have take away?",
+    "answer_val": 47.0,
+    "Answer": 47.0,
+    "answer": "#### 47",
+    "Equation": "x = 69 - 22"
+  },
+  {
+    "ID": "mawps__NRuGu3H6o1MRTzGu",
+    "question": "Billy acquire 17 bags of Biscuit . how many Biscuit in each bag? If total 32 Biscuit Billy  acquire.",
+    "answer_val": 1.8823529411764706,
+    "Answer": 1.8823529411764706,
+    "answer": "#### 1.88235",
+    "Equation": "x = 32 / 17"
+  },
+  {
+    "ID": "mawps__dlbL8K5foumjb07t",
+    "question": "Elaine pick up 11 bags of blueberry . how many blueberry in each bag? If total 94 blueberry Elaine  pick up.",
+    "answer_val": 8.545454545454545,
+    "Answer": 8.545454545454545,
+    "answer": "#### 8.54545",
+    "Equation": "x = 94 / 11"
+  },
+  {
+    "ID": "mawps__ai3qmpLCPRAz5bjb",
+    "question": "Sharon get hold of 8 bags of toy . how many toy in each bag? If total 98 toy Sharon  get hold of.",
+    "answer_val": 12.25,
+    "Answer": 12.25,
+    "answer": "#### 12.25",
+    "Equation": "x = 98 / 8"
+  },
+  {
+    "ID": "mawps__6QZ84GxLGzaqJzsB",
+    "question": "Maria had some Chocolate. He cut up each Chocolate into 10 slices. If total 181 Chocolate slices Maria make, then how many Chocolate Maria had?",
+    "answer_val": 18.1,
+    "Answer": 18.1,
+    "answer": "#### 18.1",
+    "Equation": "x = 181 / 10"
+  },
+  {
+    "ID": "mawps__QkQdQ9PdWDLlAwwJ",
+    "question": "Eugene had some Biscuit. Helen took 20 from him. Now Eugene has 49 Biscuit. How many Biscuit Eugene had initially?",
+    "answer_val": 69.0,
+    "Answer": 69.0,
+    "answer": "#### 69",
+    "Equation": "x = 49 + 20"
+  },
+  {
+    "ID": "mawps__p1ExxlUPwbrfwwRj",
+    "question": "Josephine had some Flower. He slice each Flower into 2 slices. If total 133 Flower slices Josephine make, then how many Flower Josephine had?",
+    "answer_val": 66.5,
+    "Answer": 66.5,
+    "answer": "#### 66.5",
+    "Equation": "x = 133 / 2"
+  },
+  {
+    "ID": "mawps__5iSfH79XU0fJS5xK",
+    "question": "A teacher has 344 pieces of candy. If there are 43 students, and the candy is divided evenly, How many pieces will each student get?",
+    "answer_val": 8.0,
+    "Answer": 8.0,
+    "answer": "#### 8",
+    "Equation": "344/43=x"
+  },
+  {
+    "ID": "mawps__Bm1cVG4AscnAX5Rd",
+    "question": "Edward had 123 Box. Megan lay hold of some Box. Now Edward has 53  Box. How many did Megan lay hold ofs?",
+    "answer_val": 70.0,
+    "Answer": 70.0,
+    "answer": "#### 70",
+    "Equation": "x = 123 - 53"
+  },
+  {
+    "ID": "mawps__Eci4BAlRNEjzrzCH",
+    "question": "Robert had 7 pear. Dave giveed him some more. Now Robert has 82 pear. How many did Dave give him?",
+    "answer_val": 75.0,
+    "Answer": 75.0,
+    "answer": "#### 75",
+    "Equation": "x = 82 - 7"
+  }
+]

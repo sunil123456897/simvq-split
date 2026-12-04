@@ -1,0 +1,241 @@
+{
+  "phase": "Phase_T3A_Plus_Screening",
+  "smoke": false,
+  "steps": 400,
+  "all_bit_identical": true,
+  "winner_arm": "Arm2_Muon_StrongKD_Hid",
+  "arms": {
+    "Arm0_Baseline_AdamW": {
+      "arm": "Arm0_Baseline_AdamW",
+      "spec": {
+        "opt": "adamw",
+        "lr": 0.0005,
+        "wd": 0.01,
+        "kd_alpha": 0.5,
+        "kd_temp": 1.5,
+        "beta_hid": 0.0
+      },
+      "steps": 400,
+      "train_sec": 241.78,
+      "ms_per_step": 604.44,
+      "peak_alloc_mb": 4614.75,
+      "step1_digest": "e07db4925d8b3d10716cec4f",
+      "last_digest": "e3ada5f42563cf89466491f8",
+      "val_bpb_384": 1.5766,
+      "ow6_bpb": 1.8689,
+      "ow6_mid_utf8_pct": 0.0,
+      "extrap": {
+        "bpb_L512": 1.5766,
+        "bpb_L2048": 1.5414,
+        "bpb_L2048_head": 1.6238,
+        "bpb_L2048_tail": 1.5161,
+        "extrap_delta_bpb": -0.0352,
+        "tail_minus_head_bpb": -0.1077
+      },
+      "store_diag": {
+        "finite_logits": true,
+        "g_copy_mean": 0.06162,
+        "c_hit_mean": 0.27476,
+        "store_alive": true
+      },
+      "lut_max_err": 9.5367431640625e-06,
+      "lut_argmax_pct": 100.0,
+      "disk_roundtrip_err": 0.0,
+      "ckpt_bytes": 12082001,
+      "footprint": {
+        "num_lut_layers": 53,
+        "packed_weights_count": 23511040,
+        "packed_u8_bytes": 5877760,
+        "packed_u8_kb": 5740.0,
+        "scales_fp16_bytes": 1469440,
+        "scales_fp16_kb": 1435.0,
+        "fp16_other_bytes": 1136456,
+        "fp16_other_kb": 1109.82,
+        "total_lut_kb": 8284.82,
+        "orig_fp32_matrix_kb": 91840.0,
+        "matrix_compression_vs_fp32": 16.0,
+        "effective_matrix_compression_with_scales": 12.8
+      },
+      "ce_history": {
+        "1": 1.8225,
+        "80": 1.1578,
+        "160": 1.1269,
+        "240": 1.126,
+        "320": 1.1072,
+        "400": 1.0168
+      },
+      "kd_history": {
+        "1": 1.7163,
+        "80": 0.3948,
+        "160": 0.2933,
+        "240": 0.2728,
+        "320": 0.2372,
+        "400": 0.2084
+      },
+      "hid_history": {
+        "1": 0.0,
+        "80": 0.0,
+        "160": 0.0,
+        "240": 0.0,
+        "320": 0.0,
+        "400": 0.0
+      },
+      "milestone_val_qat": {}
+    },
+    "Arm1_AdamW_StrongKD_Hid": {
+      "arm": "Arm1_AdamW_StrongKD_Hid",
+      "spec": {
+        "opt": "adamw",
+        "lr": 0.0005,
+        "wd": 0.01,
+        "kd_alpha": 0.8,
+        "kd_temp": 1.5,
+        "beta_hid": 0.5
+      },
+      "steps": 400,
+      "train_sec": 223.37,
+      "ms_per_step": 558.42,
+      "peak_alloc_mb": 4733.9,
+      "step1_digest": "e07db4925d8b3d10716cec4f",
+      "last_digest": "e3ada5f42563cf89466491f8",
+      "val_bpb_384": 1.5789,
+      "ow6_bpb": 1.9403,
+      "ow6_mid_utf8_pct": 0.0,
+      "extrap": {
+        "bpb_L512": 1.5789,
+        "bpb_L2048": 1.5407,
+        "bpb_L2048_head": 1.6303,
+        "bpb_L2048_tail": 1.5129,
+        "extrap_delta_bpb": -0.0382,
+        "tail_minus_head_bpb": -0.1174
+      },
+      "store_diag": {
+        "finite_logits": true,
+        "g_copy_mean": 0.05858,
+        "c_hit_mean": 0.26479,
+        "store_alive": true
+      },
+      "lut_max_err": 1.1444091796875e-05,
+      "lut_argmax_pct": 100.0,
+      "disk_roundtrip_err": 0.0,
+      "ckpt_bytes": 12082001,
+      "footprint": {
+        "num_lut_layers": 53,
+        "packed_weights_count": 23511040,
+        "packed_u8_bytes": 5877760,
+        "packed_u8_kb": 5740.0,
+        "scales_fp16_bytes": 1469440,
+        "scales_fp16_kb": 1435.0,
+        "fp16_other_bytes": 1136456,
+        "fp16_other_kb": 1109.82,
+        "total_lut_kb": 8284.82,
+        "orig_fp32_matrix_kb": 91840.0,
+        "matrix_compression_vs_fp32": 16.0,
+        "effective_matrix_compression_with_scales": 12.8
+      },
+      "ce_history": {
+        "1": 1.8225,
+        "80": 1.1554,
+        "160": 1.1238,
+        "240": 1.1231,
+        "320": 1.1051,
+        "400": 1.017
+      },
+      "kd_history": {
+        "1": 1.7163,
+        "80": 0.378,
+        "160": 0.2778,
+        "240": 0.2595,
+        "320": 0.2278,
+        "400": 0.2014
+      },
+      "hid_history": {
+        "1": 0.4022,
+        "80": 0.1749,
+        "160": 0.1455,
+        "240": 0.1348,
+        "320": 0.1251,
+        "400": 0.1269
+      },
+      "milestone_val_qat": {}
+    },
+    "Arm2_Muon_StrongKD_Hid": {
+      "arm": "Arm2_Muon_StrongKD_Hid",
+      "spec": {
+        "opt": "muon",
+        "lr": 0.0005,
+        "muon_lr_mult": 3.0,
+        "wd": 0.01,
+        "kd_alpha": 0.8,
+        "kd_temp": 1.5,
+        "beta_hid": 0.5
+      },
+      "steps": 400,
+      "train_sec": 230.22,
+      "ms_per_step": 575.55,
+      "peak_alloc_mb": 4637.32,
+      "step1_digest": "e07db4925d8b3d10716cec4f",
+      "last_digest": "e3ada5f42563cf89466491f8",
+      "val_bpb_384": 1.572,
+      "ow6_bpb": 1.9245,
+      "ow6_mid_utf8_pct": 0.0,
+      "extrap": {
+        "bpb_L512": 1.572,
+        "bpb_L2048": 1.5309,
+        "bpb_L2048_head": 1.617,
+        "bpb_L2048_tail": 1.503,
+        "extrap_delta_bpb": -0.0411,
+        "tail_minus_head_bpb": -0.114
+      },
+      "store_diag": {
+        "finite_logits": true,
+        "g_copy_mean": 0.06132,
+        "c_hit_mean": 0.27772,
+        "store_alive": true
+      },
+      "lut_max_err": 9.5367431640625e-06,
+      "lut_argmax_pct": 100.0,
+      "disk_roundtrip_err": 0.0,
+      "ckpt_bytes": 12082001,
+      "footprint": {
+        "num_lut_layers": 53,
+        "packed_weights_count": 23511040,
+        "packed_u8_bytes": 5877760,
+        "packed_u8_kb": 5740.0,
+        "scales_fp16_bytes": 1469440,
+        "scales_fp16_kb": 1435.0,
+        "fp16_other_bytes": 1136456,
+        "fp16_other_kb": 1109.82,
+        "total_lut_kb": 8284.82,
+        "orig_fp32_matrix_kb": 91840.0,
+        "matrix_compression_vs_fp32": 16.0,
+        "effective_matrix_compression_with_scales": 12.8
+      },
+      "ce_history": {
+        "1": 1.8225,
+        "80": 1.1638,
+        "160": 1.1263,
+        "240": 1.1228,
+        "320": 1.1171,
+        "400": 1.0101
+      },
+      "kd_history": {
+        "1": 1.7163,
+        "80": 0.3923,
+        "160": 0.2761,
+        "240": 0.2612,
+        "320": 0.2389,
+        "400": 0.1921
+      },
+      "hid_history": {
+        "1": 0.4022,
+        "80": 0.1731,
+        "160": 0.1401,
+        "240": 0.1332,
+        "320": 0.1256,
+        "400": 0.122
+      },
+      "milestone_val_qat": {}
+    }
+  }
+}

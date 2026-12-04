@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import codecs
 import json
+import math
 from pathlib import Path
 import sys
 import time
@@ -413,6 +414,24 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--bos", action="store_true", help="Prepend BOS token (ID=1) to prompt")
     p.add_argument("--no-eos", action="store_true", help="Do not stop generation on EOS token (ID=2)")
     p.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    p.add_argument(
+        "--system2",
+        type=Path,
+        default=None,
+        help="Optional path to a fitted no-BPTT UEBR+ System-2 bundle (.pt) for online routing",
+    )
+    p.add_argument(
+        "--sys2-mode",
+        choices=("auto", "system1", "system2"),
+        default="auto",
+        help="Routing mode when --system2 is provided (default: auto online trigger)",
+    )
+    p.add_argument(
+        "--sys2-trigger",
+        type=float,
+        default=None,
+        help="Optional override for online u_risk trigger threshold",
+    )
     return p
 
 
@@ -426,6 +445,10 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError(f"`--top-k` must be >= 0, got {args.top_k}.")
     if args.threads is not None and args.threads < 1:
         raise ValueError(f"`--threads` must be >= 1, got {args.threads}.")
+    if args.sys2_trigger is not None and (not math.isfinite(args.sys2_trigger) or args.sys2_trigger < 0.0):
+        raise ValueError(f"`--sys2-trigger` must be finite and >= 0.0, got {args.sys2_trigger}.")
+    if args.system2 is not None and args.prompt is None and not args.info:
+        raise ValueError("`--system2` requires `--prompt` (interactive REPL runs System-1 only).")
     eff_threads = args.threads
     if eff_threads is None and (args.device == "cpu" or (args.device == "auto" and not torch.cuda.is_available())):
         eff_threads = 1
@@ -447,6 +470,37 @@ def main(argv: list[str] | None = None) -> int:
             _print_info(info, as_json=args.json)
             return 0
         if args.prompt is not None:
+            if args.system2 is not None:
+                from scripts.calcite_v7_dual_system import CalciteV7DualSystemEngine
+
+                dual = CalciteV7DualSystemEngine.from_bundle(
+                    engine, args.system2, trigger_u_risk=args.sys2_trigger
+                )
+                out_dual = dual.respond(
+                    args.prompt,
+                    mode=args.sys2_mode,
+                    max_new_bytes=args.max_new_bytes,
+                    temperature=args.temperature,
+                    top_k=args.top_k,
+                    add_bos=args.bos,
+                    stop_on_eos=not args.no_eos,
+                    seed=args.seed,
+                    on_text=(None if args.json else (lambda s: print(s, end="", flush=True))),
+                )
+                if args.json:
+                    print(
+                        json.dumps({"runtime": info, "dual_system": out_dual}, ensure_ascii=False, indent=2),
+                        flush=True,
+                    )
+                else:
+                    print(flush=True)
+                    print(
+                        f"[route={out_dual['route']} | triggered={out_dual['system2_triggered']} | "
+                        f"u_risk={out_dual.get('u_risk', '-')} | dual_cert={out_dual.get('dual_certified', '-')}]",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                return 0
             if args.json:
                 res, _ = stream_generate(
                     engine,

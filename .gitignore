@@ -87,6 +87,7 @@ benchmarks/phase_q_v5/smoke_*.json
 benchmarks/phase_r_v7/*.pt
 benchmarks/phase_r_v7/smoke_*.json
 
-# Phase U (Calcite v7 System-2) auto-regenerated feature caches
+# Phase U (Calcite v7 System-2) auto-regenerated feature caches & heavy bundles (>50 MiB)
 benchmarks/phase_u_v7/cache/
 benchmarks/phase_u_v7/*.npz
+benchmarks/phase_u_v7/*.pt

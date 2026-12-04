@@ -60,10 +60,12 @@ V7_STRICT_RUFF_TARGETS = (
     "scripts/phase_r",
     "scripts/phase_u",
     "scripts/infer_calcite_v7.py",
+    "scripts/calcite_v7_dual_system.py",
     "tests/test_calcite_v7.py",
     "tests/test_phase_t_pretrain.py",
     "tests/test_phase_t0_gstack.py",
     "tests/test_phase_u_v7_system2.py",
+    "tests/test_phase_u_plus_and_dual_system.py",
     "tests/test_infer_calcite_v7.py",
 )
 
@@ -302,13 +304,14 @@ def check_calcite_v5_pytest(root: Path, min_passed: int = 29) -> str:
     return res.stdout.strip()
 
 
-def check_calcite_v7_pytest(root: Path, min_passed: int = 80) -> str:
-    """Run CPU-fast `Calcite v7` core + Phase T0/T/U + CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
+def check_calcite_v7_pytest(root: Path, min_passed: int = 84) -> str:
+    """Run CPU-fast `Calcite v7` core + Phase T0/T/U/U+ + Dual-System CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
     candidates = (
         root / "tests" / "test_calcite_v7.py",
         root / "tests" / "test_phase_t_pretrain.py",
         root / "tests" / "test_phase_t0_gstack.py",
         root / "tests" / "test_phase_u_v7_system2.py",
+        root / "tests" / "test_phase_u_plus_and_dual_system.py",
         root / "tests" / "test_infer_calcite_v7.py",
     )
     paths = [str(p) for p in candidates if p.exists()]

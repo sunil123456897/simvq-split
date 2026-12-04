@@ -14,7 +14,7 @@
 | Поколение | Масштаб / Веса | Ключевые метрики | Кэш состояния (`L = 32K`) | Отчёт |
 | :--- | :--- | :--- | :--- | :--- |
 | **`Calcite v7-Minimal`** (Фазы `R–T`, `2.0` эп. `53.3 B/p`) | `24.08M` `BF16` / **`8.09 MiB` `2-bit LUT`** | `Val384 1.4013` (`LUT 1.5358`), `OW6 1.6776`, `L32K 1.1816`, `ARC-E 32.49%`, `PIQA 53.65%`, `LAMBADA 3.60%` (`PPL 6,944`); `2,655 B/s` GPU / `1,038 B/s` CPU `AVX-512F` | **`311.45 KB`** `O(1)` (`1,841× < RoPE_25M`, `0` attention) | [`Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md) |
-| **`Calcite v7 + UEBR System-2`** (Фаза `U`, `0` BPTT) | Поверх `8.09 MiB` `v7 LUT` | `GSM8K Test 13.57%` (`9.0×` к `Sys-1`, `Oracle 75.51%`), `BlindDev 18.05%`, `Stress 12.89%` (`4.21×` к `B0`), `MultiArith 46.83%` | `311.45 KB` + константный граф | [`Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md) |
+| **`Calcite v7 + UEBR / UEBR+ Dual-System`** (Фазы `U / U+`, `0` BPTT) | Поверх `8.09 MiB` `v7 LUT` | `GSM8K Test 13.57%` (`9.0×` к `Sys-1`), `BlindDev 18.72%`, `Stress 13.84%` (`BayesSoftUnion λ=1`, снят обвал `U1`), `MultiArith 47.67%`, `Calc-MAWPS 1/1` (`33.14%`, `unary 43.98%`); живой `--system2` CLI | `311.45 KB` + константный граф | [`Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md), [`Phase_U_Plus_DualSystem_And_LUT_Report.md`](docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md) |
 | **`Calcite v5 / DensePtr v3`** (Фаза `Q`, 1 фаза) | `24.0M` FP (парный турнир) | `S_5 100%`, `Paraphrase Ndl@512/1500 81.25% / 75.0%`, `OV@1500 81.25% / 12.5%`, `Val 2.1472`, `stream <= 1.91e-5` | **`565.3 KB`** `O(1)` (`1,014× < RoPE_25M`) | [`Phase_Q_Calcite_v5_Report.md`](docs/reports/Phase_Q_Calcite_v5_Report.md) |
 | **`Calcite v4`** (Фаза `P`, `2-bit LUT`) | `26.26M` / `9.59 MiB` LUT | `Val LUT 1.9688`, `OW6 LUT 1.7135`, `L32K LUT 1.5946`, `N32K 31.25%`, `304.7 B/s` CPU / `625.3 B/s` GPU | **`631.5 KB`** `O(1)` (`908× < RoPE_25M`) | [`Phase_P_Calcite_v4_Report.md`](docs/reports/Phase_P_Calcite_v4_Report.md) |
 | **`Calcite-5 S3`** (Фаза `K`, Chinchilla `2-bit LUT`) | `85M` / `30.3 MiB` LUT | `Val FP/LUT 2.1093 / 2.1552`, `L2048 1.9347 / 1.9849`, `S_5 155.3% / 127.3%`, `SelF1 55.5% / 55.6%` | **`449.5 KB`** (`L = 2048`) | [`Phase_K_System1_Scaling_Report.md`](docs/reports/Phase_K_System1_Scaling_Report.md) |
@@ -59,10 +59,11 @@
 ```bash
 pip install -r requirements.txt
 
-# 1. Осмотр и стриминг-инференс флагманского 8.09 MiB 2-bit LUT чекпоинта Calcite v7 (GPU CUDA Graphs или CPU AVX-512F)
+# 1. Осмотр и стриминг-инференс флагманского 8.09 MiB 2-bit LUT чекпоинта Calcite v7 (GPU CUDA Graphs, CPU AVX-512F и опциональный --system2 UEBR+)
 python -X utf8 -u scripts/infer_calcite_v7.py --info
 python -X utf8 -u scripts/infer_calcite_v7.py --prompt "The capital of France is" --max-new-bytes 64
 python -X utf8 -u scripts/infer_calcite_v7.py --device cpu --prompt "Привет, мир!" --max-new-bytes 64
+python -X utf8 -u scripts/infer_calcite_v7.py --system2 benchmarks/phase_u_v7/uebr_plus_v7_lut.pt --prompt "Dan found 56 seashells and gave 22 away. How many left?" --json
 
 # 2. Полный локальный гардрейл (baselines 0-diff, ruff v5+v7, anti-cheat, kernels, LUT, calcite_v5, calcite_v7 + T0/T/U/CLI, карантин .md)
 python -X utf8 -u scripts/repo_guardrail.py
@@ -78,6 +79,6 @@ python -X utf8 -u scripts/inspect_phase_q.py json benchmarks/phase_q_v5/stage3_2
 
 ## Документация
 
-- **Отчёты `Calcite v7`:** [`docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md), [`docs/reports/Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md), [`docs/reports/Phase_R_Calcite_v7_Report.md`](docs/reports/Phase_R_Calcite_v7_Report.md).
+- **Отчёты `Calcite v7`:** [`docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md`](docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md), [`docs/reports/Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md), [`docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md), [`docs/reports/Phase_R_Calcite_v7_Report.md`](docs/reports/Phase_R_Calcite_v7_Report.md).
 - **Архивные поколения и чертёж:** [`docs/reports/Phase_Q_Calcite_v5_Report.md`](docs/reports/Phase_Q_Calcite_v5_Report.md), [`docs/reports/Phase_P_Calcite_v4_Report.md`](docs/reports/Phase_P_Calcite_v4_Report.md), [`docs/reports/Post_Transformer_Architecture_v5_Blueprint.md`](docs/reports/Post_Transformer_Architecture_v5_Blueprint.md), [`docs/HISTORY.md`](docs/HISTORY.md).
 - **Инженерные контракты и ревью:** [`AGENTS.md`](AGENTS.md) и [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
