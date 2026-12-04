@@ -4,7 +4,8 @@
 - **Активное ядро `Calcite v7-Minimal` (Фаза R / R+):** [`calcite_v7/`](calcite_v7/) (`model.py`, `delta_product.py`, `dp_triton.py`, `fast_triton_ops.py`, `fast_cpu_ops.py`, `fast_stream.py`, `spacebyte_chunker.py`, `hnet_chunker.py`, `recurrent.py`, `episodic_attn.py`, `dense_ptr.py`, `quant_qat.py`, `stream_engine.py`), тесты [`tests/test_calcite_v7.py`](tests/test_calcite_v7.py), раннеры [`scripts/phase_r/`](scripts/phase_r/) и отчёт [`Phase_R_Calcite_v7_Report.md`](docs/reports/Phase_R_Calcite_v7_Report.md) (`5M / 25M / 85M`, `CrispSB_PureDP_R512`, `QuEST 2-bit LUT`).
 - **Архитектурный чертёж:** [`Post_Transformer_Architecture_v5_Blueprint.md`](docs/reports/Post_Transformer_Architecture_v5_Blueprint.md) — концепция и узлы 1–4; синтез Фазы R — [`16_calcite_v7_deep_research_blueprint.md`](research/post_transformer_synthesis/16_calcite_v7_deep_research_blueprint.md).
 - **Стандарты ревью диффов (`work-auditor`):** [`CODING_STANDARDS.md`](CODING_STANDARDS.md) — неформализуемые критерии честности и архитектуры по поколениям (`simvq_split/`, `calcite_v2/`, `calcite_v5/`, `calcite_v7/`, `kernels/`).
-- **Общие фасады и CLI-инспектор (Фазы Q–R):**
+- **Общие фасады и CLI-инспекторы (Фазы Q–U):**
+  - [`scripts/infer_calcite_v7.py`](scripts/infer_calcite_v7.py) — боевой стриминг-инференс (`GPU CUDA Graphs` / `CPU AVX-512F`), `--info` и `O(1)`-REPL для `Calcite v7` (`2-bit LUT` и `BF16/FP32`, тесты [`tests/test_infer_calcite_v7.py`](tests/test_infer_calcite_v7.py)).
   - [`benchmarks/phase_q_common.py`](benchmarks/phase_q_common.py) — единый импорт корпусов, эвалов и чекпоинтов `save_v5_checkpoint` / `load_v5_checkpoint`.
   - [`scripts/inspect_phase_q.py`](scripts/inspect_phase_q.py) — read-only осмотр `.pt` (`--probe` через `StoreForwardDiagnostics`) и сводок `.json` без inline-скриптов.
   - [`scripts/experiment_velocity.py`](scripts/experiment_velocity.py) — `WSDLRSchedule` и плато-ветвление для `Skaling L-shape + WSD`.
@@ -32,7 +33,7 @@
 6. **Инварианты замороженных фаз (`BF16`, Woodbury `SPD`, `PackedLUT`, `AdamW(fused=True)`, `inference_mode(False)`, Phase K–P):** зафиксированы в [`references/phase-archive.md`](.agents/skills/calcite-phase-runner/references/phase-archive.md) и проверяются в `.git/hooks/pre-commit`.
 
 ## Core Verification Commands
-- **Пре-коммит и CI-гардрейл:** `python -X utf8 -u scripts/repo_guardrail.py` (`baselines.py` `0`-дифф, `ruff` + `calcite_v5` `F401/F841`, `anti_cheat >= 17`, `fast_kernels >= 5`, `lut_v31 >= 13`, `calcite_v5 >= 29`, `staged_size <= 50 MiB`, `AGENTS.md <= 24 KB`, лексический карантин отчётов).
+- **Пре-коммит и CI-гардрейл:** `python -X utf8 -u scripts/repo_guardrail.py` (`baselines.py` `0`-дифф, `ruff` + `calcite_v5`/`calcite_v7` `F401/F841`, `anti_cheat >= 17`, `fast_kernels >= 5`, `lut_v31 >= 13`, `calcite_v5 >= 29`, `calcite_v7 >= 80`, `staged_size <= 50 MiB`, `AGENTS.md <= 24 KB`, лексический карантин отчётов).
 - **Ядро `Calcite v7` (`GPU + CPU`):** `python -m pytest tests/test_calcite_v7.py -q`.
 - **Ядро `Calcite v5` (`GPU + CPU`):** `python -m pytest tests/test_calcite_v5.py -q`.
 - **Полный пакет `Zero-Cheat` + v3 CUDA/QAT (`Фазы A–K`):**

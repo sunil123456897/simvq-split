@@ -76,7 +76,6 @@ from scripts.phase_r.bench_phase_s_infer_speedup import (  # noqa: E402
     _set_all_fast_kernels,
 )
 from scripts.phase_r.run_phase_r_probe1_delta_product import (  # noqa: E402
-    PHASE_R_OUT_DIR,
     _compute_v7_32k_cache_info,
 )
 from scripts.phase_r.run_phase_r_s2_25m_showdown import (  # noqa: E402

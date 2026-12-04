@@ -3,11 +3,13 @@ Automated Repository Guardrail (`scripts/repo_guardrail.py`).
 
 Shared deterministic checks used by `.git/hooks/pre-commit`, CI, and phase validators:
 1. Zero diff on untouched `simvq_split/baselines.py` vs `HEAD`.
-2. Ruff syntax/fatal lint check (`E9,F63,F7,F82`) across core packages, tests, scripts,
-   and runners, plus dead-code lint (`F401,F841`) on active `Calcite v5` Phase Q modules.
+2. Ruff syntax/fatal lint check (`E9,F63,F7,F82`) across core packages (incl. `calcite_v7`),
+   tests, scripts, and runners, plus dead-code lint (`F401,F841`) on `Calcite v5` Phase Q
+   and active `Calcite v7` (`calcite_v7/`, `scripts/phase_r`, `scripts/phase_u`, CLI, tests).
 3. Zero-Cheat `pytest tests/test_anti_cheat.py -q` (>= 17 laws), v3 CUDA/QAT
-   `tests/test_fast_calcite_scans.py -q`, CPU-fast LUT/v3.1 suites, and CPU-fast
-   `tests/test_calcite_v5.py -q` (`>= 29 passed`, `CUDA_VISIBLE_DEVICES="-1"`).
+   `tests/test_fast_calcite_scans.py -q`, CPU-fast LUT/v3.1 suites, CPU-fast
+   `tests/test_calcite_v5.py -q` (`>= 29 passed`), and CPU-fast `Calcite v7` + Phase T0/T/U + CLI
+   suites (`>= 80 passed`, `CUDA_VISIBLE_DEVICES="-1"`).
 4. `AGENTS.md` size cap (`<= 24,000 B`, prevents silent context truncation).
 5. UTF-8 (no BOM / U+FFFD) and Russian lexical quarantine across repository Markdown docs.
 6. Size gate rejecting any newly staged Git files (`> 50 MiB`).
@@ -25,6 +27,7 @@ RUFF_TARGETS = (
     "simvq_split",
     "calcite_v2",
     "calcite_v5",
+    "calcite_v7",
     "kernels",
     "tests",
     "scripts",
@@ -50,6 +53,18 @@ PHASE_Q_STRICT_RUFF_TARGETS = (
     "benchmarks/phase_q_paraphrase_probe.py",
     "benchmarks/phase_q_icl_probe.py",
     "scripts/inspect_phase_q.py",
+)
+
+V7_STRICT_RUFF_TARGETS = (
+    "calcite_v7",
+    "scripts/phase_r",
+    "scripts/phase_u",
+    "scripts/infer_calcite_v7.py",
+    "tests/test_calcite_v7.py",
+    "tests/test_phase_t_pretrain.py",
+    "tests/test_phase_t0_gstack.py",
+    "tests/test_phase_u_v7_system2.py",
+    "tests/test_infer_calcite_v7.py",
 )
 
 FORBIDDEN_PHRASES = (
@@ -147,7 +162,11 @@ def check_ruff_lint(root: Path) -> None:
         detail = (res.stdout + "\n" + res.stderr).strip()
         raise AssertionError(f"Ruff fatal lint check failed!\n{detail}")
 
-    strict_targets = [t for t in PHASE_Q_STRICT_RUFF_TARGETS if (root / t).exists()]
+    strict_targets = [
+        t
+        for t in (*PHASE_Q_STRICT_RUFF_TARGETS, *V7_STRICT_RUFF_TARGETS)
+        if (root / t).exists()
+    ]
     if strict_targets:
         res_strict = subprocess.run(
             [
@@ -165,7 +184,9 @@ def check_ruff_lint(root: Path) -> None:
         )
         if res_strict.returncode != 0:
             detail = (res_strict.stdout + "\n" + res_strict.stderr).strip()
-            raise AssertionError(f"Phase Q strict ruff check (incl. F401,F841) failed!\n{detail}")
+            raise AssertionError(
+                f"Phase Q / Calcite v7 strict ruff check (incl. F401,F841) failed!\n{detail}"
+            )
 
 
 def check_anti_cheat_pytest(root: Path) -> str:
@@ -281,6 +302,36 @@ def check_calcite_v5_pytest(root: Path, min_passed: int = 29) -> str:
     return res.stdout.strip()
 
 
+def check_calcite_v7_pytest(root: Path, min_passed: int = 80) -> str:
+    """Run CPU-fast `Calcite v7` core + Phase T0/T/U + CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
+    candidates = (
+        root / "tests" / "test_calcite_v7.py",
+        root / "tests" / "test_phase_t_pretrain.py",
+        root / "tests" / "test_phase_t0_gstack.py",
+        root / "tests" / "test_phase_u_v7_system2.py",
+        root / "tests" / "test_infer_calcite_v7.py",
+    )
+    paths = [str(p) for p in candidates if p.exists()]
+    if not paths:
+        return "skipped (not present)"
+    env = dict(os.environ)
+    env["CUDA_VISIBLE_DEVICES"] = "-1"
+    res = subprocess.run(
+        [sys.executable, "-m", "pytest", *paths, "-q"],
+        cwd=str(root),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    m = re.search(r"(\d+)\s+passed", res.stdout)
+    if res.returncode != 0 or m is None or int(m.group(1)) < min_passed or "failed" in res.stdout:
+        detail = (res.stdout + "\n" + res.stderr).strip()
+        raise AssertionError(
+            f"Calcite v7 CPU pytest suite (>= {min_passed} passed) failed!\n{detail}"
+        )
+    return res.stdout.strip()
+
+
 def check_no_large_staged_files(root: Path, max_bytes: int = MAX_STAGED_FILE_BYTES) -> int:
     """Reject newly added/modified staged Git files larger than `max_bytes` (default 50 MiB)."""
     res = subprocess.run(
@@ -312,7 +363,7 @@ def main() -> int:
     check_baselines_untouched(root)
     print("OK baselines: 0-byte diff vs HEAD", flush=True)
     check_ruff_lint(root)
-    print("OK ruff: fatal + Phase Q strict clean", flush=True)
+    print("OK ruff: fatal + Phase Q & v7 strict clean", flush=True)
     pytest_out = check_anti_cheat_pytest(root)
     print(f"OK pytest: {pytest_out.splitlines()[-1]}", flush=True)
     fk_out = check_fast_kernels_pytest(root)
@@ -321,6 +372,8 @@ def main() -> int:
     print(f"OK lut_v31: {v31_out.splitlines()[-1]}", flush=True)
     v5_out = check_calcite_v5_pytest(root)
     print(f"OK calcite_v5: {v5_out.splitlines()[-1]}", flush=True)
+    v7_out = check_calcite_v7_pytest(root)
+    print(f"OK calcite_v7: {v7_out.splitlines()[-1]}", flush=True)
     n_staged = check_no_large_staged_files(root)
     print(f"OK staged_size: {n_staged} staged files <= 50 MiB", flush=True)
     agents_b = check_agents_md_size(root)

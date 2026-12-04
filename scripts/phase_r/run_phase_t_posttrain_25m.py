@@ -83,7 +83,6 @@ from scripts.phase_r.run_phase_r_probe1_delta_product import (  # noqa: E402
 )
 from scripts.phase_r.run_phase_r_probe5_2bit_qat import _build_adamw_for_v7  # noqa: E402
 from scripts.phase_r.run_phase_t0_pretrain_velocity import (  # noqa: E402
-    MAX_VRAM_MB,
     _amp_ctx,
     _cfg_from_dict,
     _check_vram_mb,

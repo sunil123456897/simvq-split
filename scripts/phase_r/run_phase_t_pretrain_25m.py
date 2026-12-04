@@ -50,7 +50,6 @@ from benchmarks.phase_q_common import (  # noqa: E402
 from calcite_v7 import (  # noqa: E402
     CalciteV7Config,
     CalciteV7LM,
-    build_calcite_v7_r4_config,
 )
 from scripts.muon_opt import MuonAdamWHybrid  # noqa: E402
 from scripts.phase_r.compile_v7 import (  # noqa: E402

@@ -65,7 +65,6 @@ from experiments.uebr_system2.uebr_graph_solver import (  # noqa: E402
 )
 from run_phase_j_uebr_benchmark import (  # noqa: E402
     ASDIV_PATH,
-    GSM8K_TRAIN_PATH,
     MULTIARITH_PATH,
     SVAMP_PATH,
     _load_gsm8k_train_splits,
