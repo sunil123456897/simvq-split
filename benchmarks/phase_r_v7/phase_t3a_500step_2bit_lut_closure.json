@@ -1,0 +1,80 @@
+{
+  "phase": "Phase_T3A_S2_25M_2Bit_LUT_Closure",
+  "smoke": false,
+  "teacher_ckpt": "benchmarks\\phase_r_v7\\phase_t_s2_25m_ep2_bf16.pt",
+  "packed_ckpt": "E:\\\u044d\u043a\u0441\u043f\u0435\u0440\u0438\u043c\u0435\u043d\u0442\u044b\\\u041d\u043e\u0432\u0430\u044f \u043d\u0435\u0439\u0440\u043e\u043d\u043a\u0430\\checkpoints\\calcite_v7_s2_25m_ep2_2bit_lut.pt",
+  "packed_ckpt_mb": 11.52,
+  "footprint": {
+    "num_lut_layers": 53,
+    "packed_weights_count": 23511040,
+    "packed_u8_bytes": 5877760,
+    "packed_u8_kb": 5740.0,
+    "scales_fp16_bytes": 1469440,
+    "scales_fp16_kb": 1435.0,
+    "fp16_other_bytes": 1136456,
+    "fp16_other_kb": 1109.82,
+    "total_lut_kb": 8284.82,
+    "orig_fp32_matrix_kb": 91840.0,
+    "matrix_compression_vs_fp32": 16.0,
+    "effective_matrix_compression_with_scales": 12.8
+  },
+  "qat_layers": 53,
+  "protected_fp16_layers": 54,
+  "steps": 500,
+  "train_sec": 351.67,
+  "peak_alloc_mb": 4115.14,
+  "lut_max_err": 9.5367431640625e-06,
+  "lut_argmax_pct": 100.0,
+  "disk_roundtrip_err": 0.0,
+  "val_bpb_384": 1.612,
+  "ow6_bpb": 1.9165,
+  "extrap": {
+    "bpb_L512": 1.612,
+    "bpb_L2048": 1.5733,
+    "bpb_L2048_head": 1.6619,
+    "bpb_L2048_tail": 1.5436,
+    "extrap_delta_bpb": -0.0387,
+    "tail_minus_head_bpb": -0.1182
+  },
+  "store_diag": {
+    "finite_logits": true,
+    "g_copy_mean": 0.06363,
+    "c_hit_mean": 0.26393,
+    "store_alive": true
+  },
+  "s_infer_live": {
+    "state_32k_kb": 311.45,
+    "gpu_cuda_graph_ring512": {
+      "bytes_per_sec": 117.51,
+      "ms_per_byte": 8.5097,
+      "n_bytes": 256,
+      "prompt_len": 2400,
+      "store_n_fill": 512,
+      "repeats": 3
+    },
+    "cpu_avx512_t1_ring512": {
+      "bytes_per_sec": 307.0,
+      "ms_per_byte": 3.2574,
+      "n_bytes": 128,
+      "prompt_len": 2400,
+      "store_n_fill": 498,
+      "repeats": 2
+    }
+  },
+  "ce_history": {
+    "1": 1.9027,
+    "100": 1.2395,
+    "200": 1.1215,
+    "300": 1.0832,
+    "400": 1.1068,
+    "500": 1.0806
+  },
+  "kd_history": {
+    "1": 1.6689,
+    "100": 0.4993,
+    "200": 0.3426,
+    "300": 0.294,
+    "400": 0.2792,
+    "500": 0.2763
+  }
+}
