@@ -59,6 +59,7 @@ V7_STRICT_RUFF_TARGETS = (
     "calcite_v7",
     "scripts/phase_r",
     "scripts/phase_u",
+    "scripts/scale_v7",
     "scripts/infer_calcite_v7.py",
     "scripts/calcite_v7_dual_system.py",
     "tests/test_calcite_v7.py",
@@ -67,6 +68,7 @@ V7_STRICT_RUFF_TARGETS = (
     "tests/test_phase_u_v7_system2.py",
     "tests/test_phase_u_plus_and_dual_system.py",
     "tests/test_infer_calcite_v7.py",
+    "tests/test_scale_v7.py",
 )
 
 FORBIDDEN_PHRASES = (
@@ -304,8 +306,8 @@ def check_calcite_v5_pytest(root: Path, min_passed: int = 29) -> str:
     return res.stdout.strip()
 
 
-def check_calcite_v7_pytest(root: Path, min_passed: int = 84) -> str:
-    """Run CPU-fast `Calcite v7` core + Phase T0/T/U/U+ + Dual-System CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
+def check_calcite_v7_pytest(root: Path, min_passed: int = 91) -> str:
+    """Run CPU-fast `Calcite v7` core + Phase T0/T/U/U+/V + Dual-System CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
     candidates = (
         root / "tests" / "test_calcite_v7.py",
         root / "tests" / "test_phase_t_pretrain.py",
@@ -313,6 +315,7 @@ def check_calcite_v7_pytest(root: Path, min_passed: int = 84) -> str:
         root / "tests" / "test_phase_u_v7_system2.py",
         root / "tests" / "test_phase_u_plus_and_dual_system.py",
         root / "tests" / "test_infer_calcite_v7.py",
+        root / "tests" / "test_scale_v7.py",
     )
     paths = [str(p) for p in candidates if p.exists()]
     if not paths:

@@ -39,11 +39,12 @@
 ├── checkpoints/              # 16 флагманских 2-bit LUT чекпоинтов (вкл. calcite_v7_s2_25m_ep2_2bit_lut.pt)
 ├── docs/
 │   ├── HISTORY.md            # Полная хроника и сводные таблицы Фаз A–N
-│   ├── reports/              # 17 отчётов Фаз A–U и архитектурный чертёж v5
+│   ├── reports/              # 18 отчётов Фаз A–V и архитектурный чертёж v5
 │   └── legacy/               # Исторические отчёты v1–v28 (вкл. корпус v1_v21 для OW6)
 ├── scripts/                  # CLI и утилиты (infer_calcite_v7.py, repo_guardrail.py, inspect_phase_q.py, muon_opt.py, experiment_velocity.py)
 │   ├── phase_r/              # Раннеры и бенчмарки Фаз R / S-Train / R-4 / S-Infer / T0 / T / W2
-│   ├── phase_u/              # Раннер Фазы U (UEBR System-2)
+│   ├── scale_v7/             # Кластерный стек Фазы V (DDP, ZeRO-1 Muon, Sharded Stream, VRAM Checkpointing, QAT Decider)
+│   ├── phase_u/              # Раннеры Фаз U / U+ (UEBR System-2)
 │   ├── phase_q/              # Замороженные раннеры Фазы Q
 │   ├── phases_l_p/           # Раннеры завершённых Фаз L–P
 │   └── validators/           # 9 автономных QA-валидаторов Фаз A–K
@@ -79,6 +80,6 @@ python -X utf8 -u scripts/inspect_phase_q.py json benchmarks/phase_q_v5/stage3_2
 
 ## Документация
 
-- **Отчёты `Calcite v7`:** [`docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md`](docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md), [`docs/reports/Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md), [`docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md), [`docs/reports/Phase_R_Calcite_v7_Report.md`](docs/reports/Phase_R_Calcite_v7_Report.md).
+- **Отчёты `Calcite v7`:** [`docs/reports/Phase_V_Scale_Ready_Report.md`](docs/reports/Phase_V_Scale_Ready_Report.md), [`docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md`](docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md), [`docs/reports/Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md), [`docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md), [`docs/reports/Phase_R_Calcite_v7_Report.md`](docs/reports/Phase_R_Calcite_v7_Report.md).
 - **Архивные поколения и чертёж:** [`docs/reports/Phase_Q_Calcite_v5_Report.md`](docs/reports/Phase_Q_Calcite_v5_Report.md), [`docs/reports/Phase_P_Calcite_v4_Report.md`](docs/reports/Phase_P_Calcite_v4_Report.md), [`docs/reports/Post_Transformer_Architecture_v5_Blueprint.md`](docs/reports/Post_Transformer_Architecture_v5_Blueprint.md), [`docs/HISTORY.md`](docs/HISTORY.md).
 - **Инженерные контракты и ревью:** [`AGENTS.md`](AGENTS.md) и [`CODING_STANDARDS.md`](CODING_STANDARDS.md).

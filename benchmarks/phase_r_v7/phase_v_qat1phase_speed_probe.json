@@ -1,0 +1,57 @@
+{
+  "steps": 20,
+  "ckpt_mode": "none",
+  "use_compile": true,
+  "3L_store_off": {
+    "splits": [
+      32,
+      32
+    ],
+    "qat_layers": 32,
+    "fp16_layers": 18,
+    "compile_info": {
+      "compiled_attnres": 6,
+      "compiled_dp": 3,
+      "compiled_mlps": 3,
+      "compiled_chunker": 3,
+      "compiled_store_head": 0,
+      "ckpt_mode": "none",
+      "is_qat": true,
+      "compile_qat": true
+    },
+    "ckpt_info": {
+      "checkpointed_mlps": 0,
+      "checkpointed_dp_layers": 0
+    },
+    "ms_per_step": 135.99,
+    "throughput_mb_per_hr": 867.47,
+    "peak_alloc_mb": 2144.7
+  },
+  "6L_store_on": {
+    "splits": [
+      32,
+      16,
+      16
+    ],
+    "qat_layers": 53,
+    "fp16_layers": 54,
+    "compile_info": {
+      "compiled_attnres": 12,
+      "compiled_dp": 6,
+      "compiled_mlps": 6,
+      "compiled_chunker": 3,
+      "compiled_store_head": 2,
+      "ckpt_mode": "none",
+      "is_qat": true,
+      "compile_qat": true
+    },
+    "ckpt_info": {
+      "checkpointed_mlps": 0,
+      "checkpointed_dp_layers": 0
+    },
+    "ms_per_step": 296.21,
+    "throughput_mb_per_hr": 398.24,
+    "peak_alloc_mb": 3117.5
+  },
+  "est_2epoch_train_min": 167.3
+}

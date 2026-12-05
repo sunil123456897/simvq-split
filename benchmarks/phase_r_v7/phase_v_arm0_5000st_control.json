@@ -1,0 +1,175 @@
+{
+  "phase": "V_4A_arm0_control",
+  "smoke": false,
+  "steps": 5000,
+  "lr_peak": 0.0005,
+  "lr_min": 1e-05,
+  "kd_alpha": 0.5,
+  "beta_hid": 0.0,
+  "train_sec": 1944.07,
+  "ms_per_step": 388.81,
+  "peak_alloc_mb": 3595.9,
+  "step1_digest": "e07db4925d8b3d10716cec4f",
+  "last_digest": "0e445e983b9ae206abfeb40a",
+  "val_bpb_384": 1.512,
+  "delta_vs_t3a_bpb": -0.0238,
+  "delta_vs_bf16_bpb": 0.1107,
+  "ow6_bpb": 1.7803,
+  "ow6_mid_utf8_pct": 0.0,
+  "extrap": {
+    "bpb_L512": 1.512,
+    "bpb_L2048": 1.4715,
+    "bpb_L2048_head": 1.5574,
+    "bpb_L2048_tail": 1.4451,
+    "extrap_delta_bpb": -0.0405,
+    "tail_minus_head_bpb": -0.1124
+  },
+  "store_diag": {
+    "finite_logits": true,
+    "g_copy_mean": 0.05966,
+    "c_hit_mean": 0.28253,
+    "store_alive": true
+  },
+  "lut_max_err": 9.5367431640625e-06,
+  "lut_argmax_pct": 100.0,
+  "disk_roundtrip_err": 0.0,
+  "ckpt_bytes": 12081681,
+  "footprint": {
+    "num_lut_layers": 53,
+    "packed_weights_count": 23511040,
+    "packed_u8_bytes": 5877760,
+    "packed_u8_kb": 5740.0,
+    "scales_fp16_bytes": 1469440,
+    "scales_fp16_kb": 1435.0,
+    "fp16_other_bytes": 1136456,
+    "fp16_other_kb": 1109.82,
+    "total_lut_kb": 8284.82,
+    "orig_fp32_matrix_kb": 91840.0,
+    "matrix_compression_vs_fp32": 16.0,
+    "effective_matrix_compression_with_scales": 12.8
+  },
+  "milestone_val_qat": {
+    "1000": 1.5794,
+    "2000": 1.576,
+    "3500": 1.5734,
+    "5000": 1.5122
+  },
+  "ce_history": {
+    "1": 1.8226,
+    "100": 1.175,
+    "500": 1.0237,
+    "1000": 1.0691,
+    "2000": 1.0675,
+    "3500": 1.021,
+    "5000": 1.0301
+  },
+  "kd_history": {
+    "1": 1.717,
+    "100": 0.4628,
+    "500": 0.2285,
+    "1000": 0.2148,
+    "2000": 0.2022,
+    "3500": 0.2106,
+    "5000": 0.1418
+  },
+  "closure_eval": {
+    "val_bpb_512": 1.4877,
+    "long_context": {
+      "L_2048": {
+        "bpb": 1.7109,
+        "head_bpb": 1.7655,
+        "tail_bpb": 1.6536,
+        "tail_minus_head": -0.1119
+      },
+      "L_8192": {
+        "bpb": 1.4439,
+        "head_bpb": 1.4858,
+        "tail_bpb": 1.4811,
+        "tail_minus_head": -0.0047
+      },
+      "L_32768": {
+        "bpb": 1.283,
+        "head_bpb": 1.1696,
+        "tail_bpb": 1.0384,
+        "tail_minus_head": -0.1312
+      }
+    },
+    "external": {
+      "arc_easy": {
+        "task": "ARC-Easy",
+        "hf_repo": "allenai/ai2_arc:ARC-Easy",
+        "split": "test",
+        "run_store": true,
+        "n_eval": 2376,
+        "n_total": 2376,
+        "chance_pct": 25.02,
+        "acc_norm_pct": 30.68,
+        "acc_norm_ci95": [
+          28.86,
+          32.57
+        ],
+        "acc_raw_pct": 31.23,
+        "acc_raw_ci95": [
+          29.4,
+          33.12
+        ],
+        "elapsed_sec": 164.64
+      },
+      "piqa": {
+        "task": "PIQA",
+        "hf_repo": "baber/piqa",
+        "split": "validation",
+        "run_store": true,
+        "n_eval": 1838,
+        "n_total": 1838,
+        "chance_pct": 50.0,
+        "acc_norm_pct": 52.01,
+        "acc_norm_ci95": [
+          49.73,
+          54.29
+        ],
+        "acc_raw_pct": 53.7,
+        "acc_raw_ci95": [
+          51.41,
+          55.97
+        ],
+        "elapsed_sec": 65.73
+      },
+      "lambada_openai": {
+        "task": "LAMBADA-OpenAI",
+        "hf_repo": "EleutherAI/lambada_openai:en",
+        "split": "test",
+        "n_eval": 500,
+        "n_total": 5153,
+        "exact_match_pct": 3.4,
+        "exact_match_ci95": [
+          2.13,
+          5.38
+        ],
+        "target_bpb": 1.9861,
+        "word_ppl": 10707.38,
+        "elapsed_sec": 19.3
+      }
+    },
+    "s_infer_live": {
+      "state_32k_kb": 311.45,
+      "gpu_cuda_graph_ring512": {
+        "bytes_per_sec": 2484.68,
+        "ms_per_byte": 0.4025,
+        "n_bytes": 256,
+        "prompt_len": 2400,
+        "store_n_fill": 512,
+        "repeats": 3
+      },
+      "cpu_avx512_t1_ring512": {
+        "bytes_per_sec": 877.39,
+        "ms_per_byte": 1.1411,
+        "n_bytes": 128,
+        "prompt_len": 2400,
+        "store_n_fill": 498,
+        "repeats": 2
+      }
+    }
+  },
+  "out_ckpt": "E:\\\u044d\u043a\u0441\u043f\u0435\u0440\u0438\u043c\u0435\u043d\u0442\u044b\\\u041d\u043e\u0432\u0430\u044f \u043d\u0435\u0439\u0440\u043e\u043d\u043a\u0430\\benchmarks\\phase_r_v7\\phase_v_arm0_5000st_2bit_lut.pt"
+}

@@ -1,0 +1,234 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060",
+  "s3_85m_vram_benchmark": {
+    "none": {
+      "splits": [
+        24,
+        24,
+        16
+      ],
+      "ms_per_step": 818.94,
+      "peak_alloc_mb": 6040.7,
+      "compile_info": {
+        "compiled_attnres": 16,
+        "compiled_dp": 8,
+        "compiled_mlps": 8,
+        "compiled_chunker": 3,
+        "compiled_store_head": 2,
+        "ckpt_mode": "none",
+        "is_qat": false
+      },
+      "ckpt_info": {
+        "checkpointed_mlps": 0,
+        "checkpointed_dp_layers": 0
+      }
+    },
+    "mlp": {
+      "splits": [
+        24,
+        24,
+        16
+      ],
+      "ms_per_step": 792.25,
+      "peak_alloc_mb": 5571.1,
+      "compile_info": {
+        "compiled_attnres": 16,
+        "compiled_dp": 8,
+        "compiled_mlps": 0,
+        "compiled_chunker": 3,
+        "compiled_store_head": 2,
+        "ckpt_mode": "mlp",
+        "is_qat": false
+      },
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 0
+      }
+    },
+    "full": {
+      "splits": [
+        24,
+        24,
+        16
+      ],
+      "ms_per_step": 849.08,
+      "peak_alloc_mb": 4614.9,
+      "compile_info": {
+        "compiled_attnres": 16,
+        "compiled_dp": 0,
+        "compiled_mlps": 0,
+        "compiled_chunker": 3,
+        "compiled_store_head": 2,
+        "ckpt_mode": "full",
+        "is_qat": false
+      },
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 8
+      }
+    }
+  },
+  "coord_check_50st": {
+    "S1_5M": {
+      "params": 5824926,
+      "ram_32k_kb": 212.69,
+      "base_lr": 0.0018,
+      "weight_decay": 0.04,
+      "ckpt_info": {
+        "checkpointed_mlps": 4,
+        "checkpointed_dp_layers": 0
+      },
+      "peak_alloc_mb": 3213.1,
+      "all_finite": true,
+      "trajectory": [
+        {
+          "step": 1,
+          "ce": 4.7791,
+          "grad_norm": 4.5453,
+          "h_rms": 1.0
+        },
+        {
+          "step": 10,
+          "ce": 3.3627,
+          "grad_norm": 0.9139,
+          "h_rms": 1.0038
+        },
+        {
+          "step": 25,
+          "ce": 2.2773,
+          "grad_norm": 0.6556,
+          "h_rms": 1.0259
+        },
+        {
+          "step": 50,
+          "ce": 1.8346,
+          "grad_norm": 0.4069,
+          "h_rms": 1.0556
+        }
+      ]
+    },
+    "S2_25M": {
+      "params": 24079268,
+      "ram_32k_kb": 311.45,
+      "base_lr": 0.0012,
+      "weight_decay": 0.04,
+      "ckpt_info": {
+        "checkpointed_mlps": 6,
+        "checkpointed_dp_layers": 0
+      },
+      "peak_alloc_mb": 4450.9,
+      "all_finite": true,
+      "trajectory": [
+        {
+          "step": 1,
+          "ce": 4.7939,
+          "grad_norm": 4.1503,
+          "h_rms": 1.0
+        },
+        {
+          "step": 10,
+          "ce": 3.151,
+          "grad_norm": 0.8482,
+          "h_rms": 1.0021
+        },
+        {
+          "step": 25,
+          "ce": 2.155,
+          "grad_norm": 0.695,
+          "h_rms": 1.0155
+        },
+        {
+          "step": 50,
+          "ce": 1.7538,
+          "grad_norm": 0.4298,
+          "h_rms": 1.0324
+        }
+      ]
+    },
+    "S3_85M": {
+      "params": 85473802,
+      "ram_32k_kb": 525.21,
+      "base_lr": 0.0008,
+      "weight_decay": 0.05,
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 0
+      },
+      "peak_alloc_mb": 7458.2,
+      "all_finite": true,
+      "trajectory": [
+        {
+          "step": 1,
+          "ce": 4.8178,
+          "grad_norm": 5.4167,
+          "h_rms": 1.0
+        },
+        {
+          "step": 10,
+          "ce": 2.9924,
+          "grad_norm": 0.9728,
+          "h_rms": 1.0012
+        },
+        {
+          "step": 25,
+          "ce": 2.1064,
+          "grad_norm": 0.8757,
+          "h_rms": 1.007
+        },
+        {
+          "step": 50,
+          "ce": 1.6997,
+          "grad_norm": 0.5181,
+          "h_rms": 1.0129
+        }
+      ]
+    }
+  },
+  "s3_85m_vram_benchmark_split16_8": {
+    "none": {
+      "splits": [
+        16,
+        16,
+        16,
+        8,
+        8
+      ],
+      "ms_per_step": 610.34,
+      "peak_alloc_mb": 4171.7,
+      "ckpt_info": {
+        "checkpointed_mlps": 0,
+        "checkpointed_dp_layers": 0
+      }
+    },
+    "mlp": {
+      "splits": [
+        16,
+        16,
+        16,
+        8,
+        8
+      ],
+      "ms_per_step": 630.47,
+      "peak_alloc_mb": 3932.7,
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 0
+      }
+    },
+    "full": {
+      "splits": [
+        16,
+        16,
+        16,
+        8,
+        8
+      ],
+      "ms_per_step": 908.71,
+      "peak_alloc_mb": 3414.3,
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 8
+      }
+    }
+  }
+}
