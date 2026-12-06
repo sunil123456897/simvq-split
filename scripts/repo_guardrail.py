@@ -306,8 +306,8 @@ def check_calcite_v5_pytest(root: Path, min_passed: int = 29) -> str:
     return res.stdout.strip()
 
 
-def check_calcite_v7_pytest(root: Path, min_passed: int = 91) -> str:
-    """Run CPU-fast `Calcite v7` core + Phase T0/T/U/U+/V + Dual-System CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
+def check_calcite_v7_pytest(root: Path, min_passed: int = 94) -> str:
+    """Run CPU-fast `Calcite v7` core + Phase T0/T/U/U+/V/W + Dual-System CLI pytest suite (`CUDA_VISIBLE_DEVICES='-1'`)."""
     candidates = (
         root / "tests" / "test_calcite_v7.py",
         root / "tests" / "test_phase_t_pretrain.py",

@@ -1,0 +1,125 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060",
+  "probes": {
+    "4L_mlp_16_16_16_8_8": {
+      "name": "4L_mlp_16_16_16_8_8",
+      "half_depth": true,
+      "ckpt_mode": "mlp",
+      "splits": [
+        16,
+        16,
+        16,
+        8,
+        8
+      ],
+      "steps": 30,
+      "ms_per_step": 324.6,
+      "mb_per_hour": 363.42,
+      "peak_train_mb": 1873.9,
+      "peak_after_eval_mb": 1873.9,
+      "last_ce": 1.8712,
+      "val384_probe": 2.9195,
+      "val_md384_probe": 2.8366,
+      "all_finite": true,
+      "compile_info": {
+        "compiled_attnres": 8,
+        "compiled_dp": 4,
+        "compiled_mlps": 0,
+        "compiled_chunker": 3,
+        "compiled_store_head": 0,
+        "ckpt_mode": "mlp",
+        "is_qat": false,
+        "compile_qat": true
+      },
+      "ckpt_info": {
+        "checkpointed_mlps": 4,
+        "checkpointed_dp_layers": 0
+      },
+      "steps_per_epoch": 61034
+    },
+    "8L_mlp_16_16_16_8_8": {
+      "name": "8L_mlp_16_16_16_8_8",
+      "half_depth": false,
+      "ckpt_mode": "mlp",
+      "splits": [
+        16,
+        16,
+        16,
+        8,
+        8
+      ],
+      "steps": 100,
+      "ms_per_step": 655.12,
+      "mb_per_hour": 180.07,
+      "peak_train_mb": 3949.5,
+      "peak_after_eval_mb": 3949.5,
+      "last_ce": 1.5294,
+      "val384_probe": 2.3792,
+      "val_md384_probe": 2.3158,
+      "all_finite": true,
+      "compile_info": {
+        "compiled_attnres": 16,
+        "compiled_dp": 8,
+        "compiled_mlps": 0,
+        "compiled_chunker": 3,
+        "compiled_store_head": 2,
+        "ckpt_mode": "mlp",
+        "is_qat": false,
+        "compile_qat": true
+      },
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 0
+      },
+      "steps_per_epoch": 61034
+    },
+    "8L_mlp_16_16_8_8_8_8": {
+      "name": "8L_mlp_16_16_8_8_8_8",
+      "half_depth": false,
+      "ckpt_mode": "mlp",
+      "splits": [
+        16,
+        16,
+        8,
+        8,
+        8,
+        8
+      ],
+      "steps": 100,
+      "ms_per_step": 688.77,
+      "mb_per_hour": 171.27,
+      "peak_train_mb": 3888.6,
+      "peak_after_eval_mb": 3888.6,
+      "last_ce": 1.5271,
+      "val384_probe": 2.3803,
+      "val_md384_probe": 2.3165,
+      "all_finite": true,
+      "compile_info": {
+        "compiled_attnres": 16,
+        "compiled_dp": 8,
+        "compiled_mlps": 0,
+        "compiled_chunker": 3,
+        "compiled_store_head": 2,
+        "ckpt_mode": "mlp",
+        "is_qat": false,
+        "compile_qat": true
+      },
+      "ckpt_info": {
+        "checkpointed_mlps": 8,
+        "checkpointed_dp_layers": 0
+      },
+      "steps_per_epoch": 61034
+    }
+  },
+  "winner": "8L_mlp_16_16_16_8_8",
+  "winner_ckpt_mode": "mlp",
+  "winner_splits": [
+    16,
+    16,
+    16,
+    8,
+    8
+  ],
+  "steps_per_epoch": 61034,
+  "est_1ep_hours": 9.71
+}

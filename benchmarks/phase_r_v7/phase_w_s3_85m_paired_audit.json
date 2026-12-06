@@ -1,0 +1,192 @@
+{
+  "phase": "Phase_W_S3_85M_Paired_McNemar_And_CLI_Audit",
+  "elapsed_sec": 271.33,
+  "paired_mcnemar": {
+    "hellaswag_1000_store_S3_BF16": {
+      "n": 1000,
+      "a_label": "S3_85M_BF16_store_on",
+      "b_label": "S3_85M_BF16_store_off",
+      "a_pct": 27.7,
+      "b_pct": 26.2,
+      "delta_a_minus_b_pp": 1.5,
+      "a_only_right": 54,
+      "b_only_right": 39,
+      "mcnemar_exact_p": 0.146177,
+      "significant_p05": false
+    },
+    "hellaswag_1000_store_S3_LUT": {
+      "n": 1000,
+      "a_label": "S3_85M_LUT_store_on",
+      "b_label": "S3_85M_LUT_store_off",
+      "a_pct": 27.9,
+      "b_pct": 25.3,
+      "delta_a_minus_b_pp": 2.6,
+      "a_only_right": 61,
+      "b_only_right": 35,
+      "mcnemar_exact_p": 0.010346,
+      "significant_p05": true
+    },
+    "piqa_1838_S3_vs_S2_BF16": {
+      "n": 1838,
+      "a_label": "S3_85M_BF16",
+      "b_label": "S2_25M_BF16",
+      "a_pct": 55.98,
+      "b_pct": 53.7,
+      "delta_a_minus_b_pp": 2.29,
+      "a_only_right": 185,
+      "b_only_right": 143,
+      "mcnemar_exact_p": 0.023437,
+      "significant_p05": true
+    },
+    "piqa_1838_S3_vs_S2_LUT": {
+      "n": 1838,
+      "a_label": "S3_85M_LUT",
+      "b_label": "S2_25M_LUT",
+      "a_pct": 55.6,
+      "b_pct": 52.5,
+      "delta_a_minus_b_pp": 3.1,
+      "a_only_right": 208,
+      "b_only_right": 151,
+      "mcnemar_exact_p": 0.003067,
+      "significant_p05": true
+    },
+    "hellaswag_1000_S3_vs_S2_BF16": {
+      "n": 1000,
+      "a_label": "S3_85M_BF16",
+      "b_label": "S2_25M_BF16",
+      "a_pct": 27.7,
+      "b_pct": 26.5,
+      "delta_a_minus_b_pp": 1.2,
+      "a_only_right": 74,
+      "b_only_right": 62,
+      "mcnemar_exact_p": 0.345593,
+      "significant_p05": false
+    },
+    "hellaswag_1000_S3_vs_S2_LUT": {
+      "n": 1000,
+      "a_label": "S3_85M_LUT",
+      "b_label": "S2_25M_LUT",
+      "a_pct": 27.9,
+      "b_pct": 27.3,
+      "delta_a_minus_b_pp": 0.6,
+      "a_only_right": 82,
+      "b_only_right": 76,
+      "mcnemar_exact_p": 0.690925,
+      "significant_p05": false
+    },
+    "lambada_500_S3_vs_S2_BF16": {
+      "n": 500,
+      "a_label": "S3_85M_BF16",
+      "b_label": "S2_25M_BF16",
+      "a_pct": 8.0,
+      "b_pct": 3.6,
+      "delta_a_minus_b_pp": 4.4,
+      "a_only_right": 27,
+      "b_only_right": 5,
+      "mcnemar_exact_p": 0.000113,
+      "significant_p05": true
+    },
+    "lambada_500_S3_vs_S2_LUT": {
+      "n": 500,
+      "a_label": "S3_85M_LUT",
+      "b_label": "S2_25M_LUT",
+      "a_pct": 7.6,
+      "b_pct": 3.4,
+      "delta_a_minus_b_pp": 4.2,
+      "a_only_right": 27,
+      "b_only_right": 6,
+      "mcnemar_exact_p": 0.000324,
+      "significant_p05": true
+    }
+  },
+  "cli_live_checks": {
+    "info_gpu": {
+      "ckpt_path": "checkpoints\\calcite_v7_s3_85m_md_2bit_lut.pt",
+      "ckpt_bytes": 33729440,
+      "device": "cuda",
+      "dtype": "float32",
+      "packed_2bit_lut": true,
+      "accelerated": true,
+      "cuda_graph": true,
+      "fast_stream_eligible": true,
+      "trunk_mode": "p4b_pure_dp",
+      "d_model": 768,
+      "n_layers": 8,
+      "n_params": 85473802,
+      "n_fp_params": 1227274,
+      "store_version": "v6",
+      "store_max_entries": 512,
+      "state_ram_kb": 674.83,
+      "formula_32k_kb": 674.83,
+      "footprint": {
+        "num_lut_layers": 67,
+        "packed_weights_count": 84246528,
+        "packed_u8_bytes": 21061632,
+        "packed_u8_kb": 20568.0,
+        "scales_fp16_bytes": 5265408,
+        "scales_fp16_kb": 5142.0,
+        "fp16_other_bytes": 2454548,
+        "fp16_other_kb": 2397.02,
+        "total_lut_kb": 28107.02,
+        "orig_fp32_matrix_kb": 329088.0,
+        "matrix_compression_vs_fp32": 16.0,
+        "effective_matrix_compression_with_scales": 12.8
+      },
+      "ckpt_meta": {
+        "phase": "Phase_W_Arm0_2Bit_LUT_KD",
+        "teacher_ckpt": "data_cache\\phase_w_s3_85m_run\\final.pt",
+        "steps": 3000,
+        "lr_peak": 0.0004,
+        "lr_min": 1e-05,
+        "kd_alpha": 0.5,
+        "kd_temp": 1.5,
+        "seed": 2026,
+        "footprint": {
+          "num_lut_layers": 67,
+          "packed_weights_count": 84246528,
+          "packed_u8_bytes": 21061632,
+          "packed_u8_kb": 20568.0,
+          "scales_fp16_bytes": 5265408,
+          "scales_fp16_kb": 5142.0,
+          "fp16_other_bytes": 2454548,
+          "fp16_other_kb": 2397.02,
+          "total_lut_kb": 28107.02,
+          "orig_fp32_matrix_kb": 329088.0,
+          "matrix_compression_vs_fp32": 16.0,
+          "effective_matrix_compression_with_scales": 12.8
+        },
+        "lut_max_err": 9.5367431640625e-06
+      }
+    },
+    "python_gpu": {
+      "runtime_state_ram_kb": 674.83,
+      "device": "cuda",
+      "generation": {
+        "prompt": "def binary_search(arr, target):",
+        "generated_text": "\n    \"\"\"\n    Create a binary search target for a target array.\n\n    Args:\n        arr (bool): Th",
+        "n_prompt_bytes": 31,
+        "n_gen_bytes": 96,
+        "prefill_ms": 10806.15,
+        "decode_ms": 57.73,
+        "bytes_per_sec": 1662.88,
+        "state_ram_bytes": 691026,
+        "store_n_fill": 24
+      }
+    },
+    "russian_cpu": {
+      "runtime_state_ram_kb": 674.83,
+      "device": "cpu",
+      "generation": {
+        "prompt": "\u041c\u043e\u0441\u043a\u0432\u0430 \u2014 \u0441\u0442\u043e\u043b\u0438\u0446\u0430 \u0420\u043e\u0441\u0441\u0438\u0438, \u0440\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u043d\u0430\u044f \u043d\u0430 \u0440\u0435\u043a\u0435",
+        "generated_text": " \u0432 \u043f\u043e\u043b\u0438\u0442\u0438\u0447\u0435\u0441\u043a\u043e\u043c \u043f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u0435 \u0438 \u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043b\u0435\u043d\u043d\u043e\u0439 \u043a \u043f\u043e\u043b\ufffd",
+        "n_prompt_bytes": 86,
+        "n_gen_bytes": 96,
+        "prefill_ms": 86.96,
+        "decode_ms": 128.36,
+        "bytes_per_sec": 747.87,
+        "state_ram_bytes": 691026,
+        "store_n_fill": 27
+      }
+    }
+  }
+}

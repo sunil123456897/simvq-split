@@ -13,7 +13,8 @@
 
 | Поколение | Масштаб / Веса | Ключевые метрики | Кэш состояния (`L = 32K`) | Отчёт |
 | :--- | :--- | :--- | :--- | :--- |
-| **`Calcite v7-Minimal`** (Фазы `R–T`, `2.0` эп. `53.3 B/p`) | `24.08M` `BF16` / **`8.09 MiB` `2-bit LUT`** | `Val384 1.4013` (`LUT 1.5358`), `OW6 1.6776`, `L32K 1.1816`, `ARC-E 32.49%`, `PIQA 53.65%`, `LAMBADA 3.60%` (`PPL 6,944`); `2,655 B/s` GPU / `1,038 B/s` CPU `AVX-512F` | **`311.45 KB`** `O(1)` (`1,841× < RoPE_25M`, `0` attention) | [`Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md) |
+| **`Calcite v7-Minimal S3_85M`** (Фаза `W`, `1.0` эп. `23.4 B/p`, `6` доменов) | `85.47M` `BF16` / **`27.45 MiB` `2-bit LUT`** (`32.17 MiB` `.pt`) | `ValMD384 1.3556` (`LUT 1.4201`), `OW6 1.5492` (`LUT 1.5806`), `L32K 1.2301`, `4-shot ICL 46.55%`, `LAMBADA 8.00%` (`PPL 1,462`), `PIQA 55.98%`, `HellaSwag 27.70%` (`LUT 27.90%`); `2,029 B/s` GPU / `667 B/s` CPU `AVX-512F` | **`525.21 KB`** `O(1)` (`2,246× < RoPE_85M`, `0` attention) | [`Phase_W_S3_85M_MultiDomain_Report.md`](docs/reports/Phase_W_S3_85M_MultiDomain_Report.md) |
+| **`Calcite v7-Minimal S2_25M`** (Фазы `R–T`, `2.0` эп. `53.3 B/p`) | `24.08M` `BF16` / **`8.09 MiB` `2-bit LUT`** | `Val384 1.4013` (`LUT 1.5358`), `OW6 1.6776`, `L32K 1.1816`, `ARC-E 32.49%`, `PIQA 53.65%`, `LAMBADA 3.60%` (`PPL 6,944`); `2,655 B/s` GPU / `1,038 B/s` CPU `AVX-512F` | **`311.45 KB`** `O(1)` (`1,841× < RoPE_25M`, `0` attention) | [`Phase_T_Calcite_v7_Pretrain_Report.md`](docs/reports/Phase_T_Calcite_v7_Pretrain_Report.md) |
 | **`Calcite v7 + UEBR / UEBR+ Dual-System`** (Фазы `U / U+`, `0` BPTT) | Поверх `8.09 MiB` `v7 LUT` | `GSM8K Test 13.57%` (`9.0×` к `Sys-1`), `BlindDev 18.72%`, `Stress 13.84%` (`BayesSoftUnion λ=1`, снят обвал `U1`), `MultiArith 47.67%`, `Calc-MAWPS 1/1` (`33.14%`, `unary 43.98%`); живой `--system2` CLI | `311.45 KB` + константный граф | [`Phase_U_Calcite_v7_System2_Report.md`](docs/reports/Phase_U_Calcite_v7_System2_Report.md), [`Phase_U_Plus_DualSystem_And_LUT_Report.md`](docs/reports/Phase_U_Plus_DualSystem_And_LUT_Report.md) |
 | **`Calcite v5 / DensePtr v3`** (Фаза `Q`, 1 фаза) | `24.0M` FP (парный турнир) | `S_5 100%`, `Paraphrase Ndl@512/1500 81.25% / 75.0%`, `OV@1500 81.25% / 12.5%`, `Val 2.1472`, `stream <= 1.91e-5` | **`565.3 KB`** `O(1)` (`1,014× < RoPE_25M`) | [`Phase_Q_Calcite_v5_Report.md`](docs/reports/Phase_Q_Calcite_v5_Report.md) |
 | **`Calcite v4`** (Фаза `P`, `2-bit LUT`) | `26.26M` / `9.59 MiB` LUT | `Val LUT 1.9688`, `OW6 LUT 1.7135`, `L32K LUT 1.5946`, `N32K 31.25%`, `304.7 B/s` CPU / `625.3 B/s` GPU | **`631.5 KB`** `O(1)` (`908× < RoPE_25M`) | [`Phase_P_Calcite_v4_Report.md`](docs/reports/Phase_P_Calcite_v4_Report.md) |
@@ -36,14 +37,14 @@
 │   ├── phase_u_v7/           # Метрики Фазы U (UEBR System-2 поверх Calcite v7 LUT)
 │   ├── phase_q_v5/           # Метрики Stage 0–3 Фазы Q
 │   └── phase_l_v2..o_p/      # Архивные метрики Фаз L–P
-├── checkpoints/              # 16 флагманских 2-bit LUT чекпоинтов (вкл. calcite_v7_s2_25m_ep2_2bit_lut.pt)
+├── checkpoints/              # 17 флагманских 2-bit LUT чекпоинтов (вкл. calcite_v7_s2_25m_ep2_2bit_lut.pt и calcite_v7_s3_85m_md_2bit_lut.pt)
 ├── docs/
 │   ├── HISTORY.md            # Полная хроника и сводные таблицы Фаз A–N
-│   ├── reports/              # 18 отчётов Фаз A–V и архитектурный чертёж v5
+│   ├── reports/              # 19 отчётов Фаз A–W и архитектурный чертёж v5
 │   └── legacy/               # Исторические отчёты v1–v28 (вкл. корпус v1_v21 для OW6)
 ├── scripts/                  # CLI и утилиты (infer_calcite_v7.py, repo_guardrail.py, inspect_phase_q.py, muon_opt.py, experiment_velocity.py)
 │   ├── phase_r/              # Раннеры и бенчмарки Фаз R / S-Train / R-4 / S-Infer / T0 / T / W2
-│   ├── scale_v7/             # Кластерный стек Фазы V (DDP, ZeRO-1 Muon, Sharded Stream, VRAM Checkpointing, QAT Decider)
+│   ├── scale_v7/             # Кластерный и многодоменный стек Фаз V–W (DDP, ZeRO-1 Muon, Sharded Stream, VRAM Checkpointing, S3_85M Arm0 KD)
 │   ├── phase_u/              # Раннеры Фаз U / U+ (UEBR System-2)
 │   ├── phase_q/              # Замороженные раннеры Фазы Q
 │   ├── phases_l_p/           # Раннеры завершённых Фаз L–P

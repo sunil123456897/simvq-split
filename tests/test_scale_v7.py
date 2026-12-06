@@ -544,3 +544,210 @@ def test_train_v7_scale_kill_resume_smoke(tmp_path: Path) -> None:
         assert torch.isfinite(v_c).all(), f"Non-finite weight {k}"
         diff = float((v_c - blob_r["state_dict"][k]).abs().max().item())
         assert diff < 1e-5, f"Kill/resume weight mismatch on {k}: {diff:.3e}"
+
+
+def test_multidomain_corpus_scrubber_and_utf8_isolation(tmp_path: Path) -> None:
+    from scripts.scale_v7.build_multidomain_corpus import (
+        _concatenate_u16_files,
+        build_domain_from_iterable,
+        extract_fingerprints,
+        is_contaminated,
+        validate_multidomain_corpus,
+    )
+
+    secret_eval_doc = (
+        "Question: What is the atomic number of carbon in standard periodic tables used by chemists worldwide? "
+        "Answer: Exactly six protons in the nucleus uniquely define every carbon atom."
+    )
+    blocklist = set(extract_fingerprints(secret_eval_doc))
+    assert len(blocklist) >= 1
+    assert is_contaminated(secret_eval_doc.upper(), blocklist)
+    assert not is_contaminated("Clean unrelated engineering paragraph about delta product networks." * 3, blocklist)
+
+    # First doc goes into val (and must then be scrubbed if repeated in train!)
+    val_doc = "Уникальный проверочный документ на русском языке с эмодзи 🚀 и текстом! " * 4
+    clean_docs = [
+        f"Clean Python doc #{i}: def compute_norm_{i}(x):\n    return sum(v * v for v in x) + {i}\n" * 4
+        for i in range(25)
+    ]
+    zh_docs = [f"第{i}段中文测试文本，用于验证多字节UTF-8边界零破坏和去重逻辑。" * 5 for i in range(12)]
+    stream_docs = [
+        val_doc,
+        secret_eval_doc,  # must be scrubbed!
+        val_doc,  # duplicate of val_doc -> must NEVER enter train!
+        f"Prefix text. {secret_eval_doc} Suffix text.",  # contaminated substring -> scrubbed!
+        *clean_docs,
+        *zh_docs,
+    ]
+
+    meta = build_domain_from_iterable(
+        "mix_test",
+        stream_docs,
+        out_dir=tmp_path,
+        target_train_tokens=8000,
+        target_val_tokens=500,
+        blocklist=blocklist,
+        shard_tokens=3000,
+        is_code=False,
+        source_label="unit_test",
+    )
+    assert meta["scrubbed_docs"] >= 2, f"Expected >=2 scrubbed docs, got {meta['scrubbed_docs']}"
+    assert meta["val_tokens"] >= 500
+    assert meta["train_tokens"] >= 8000
+
+    merged_m = merge_domain_manifests([meta["manifest_path"]], tmp_path / "manifest.json")
+    val_merged = tmp_path / "val_multidomain.u16.bin"
+    _concatenate_u16_files([Path(meta["val_path"])], val_merged)
+    chk = validate_multidomain_corpus(merged_m, val_merged)
+    assert chk["all_valid"] is True
+    assert chk["max_broken_utf8_pct"] == 0.0
+    assert chk["total_pad_tokens"] == 0
+
+    # Verify zero overlap between val_doc and ANY train shard bytes
+    shard_dir = tmp_path / "shards" / "mix_test"
+    for sp in sorted(shard_dir.glob("*.u16.bin")):
+        arr = np.fromfile(sp, dtype=np.uint16)
+        raw = bytes(int(x) - 3 for x in arr if 3 <= int(x) <= 258).decode("utf-8", errors="strict")
+        assert "Уникальный проверочный документ" not in raw
+        assert "atomic number of carbon" not in raw.lower()
+
+
+def test_train_v7_scale_val_md_gstack_jump_and_eval_bs_parity(tmp_path: Path) -> None:
+    from benchmarks.phase_q_common import eval_val_memmap_bpb
+
+    manifest = write_text_shards(
+        ["Calcite v7 multi-domain training sample Привет мир def foo(x): return x + 1\n" * 60] * 4,
+        tmp_path / "shards",
+        shard_tokens=2048,
+        domain="default",
+    )
+    val_m = write_text_shards(
+        ["Held-out validation prose sample for G-Stack jump and multi-domain eval! " * 80],
+        tmp_path / "val_dir",
+        shard_tokens=8192,
+        domain="val",
+    )
+    val_bin = Path(val_m).parent / "shard_000000.u16.bin"
+
+    # Verify eval_val_memmap_bpb exact parity between (24, 16) and (48, 8) (same 384 windows!)
+    val_mm = np.memmap(val_bin, dtype=np.uint16, mode="r")
+    cfg_small = build_scale_v7_config("S1_5M", half_depth=False, use_semantic_store=True, smoke=True)
+    cfg_small.use_fast_kernels = False
+    m_small = CalciteV7LM(cfg_small).cpu().float().eval()
+    v_24x16 = float(eval_val_memmap_bpb(m_small, val_mm, 64, 24, 16, "cpu"))
+    v_48x8 = float(eval_val_memmap_bpb(m_small, val_mm, 64, 48, 8, "cpu"))
+    assert abs(v_24x16 - v_48x8) < 1e-4, f"eval_bs parity mismatch: 24x16={v_24x16} vs 48x8={v_48x8}"
+    if hasattr(val_mm, "_mmap") and val_mm._mmap is not None:
+        val_mm._mmap.close()
+
+    ap = build_arg_parser()
+    args = ap.parse_args(
+        [
+            "--tier", "S3_85M",
+            "--source", str(manifest),
+            "--val-bin", str(val_bin),
+            "--val-md-bin", str(val_bin),
+            "--save-dir", str(tmp_path / "run_w"),
+            "--ckpt-mode", "mlp",
+            "--gstack",
+            "--no-compile",
+            "--cpu",
+            "--smoke",
+            "--max-steps", "6",
+            "--eval-every", "3",
+            "--log-every", "3",
+            "--seed", "2026",
+        ]
+    )
+    summ = run_scale_training(args)
+    assert summ["steps_done"] == 6
+    assert summ["gstack_meta"]["l_half"] == 4
+    assert summ["gstack_meta"]["l_full"] == 8
+    assert "jump_ce" in summ["gstack_meta"]
+    lines = [
+        json.loads(ln)
+        for ln in (tmp_path / "run_w" / "metrics.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    assert any("val_bpb" in r and "val_md_bpb" in r for r in lines)
+
+
+def test_eval_scale_v7_dynamic_rope_boolq_auroc_and_arm0_smoke(tmp_path: Path) -> None:
+    from scripts.scale_v7.eval_scale_v7 import (
+        build_arg_parser as build_eval_ap,
+        compute_binary_auroc,
+        compute_dynamic_rope_32k_kb,
+        run_scale_eval,
+    )
+    from scripts.scale_v7.quantize_scale_v7_arm0 import (
+        build_arg_parser as build_arm0_ap,
+        run_arm0_quantization,
+    )
+
+    # 1. Dynamic RoPE 32K reference must match AGENTS.md invariants (1,179,648 KB for S3_85M, 573,440 KB for S2_25M)
+    assert compute_dynamic_rope_32k_kb("S3_85M", 85_473_802, smoke=False) == 1_179_648.0
+    assert compute_dynamic_rope_32k_kb("S2_25M", 24_079_268, smoke=False) == 573_440.0
+
+    # 2. Exact tie-aware Mann-Whitney AUROC unit checks
+    assert compute_binary_auroc([0.9, 0.8, 0.1, 0.2], [1, 1, 0, 0]) == 1.0
+    assert compute_binary_auroc([0.1, 0.2, 0.9, 0.8], [1, 1, 0, 0]) == 0.0
+    assert compute_binary_auroc([0.5, 0.5, 0.5, 0.5], [1, 0, 1, 0]) == 0.5
+
+    # 3. Smoke Arm0 2-bit LUT quantization + physical packing + disk roundtrip + eval_scale_v7 on CPU
+    manifest = write_text_shards(
+        ["Arm0 KD test sequence with Cyrillic Привет and Python def f(x): return x\n" * 60] * 3,
+        tmp_path / "kd_shards",
+        shard_tokens=2048,
+        domain="default",
+    )
+    out_lut_ckpt = tmp_path / "smoke_arm0_2bit_lut.pt"
+    out_kd_json = tmp_path / "smoke_arm0_kd.json"
+    kd_args = build_arm0_ap().parse_args(
+        [
+            "--source", str(manifest),
+            "--val-bin", str(tmp_path / "no_val.bin"),
+            "--ckpt-mode", "mlp",
+            "--no-compile",
+            "--cpu",
+            "--smoke",
+            "--out-json", str(out_kd_json),
+            "--out-ckpt", str(out_lut_ckpt),
+        ]
+    )
+    kd_res = run_arm0_quantization(kd_args)
+    assert out_lut_ckpt.is_file()
+    assert kd_res["lut_max_err"] < 1e-4
+    assert kd_res["lut_argmax_pct"] == 100.0
+    assert kd_res["disk_roundtrip_err"] == 0.0
+
+    out_eval_json = tmp_path / "smoke_eval.json"
+    ev_args = build_eval_ap().parse_args(
+        [
+            "--ckpt", str(out_lut_ckpt),
+            "--tier", "S3_85M",
+            "--out", str(out_eval_json),
+            "--skip-external",
+            "--cpu",
+            "--smoke",
+        ]
+    )
+    ev_res = run_scale_eval(ev_args)
+    assert out_eval_json.is_file()
+    assert ev_res["internal"] is not None
+    assert ev_res["internal"]["l32k_store_ablation"] is not None
+    assert ev_res["s_infer_live"] is not None
+
+    # 4. Guard against invalid --val-bs (384 or 128 do not divide 192 -> would cause nb_dom=0/drift)
+    for bad_bs in ("384", "128", "0"):
+        bad_args = build_eval_ap().parse_args(
+            [
+                "--ckpt", str(out_lut_ckpt),
+                "--tier", "S3_85M",
+                "--val-bs", bad_bs,
+                "--out", str(tmp_path / f"bad_{bad_bs}.json"),
+                "--cpu",
+            ]
+        )
+        with pytest.raises(ValueError, match="divisor of 192"):
+            run_scale_eval(bad_args)
+

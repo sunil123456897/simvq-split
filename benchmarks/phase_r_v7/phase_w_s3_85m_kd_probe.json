@@ -1,0 +1,33 @@
+{
+  "mode": "probe",
+  "d_model": 768,
+  "ckpt_mode": "mlp",
+  "splits": [
+    16,
+    16,
+    16,
+    8,
+    8
+  ],
+  "probe_steps": 20,
+  "ms_per_step": 1049.14,
+  "est_3000st_min": 52.46,
+  "peak_alloc_mb": 4451.4,
+  "last_ce": 1.1512,
+  "last_kd": 0.543,
+  "compile_info": {
+    "compiled_attnres": 16,
+    "compiled_dp": 8,
+    "compiled_mlps": 0,
+    "compiled_chunker": 3,
+    "compiled_store_head": 2,
+    "ckpt_mode": "mlp",
+    "is_qat": true,
+    "compile_qat": true
+  },
+  "ckpt_info": {
+    "checkpointed_mlps": 8,
+    "checkpointed_dp_layers": 0
+  },
+  "all_finite": true
+}
