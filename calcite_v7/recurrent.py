@@ -60,6 +60,12 @@ class BlockAttnRes(nn.Module):
             # `key_norm.weight` has 100% live non-zero gradients on Step 0 (Gate-2).
             nn.init.normal_(self.query, std=0.02)
 
+    def _mix_with_logits(self, logits: torch.Tensor, v_stack: torch.Tensor) -> torch.Tensor:
+        dt = v_stack.dtype
+        acc = _acc_dtype_for(dt)
+        weights = F.softmax(logits.to(acc), dim=-1).to(dt).unsqueeze(-2)
+        return torch.matmul(weights, v_stack).squeeze(-2)
+
     def _mix_stacked(self, v_stack: torch.Tensor) -> torch.Tensor:
         dt = v_stack.dtype
         acc = _acc_dtype_for(dt)

@@ -90,7 +90,7 @@ SCALE_TIER_SPECS: dict[str, dict[str, Any]] = {
         "min_lr": 6.0e-5,
         "weight_decay": 0.05,
         "muon_lr_mult": 5.0,
-        "default_splits": (16, 16, 16, 8, 8),
+        "default_splits": (32, 20, 12),
     },
     "S4_300M": {
         "d_model": 1024,

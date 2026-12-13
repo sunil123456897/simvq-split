@@ -529,15 +529,17 @@ class CalciteV7StreamEngine:
         if was_training:
             m.train(False)
         try:
-            if self.use_cuda_graph and is_minimal_fast_stream_eligible(
-                m, state, device_type="cuda"
-            ):
-                logits_t = self._get_cg_runner(state).step_tensor(token_t, state)
-                return logits_t, state
-
-            if is_minimal_fast_stream_eligible(m, state, device_type="cpu"):
-                logits_t = self._get_cpu_runner().step_tensor(token_t, state)
-                return logits_t, state
+            dev_type = state.chunker.cur_z_bar.device.type
+            if dev_type == "cuda":
+                if self.use_cuda_graph and is_minimal_fast_stream_eligible(
+                    m, state, device_type="cuda"
+                ):
+                    logits_t = self._get_cg_runner(state).step_tensor(token_t, state)
+                    return logits_t, state
+            elif dev_type == "cpu":
+                if is_minimal_fast_stream_eligible(m, state, device_type="cpu"):
+                    logits_t = self._get_cpu_runner().step_tensor(token_t, state)
+                    return logits_t, state
 
             ch = m.byte_chunker
             e_tok_t = m.tok_emb(token_t)

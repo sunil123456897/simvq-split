@@ -261,16 +261,10 @@ class SpaceByteSSMChunker(nn.Module):
     def compute_lex_from_win8(self, c_win8_flat: torch.Tensor) -> torch.Tensor:
         return self.lex_up(fast_rms_norm(c_win8_flat, self.lex_norm))
 
-    def encode_to_chunks(
-        self,
-        e_tok: torch.Tensor,
-        token_ids: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, ChunkContext]:
-        B, T, D = e_tok.shape
-        dt = e_tok.dtype
-        acc = _acc_dtype_for(dt)
-
-        # Lossless 8-byte causal lexical snapshot `[t-7..t]`
+    def _encode_byte_core(
+        self, e_tok: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        B, T, _ = e_tok.shape
         c_char = e_tok[..., : self.d_char]
         c_ext = F.pad(c_char, (0, 0, 7, 0))
         c_win8 = (
@@ -279,7 +273,6 @@ class SpaceByteSSMChunker(nn.Module):
             .contiguous()
             .view(B, T, 8 * self.d_char)
         )
-
         if self.crisp_win8:
             assert self.enc_norm_in is not None and self.enc_up is not None
             c_norm = fast_rms_norm(c_win8, self.enc_norm_in)
@@ -291,6 +284,19 @@ class SpaceByteSSMChunker(nn.Module):
             for blk in self.enc_blocks:
                 h_byte = blk(h_byte)
             h_byte = h_byte + self.enc_mlp(fast_rms_norm(h_byte, self.enc_mlp_norm))
+        return h_byte, c_win8, c_norm
+
+    def encode_to_chunks(
+        self,
+        e_tok: torch.Tensor,
+        token_ids: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, ChunkContext]:
+        B, T, D = e_tok.shape
+        dt = e_tok.dtype
+        acc = _acc_dtype_for(dt)
+
+        # Lossless 8-byte causal lexical snapshot `[t-7..t]` + byte encoder
+        h_byte, c_win8, c_norm = self._encode_byte_core(e_tok)
 
         valid_mask = token_ids != self.pad_token_id
         valid_mask[:, 0] = True
@@ -370,26 +376,38 @@ class SpaceByteSSMChunker(nn.Module):
         ctx.forced_mask = forced_mask  # type: ignore[attr-defined]
         return z_in, h_lex_chunk, ctx
 
-    def decode_pre_mlp(self, z_hat: torch.Tensor, ctx: ChunkContext) -> torch.Tensor:
-        B, T, D = ctx.h_byte.shape
+    def _decode_pre_core(
+        self,
+        z_hat: torch.Tensor,
+        h_byte: torch.Tensor,
+        c_win8: torch.Tensor,
+        slot_idx: torch.Tensor,
+        offset_in_chunk: torch.Tensor,
+    ) -> torch.Tensor:
+        B, T, D = h_byte.shape
         M_max = z_hat.size(1)
         dt = z_hat.dtype
 
         row_off = (torch.arange(B, device=z_hat.device, dtype=torch.long) * M_max).unsqueeze(1)
-        flat_slot = (ctx.slot_idx + row_off).reshape(-1)
+        flat_slot = (slot_idx + row_off).reshape(-1)
         z_up = z_hat.contiguous().view(B * M_max, D).index_select(0, flat_slot).view(B, T, D)
 
-        z_normed = fast_rms_norm(z_up, self.dechunk_norm) + self.byte_offset_emb(ctx.offset_in_chunk).to(dt)
+        z_normed = fast_rms_norm(z_up, self.dechunk_norm) + self.byte_offset_emb(offset_in_chunk).to(dt)
         if self.crisp_win8:
             assert self.dec_fuse_norm is not None and self.dec_fuse is not None
-            dec_cat = torch.cat((z_normed, ctx.c_win8.to(dt)), dim=-1)
-            dec_in = ctx.h_byte + self.dec_fuse(fast_rms_norm(dec_cat, self.dec_fuse_norm))
+            dec_cat = torch.cat((z_normed, c_win8.to(dt)), dim=-1)
+            dec_in = h_byte + self.dec_fuse(fast_rms_norm(dec_cat, self.dec_fuse_norm))
         else:
             assert self.dechunk_proj is not None
-            dec_in = ctx.h_byte + self.dechunk_proj(z_normed)
+            dec_in = h_byte + self.dechunk_proj(z_normed)
         for blk in self.dec_blocks:
             dec_in = blk(dec_in)
         return dec_in
+
+    def decode_pre_mlp(self, z_hat: torch.Tensor, ctx: ChunkContext) -> torch.Tensor:
+        return self._decode_pre_core(
+            z_hat, ctx.h_byte, ctx.c_win8, ctx.slot_idx, ctx.offset_in_chunk
+        )
 
     def decode_post_mlp(self, dec_in: torch.Tensor) -> torch.Tensor:
         return dec_in + self.dec_mlp(fast_rms_norm(dec_in, self.dec_norm))

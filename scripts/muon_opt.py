@@ -92,8 +92,8 @@ def zeropower_via_newtonschulz5(
     X = X / denom
     for a, b, c in coeffs:
         A = X @ X.T
-        B = b * A + c * (A @ A)
-        X = a * X + B @ X
+        B = torch.addmm(A, A, A, beta=b, alpha=c)
+        X = torch.addmm(X, B, X, beta=a, alpha=1.0)
     if transposed:
         X = X.T
     return X
@@ -118,8 +118,8 @@ def zeropower_via_newtonschulz5_batched(
     X = X / denom
     for a, b, c in coeffs:
         A = torch.bmm(X, X.transpose(1, 2))
-        B = b * A + c * torch.bmm(A, A)
-        X = a * X + torch.bmm(B, X)
+        B = torch.baddbmm(A, A, A, beta=b, alpha=c)
+        X = torch.baddbmm(X, B, X, beta=a, alpha=1.0)
     if transposed:
         X = X.transpose(1, 2)
     return X
@@ -312,7 +312,7 @@ class MuonAdamWHybrid:
                 for p_it, gn_it in zip(p_list, nests):
                     g_nest_map[id(p_it)] = gn_it
 
-            # Shape-bucketed batched `torch.bmm` Newton-Schulz / Polar Express + fused parameter update.
+            # Shape-bucketed batched `torch.bmm`/`baddbmm` Newton-Schulz / Polar Express + fused parameter update.
             for c_s, active_items in bucket_active:
                 # Moonlight aspect-ratio RMS scaling: 0.2 * sqrt(max(rows, cols))
                 alpha = -lr * 0.2 * math.sqrt(float(c_s))
@@ -322,14 +322,21 @@ class MuonAdamWHybrid:
                         g_nest_map[id(p0)],
                         steps=self.ns_steps,
                         ns_schedule=self.ns_schedule,
-                    ).to(p0.dtype)
+                    )
                     p0.add_(orth, alpha=alpha)
                 else:
                     p_list = [p for p, _tr, _g in active_items]
                     tr_list = [tr for _p, tr, _g in active_items]
+                    use_bf16 = p_list[0].is_cuda
                     stack_in = torch.stack(
                         [
-                            g_nest_map[id(p)].T if tr else g_nest_map[id(p)]
+                            (
+                                g_nest_map[id(p)].bfloat16().T
+                                if tr
+                                else g_nest_map[id(p)].bfloat16()
+                            )
+                            if use_bf16
+                            else (g_nest_map[id(p)].T if tr else g_nest_map[id(p)])
                             for p, tr in zip(p_list, tr_list)
                         ],
                         dim=0,
@@ -338,7 +345,9 @@ class MuonAdamWHybrid:
                         stack_in,
                         steps=self.ns_steps,
                         ns_schedule=self.ns_schedule,
-                    ).to(p_list[0].dtype)
+                    )
+                    if not use_bf16 and orth_stack.dtype != p_list[0].dtype:
+                        orth_stack = orth_stack.to(p_list[0].dtype)
                     orth_list = [
                         (o.T if tr else o) for o, tr in zip(orth_stack.unbind(0), tr_list)
                     ]

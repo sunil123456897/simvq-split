@@ -67,6 +67,7 @@ if _HAS_TRITON:
         N_H: tl.constexpr,
         Bc: tl.constexpr,
         STORE_HIST: tl.constexpr,
+        IS_POW2: tl.constexpr,
     ):
         bh = tl.program_id(0).to(tl.int64)
         BH_i64 = tl.cast(BH, tl.int64)
@@ -85,24 +86,35 @@ if _HAS_TRITON:
 
         for bi in range(n_blocks):
             st_off = (tl.cast(bi, tl.int64) * BH_i64 + bh) * stride_mat + mat_offs
-            tl.store(S_starts_ptr + st_off, S, mask=m2)
+            if IS_POW2:
+                tl.store(S_starts_ptr + st_off, S)
+            else:
+                tl.store(S_starts_ptr + st_off, S, mask=m2)
             s = bi * Bc
             for off in range(Bc):
                 m = s + off
                 if m < M_len:
                     m_i64 = tl.cast(m, tl.int64)
                     vec_off = m_i64 * stride_m_d + bh * D + offs
-                    am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-                    qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-
-                    S = (S * am[None, :]) * m2
+                    if IS_POW2:
+                        am = tl.load(a_ptr + vec_off).to(tl.float32)
+                        qm = tl.load(q_ptr + vec_off).to(tl.float32)
+                        S = S * am[None, :]
+                    else:
+                        am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                        qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                        S = (S * am[None, :]) * m2
                     u_acc = tl.full((), 0.0, dtype=tl.float32)
 
                     for j in tl.static_range(N_H):
                         kv_off = m_i64 * stride_m_nhd + (bh * N_H + j) * D + offs
                         b_off = m_i64 * stride_m_nh + bh * N_H + j
-                        kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
-                        vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                        if IS_POW2:
+                            kj = tl.load(k_ptr + kv_off).to(tl.float32)
+                            vj = tl.load(v_ptr + kv_off).to(tl.float32)
+                        else:
+                            kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                            vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
                         bj = tl.load(b_ptr + b_off).to(tl.float32)
 
                         sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
@@ -110,16 +122,115 @@ if _HAS_TRITON:
                         p = tl.sum(S * kj[None, :], axis=1)
                         r = v_eff - p
                         u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
-                        S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+                        if IS_POW2:
+                            S = S + (bj * r)[:, None] * kj[None, :]
+                        else:
+                            S = (S + (bj * r)[:, None] * kj[None, :]) * m2
 
                     if STORE_HIST:
                         hist_off = (m_i64 * BH_i64 + bh) * stride_mat + mat_offs
-                        tl.store(S_hist_ptr + hist_off, S, mask=m2)
+                        if IS_POW2:
+                            tl.store(S_hist_ptr + hist_off, S)
+                        else:
+                            tl.store(S_hist_ptr + hist_off, S, mask=m2)
 
                     y = tl.sum(S * qm[None, :], axis=1)
-                    tl.store(out_ptr + vec_off, y, mask=m1)
+                    if IS_POW2:
+                        tl.store(out_ptr + vec_off, y)
+                    else:
+                        tl.store(out_ptr + vec_off, y, mask=m1)
                     u_val = tl.minimum(u_acc * inv_nh, 1.5)
                     tl.store(u_ptr + m_i64 * BH_i64 + bh, u_val)
+
+    @triton.jit
+    def _dp_step_raw_triton_kernel(
+        S_io_ptr,
+        q_raw_ptr,
+        k_raw_ptr,
+        v_ptr,
+        b_raw_ptr,
+        a_raw_ptr,
+        out_ptr,
+        u_ptr,
+        BH,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        N_H: tl.constexpr,
+        IS_POW2: tl.constexpr,
+    ):
+        """
+        Fused single-step DeltaProduct kernel accepting RAW projection outputs:
+        computes `safe_unit(q_raw)`, `safe_unit(k_raw)`, `sigmoid(a_raw)`, `2*sigmoid(b_raw)`,
+        updates `S_io` in-place, and writes `out` `(BH, D)` and `u` `(BH,)`.
+        Eliminates ~14 micro-kernels per DP layer inside CUDA Graph.
+        """
+        bh = tl.program_id(0).to(tl.int64)
+        offs = tl.arange(0, BLOCK_D)
+        m1 = offs < D
+        m2 = m1[:, None] & m1[None, :]
+        mat_offs = offs[:, None] * D + offs[None, :]
+        stride_mat = tl.cast(D, tl.int64) * D
+        s_base = bh * stride_mat + mat_offs
+
+        if IS_POW2:
+            S = tl.load(S_io_ptr + s_base).to(tl.float32)
+        else:
+            S = tl.load(S_io_ptr + s_base, mask=m2, other=0.0).to(tl.float32)
+        inv_D = 1.0 / D
+        inv_nh = 1.0 / N_H
+
+        vec_off = bh * D + offs
+        if IS_POW2:
+            a_raw = tl.load(a_raw_ptr + vec_off).to(tl.float32)
+            q_raw = tl.load(q_raw_ptr + vec_off).to(tl.float32)
+        else:
+            a_raw = tl.load(a_raw_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+            q_raw = tl.load(q_raw_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+
+        am = tl.sigmoid(a_raw).to(a_raw_ptr.dtype.element_ty).to(tl.float32)
+        qn = tl.sqrt(tl.sum(q_raw * q_raw, axis=0) + 1e-12)
+        qm = q_raw / tl.maximum(qn, 1e-6)
+        if IS_POW2:
+            S = S * am[None, :]
+        else:
+            S = (S * am[None, :]) * m2
+
+        u_acc = tl.full((), 0.0, dtype=tl.float32)
+        for j in tl.static_range(N_H):
+            kv_off = (bh * N_H + j) * D + offs
+            b_off = bh * N_H + j
+            if IS_POW2:
+                k_raw = tl.load(k_raw_ptr + kv_off).to(tl.float32)
+                vj = tl.load(v_ptr + kv_off).to(tl.float32)
+            else:
+                k_raw = tl.load(k_raw_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+            b_raw = tl.load(b_raw_ptr + b_off).to(tl.float32)
+            kn = tl.sqrt(tl.sum(k_raw * k_raw, axis=0) + 1e-12)
+            kj = k_raw / tl.maximum(kn, 1e-6)
+            bj = (2.0 * tl.sigmoid(b_raw).to(b_raw_ptr.dtype.element_ty).to(tl.float32)).to(
+                b_raw_ptr.dtype.element_ty
+            ).to(tl.float32)
+
+            sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
+            v_eff = vj * sv
+            p = tl.sum(S * kj[None, :], axis=1)
+            r = v_eff - p
+            u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
+            if IS_POW2:
+                S = S + (bj * r)[:, None] * kj[None, :]
+            else:
+                S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+
+        y = tl.sum(S * qm[None, :], axis=1)
+        if IS_POW2:
+            tl.store(out_ptr + vec_off, y)
+            tl.store(u_ptr + bh, tl.minimum(u_acc * inv_nh, 1.5))
+            tl.store(S_io_ptr + s_base, S)
+        else:
+            tl.store(out_ptr + vec_off, y, mask=m1)
+            tl.store(u_ptr + bh, tl.minimum(u_acc * inv_nh, 1.5))
+            tl.store(S_io_ptr + s_base, S, mask=m2)
 
     @triton.jit
     def _dp_infer_scan_triton_kernel(
@@ -139,6 +250,7 @@ if _HAS_TRITON:
         N_H: tl.constexpr,
         SINGLE_STEP: tl.constexpr,
         STORE_HIST: tl.constexpr,
+        IS_POW2: tl.constexpr,
     ):
         """
         Inference-only in-place DeltaProduct scan (`load S_io -> scan -> store S_io`).
@@ -154,21 +266,33 @@ if _HAS_TRITON:
         stride_mat = tl.cast(D, tl.int64) * D
         s_base = bh * stride_mat + mat_offs
 
-        S = tl.load(S_io_ptr + s_base, mask=m2, other=0.0).to(tl.float32)
+        if IS_POW2:
+            S = tl.load(S_io_ptr + s_base).to(tl.float32)
+        else:
+            S = tl.load(S_io_ptr + s_base, mask=m2, other=0.0).to(tl.float32)
         inv_D = 1.0 / D
         inv_nh = 1.0 / N_H
 
         if SINGLE_STEP:
             vec_off = bh * D + offs
-            am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-            qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-            S = (S * am[None, :]) * m2
+            if IS_POW2:
+                am = tl.load(a_ptr + vec_off).to(tl.float32)
+                qm = tl.load(q_ptr + vec_off).to(tl.float32)
+                S = S * am[None, :]
+            else:
+                am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                S = (S * am[None, :]) * m2
             u_acc = tl.full((), 0.0, dtype=tl.float32)
             for j in tl.static_range(N_H):
                 kv_off = (bh * N_H + j) * D + offs
                 b_off = bh * N_H + j
-                kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
-                vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                if IS_POW2:
+                    kj = tl.load(k_ptr + kv_off).to(tl.float32)
+                    vj = tl.load(v_ptr + kv_off).to(tl.float32)
+                else:
+                    kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                    vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
                 bj = tl.load(b_ptr + b_off).to(tl.float32)
 
                 sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
@@ -176,12 +300,20 @@ if _HAS_TRITON:
                 p = tl.sum(S * kj[None, :], axis=1)
                 r = v_eff - p
                 u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
-                S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+                if IS_POW2:
+                    S = S + (bj * r)[:, None] * kj[None, :]
+                else:
+                    S = (S + (bj * r)[:, None] * kj[None, :]) * m2
 
             y = tl.sum(S * qm[None, :], axis=1)
-            tl.store(out_ptr + vec_off, y, mask=m1)
-            tl.store(u_ptr + bh, tl.minimum(u_acc * inv_nh, 1.5))
-            tl.store(S_io_ptr + s_base, S, mask=m2)
+            if IS_POW2:
+                tl.store(out_ptr + vec_off, y)
+                tl.store(u_ptr + bh, tl.minimum(u_acc * inv_nh, 1.5))
+                tl.store(S_io_ptr + s_base, S)
+            else:
+                tl.store(out_ptr + vec_off, y, mask=m1)
+                tl.store(u_ptr + bh, tl.minimum(u_acc * inv_nh, 1.5))
+                tl.store(S_io_ptr + s_base, S, mask=m2)
         else:
             stride_m_d = BH_i64 * D
             stride_m_nhd = BH_i64 * (N_H * D)
@@ -189,16 +321,25 @@ if _HAS_TRITON:
             for m in range(M_len):
                 m_i64 = tl.cast(m, tl.int64)
                 vec_off = m_i64 * stride_m_d + bh * D + offs
-                am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-                qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                if IS_POW2:
+                    am = tl.load(a_ptr + vec_off).to(tl.float32)
+                    qm = tl.load(q_ptr + vec_off).to(tl.float32)
+                    S = S * am[None, :]
+                else:
+                    am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                    qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                    S = (S * am[None, :]) * m2
 
-                S = (S * am[None, :]) * m2
                 u_acc = tl.full((), 0.0, dtype=tl.float32)
                 for j in tl.static_range(N_H):
                     kv_off = m_i64 * stride_m_nhd + (bh * N_H + j) * D + offs
                     b_off = m_i64 * stride_m_nh + bh * N_H + j
-                    kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
-                    vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                    if IS_POW2:
+                        kj = tl.load(k_ptr + kv_off).to(tl.float32)
+                        vj = tl.load(v_ptr + kv_off).to(tl.float32)
+                    else:
+                        kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                        vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
                     bj = tl.load(b_ptr + b_off).to(tl.float32)
 
                     sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
@@ -206,17 +347,29 @@ if _HAS_TRITON:
                     p = tl.sum(S * kj[None, :], axis=1)
                     r = v_eff - p
                     u_acc = u_acc + tl.sqrt(tl.sum(r * r, axis=0) * inv_D + 1e-8)
-                    S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+                    if IS_POW2:
+                        S = S + (bj * r)[:, None] * kj[None, :]
+                    else:
+                        S = (S + (bj * r)[:, None] * kj[None, :]) * m2
 
                 if STORE_HIST:
                     hist_off = (m_i64 * BH_i64 + bh) * stride_mat + mat_offs
-                    tl.store(S_hist_ptr + hist_off, S, mask=m2)
+                    if IS_POW2:
+                        tl.store(S_hist_ptr + hist_off, S)
+                    else:
+                        tl.store(S_hist_ptr + hist_off, S, mask=m2)
 
                 y = tl.sum(S * qm[None, :], axis=1)
-                tl.store(out_ptr + vec_off, y, mask=m1)
+                if IS_POW2:
+                    tl.store(out_ptr + vec_off, y)
+                else:
+                    tl.store(out_ptr + vec_off, y, mask=m1)
                 tl.store(u_ptr + m_i64 * BH_i64 + bh, tl.minimum(u_acc * inv_nh, 1.5))
 
-            tl.store(S_io_ptr + s_base, S, mask=m2)
+            if IS_POW2:
+                tl.store(S_io_ptr + s_base, S)
+            else:
+                tl.store(S_io_ptr + s_base, S, mask=m2)
 
     @triton.jit
     def _dp_bwd_triton_kernel(
@@ -227,7 +380,8 @@ if _HAS_TRITON:
         a_ptr,
         S_starts_ptr,
         grad_out_ptr,
-        S_blk_buf_ptr,
+        S_pre_buf_ptr,
+        R_buf_ptr,
         dq_ptr,
         dk_ptr,
         dv_ptr,
@@ -240,7 +394,12 @@ if _HAS_TRITON:
         BLOCK_D: tl.constexpr,
         N_H: tl.constexpr,
         Bc: tl.constexpr,
+        IS_POW2: tl.constexpr,
     ):
+        """
+        Backward scan using 6x smaller L2-resident `S_pre_buf` (`1` matrix/step vs `N_H+2`)
+        plus exact rank-1 algebraic rollback `S^{(j)} = S^{(j+1)} - (bj * rj) k_j^T`.
+        """
         bh = tl.program_id(0).to(tl.int64)
         BH_i64 = tl.cast(BH, tl.int64)
         offs = tl.arange(0, BLOCK_D)
@@ -253,9 +412,8 @@ if _HAS_TRITON:
         stride_m_nhd = BH_i64 * (N_H * D)
         stride_m_nh = BH_i64 * N_H
         stride_mat = tl.cast(D, tl.int64) * D
-        n_slots: tl.constexpr = N_H + 2
-        stride_slot_chunk = tl.cast(n_slots, tl.int64) * stride_mat
-        buf_bh_base = bh * tl.cast(Bc, tl.int64) * stride_slot_chunk
+        buf_s_base = bh * tl.cast(Bc, tl.int64) * stride_mat
+        buf_r_base = bh * tl.cast(Bc * N_H, tl.int64) * D
         inv_D = 1.0 / D
 
         for b_rev in range(n_blocks):
@@ -264,105 +422,126 @@ if _HAS_TRITON:
             blen = tl.minimum(Bc, M_len - s)
 
             st_off = (tl.cast(bi, tl.int64) * BH_i64 + bh) * stride_mat + mat_offs
-            S = tl.load(S_starts_ptr + st_off, mask=m2, other=0.0).to(tl.float32)
+            if IS_POW2:
+                S = tl.load(S_starts_ptr + st_off).to(tl.float32)
+            else:
+                S = tl.load(S_starts_ptr + st_off, mask=m2, other=0.0).to(tl.float32)
 
-            # Forward replay inside block `bi` saving pre-decay, per-substep, and post-update states
+            # Single forward replay inside block `bi`: save ONLY `S_pre` and 1D residual `r_j`.
             for off in range(Bc):
                 if off < blen:
-                    m = s + off
-                    m_i64 = tl.cast(m, tl.int64)
+                    m_i64 = tl.cast(s + off, tl.int64)
+                    s_slot = buf_s_base + tl.cast(off, tl.int64) * stride_mat + mat_offs
+                    if IS_POW2:
+                        tl.store(S_pre_buf_ptr + s_slot, S)
+                    else:
+                        tl.store(S_pre_buf_ptr + s_slot, S, mask=m2)
+
                     vec_off = m_i64 * stride_m_d + bh * D + offs
-                    slot_base = buf_bh_base + tl.cast(off, tl.int64) * stride_slot_chunk
+                    if IS_POW2:
+                        am = tl.load(a_ptr + vec_off).to(tl.float32)
+                        S = S * am[None, :]
+                    else:
+                        am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                        S = (S * am[None, :]) * m2
 
-                    tl.store(S_blk_buf_ptr + slot_base + mat_offs, S, mask=m2)
-                    am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-                    S = (S * am[None, :]) * m2
-
+                    r_step_base = buf_r_base + tl.cast(off * N_H, tl.int64) * D
                     for j in tl.static_range(N_H):
-                        tl.store(
-                            S_blk_buf_ptr + slot_base + (1 + j) * stride_mat + mat_offs,
-                            S,
-                            mask=m2,
-                        )
                         kv_off = m_i64 * stride_m_nhd + (bh * N_H + j) * D + offs
                         b_off = m_i64 * stride_m_nh + bh * N_H + j
-                        kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
-                        vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                        if IS_POW2:
+                            kj = tl.load(k_ptr + kv_off).to(tl.float32)
+                            vj = tl.load(v_ptr + kv_off).to(tl.float32)
+                        else:
+                            kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                            vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
                         bj = tl.load(b_ptr + b_off).to(tl.float32)
 
                         sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
-                        v_eff = vj * sv
                         p = tl.sum(S * kj[None, :], axis=1)
-                        r = v_eff - p
-                        S = (S + (bj * r)[:, None] * kj[None, :]) * m2
+                        rj = vj * sv - p
+                        if IS_POW2:
+                            tl.store(R_buf_ptr + r_step_base + j * D + offs, rj)
+                            S = S + (bj * rj)[:, None] * kj[None, :]
+                        else:
+                            tl.store(R_buf_ptr + r_step_base + j * D + offs, rj, mask=m1)
+                            S = (S + (bj * rj)[:, None] * kj[None, :]) * m2
 
-                    tl.store(
-                        S_blk_buf_ptr + slot_base + (N_H + 1) * stride_mat + mat_offs,
-                        S,
-                        mask=m2,
-                    )
-
-            # Reverse pass inside block `bi`
+            # Reverse pass inside block `bi` (`S` starts at `S_after[blen - 1]`)
             for r_idx in range(Bc):
                 off = Bc - 1 - r_idx
                 if off < blen:
-                    m = s + off
-                    m_i64 = tl.cast(m, tl.int64)
+                    m_i64 = tl.cast(s + off, tl.int64)
                     vec_off = m_i64 * stride_m_d + bh * D + offs
-                    slot_base = buf_bh_base + tl.cast(off, tl.int64) * stride_slot_chunk
+                    if IS_POW2:
+                        qm = tl.load(q_ptr + vec_off).to(tl.float32)
+                        am = tl.load(a_ptr + vec_off).to(tl.float32)
+                        gym = tl.load(grad_out_ptr + vec_off).to(tl.float32)
+                    else:
+                        qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                        am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
+                        gym = tl.load(grad_out_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
 
-                    qm = tl.load(q_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-                    am = tl.load(a_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-                    gym = tl.load(grad_out_ptr + vec_off, mask=m1, other=0.0).to(tl.float32)
-                    S_after = tl.load(
-                        S_blk_buf_ptr + slot_base + (N_H + 1) * stride_mat + mat_offs,
-                        mask=m2,
-                        other=0.0,
-                    ).to(tl.float32)
+                    dqm = tl.sum(S * gym[:, None], axis=0)
+                    if IS_POW2:
+                        tl.store(dq_ptr + vec_off, dqm)
+                        G = G + gym[:, None] * qm[None, :]
+                    else:
+                        tl.store(dq_ptr + vec_off, dqm, mask=m1)
+                        G = (G + gym[:, None] * qm[None, :]) * m2
 
-                    dqm = tl.sum(S_after * gym[:, None], axis=0)
-                    tl.store(dq_ptr + vec_off, dqm, mask=m1)
-                    G = (G + gym[:, None] * qm[None, :]) * m2
-
+                    r_step_base = buf_r_base + tl.cast(off * N_H, tl.int64) * D
                     for j_rev in tl.static_range(N_H):
                         j = N_H - 1 - j_rev
-                        S_j = tl.load(
-                            S_blk_buf_ptr + slot_base + (1 + j) * stride_mat + mat_offs,
-                            mask=m2,
-                            other=0.0,
-                        ).to(tl.float32)
                         kv_off = m_i64 * stride_m_nhd + (bh * N_H + j) * D + offs
                         b_off = m_i64 * stride_m_nh + bh * N_H + j
-                        kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
-                        vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                        if IS_POW2:
+                            kj = tl.load(k_ptr + kv_off).to(tl.float32)
+                            vj = tl.load(v_ptr + kv_off).to(tl.float32)
+                            rj = tl.load(R_buf_ptr + r_step_base + j * D + offs)
+                        else:
+                            kj = tl.load(k_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                            vj = tl.load(v_ptr + kv_off, mask=m1, other=0.0).to(tl.float32)
+                            rj = tl.load(R_buf_ptr + r_step_base + j * D + offs, mask=m1, other=0.0)
                         bj = tl.load(b_ptr + b_off).to(tl.float32)
-
                         sv = tl.rsqrt(1.0 + tl.sum(vj * vj, axis=0) * inv_D)
-                        v_eff = vj * sv
-                        p = tl.sum(S_j * kj[None, :], axis=1)
-                        r = v_eff - p
+
+                        br = bj * rj
+                        if IS_POW2:
+                            S = S - br[:, None] * kj[None, :]
+                        else:
+                            S = (S - br[:, None] * kj[None, :]) * m2
 
                         gk = tl.sum(G * kj[None, :], axis=1)
-                        dbj = tl.sum(gk * r, axis=0)
+                        dbj = tl.sum(gk * rj, axis=0)
                         g_r = bj * gk
                         dot_gv = tl.sum(g_r * vj, axis=0)
                         dvj = sv * g_r - (sv * sv * sv * inv_D * dot_gv) * vj
                         g_p = -g_r
-                        dkj = tl.sum(G * (bj * r)[:, None], axis=0) + tl.sum(
-                            S_j * g_p[:, None], axis=0
-                        )
-                        G = (G + g_p[:, None] * kj[None, :]) * m2
-
-                        tl.store(dk_ptr + kv_off, dkj, mask=m1)
-                        tl.store(dv_ptr + kv_off, dvj, mask=m1)
+                        dkj = tl.sum(G * br[:, None], axis=0) + tl.sum(S * g_p[:, None], axis=0)
+                        if IS_POW2:
+                            G = G + g_p[:, None] * kj[None, :]
+                            tl.store(dk_ptr + kv_off, dkj)
+                            tl.store(dv_ptr + kv_off, dvj)
+                        else:
+                            G = (G + g_p[:, None] * kj[None, :]) * m2
+                            tl.store(dk_ptr + kv_off, dkj, mask=m1)
+                            tl.store(dv_ptr + kv_off, dvj, mask=m1)
                         tl.store(db_ptr + b_off, dbj)
 
-                    S_pre = tl.load(
-                        S_blk_buf_ptr + slot_base + mat_offs, mask=m2, other=0.0
-                    ).to(tl.float32)
+                    s_slot = buf_s_base + tl.cast(off, tl.int64) * stride_mat + mat_offs
+                    if IS_POW2:
+                        S_pre = tl.load(S_pre_buf_ptr + s_slot).to(tl.float32)
+                    else:
+                        S_pre = tl.load(S_pre_buf_ptr + s_slot, mask=m2, other=0.0).to(tl.float32)
                     dam = tl.sum(G * S_pre, axis=0)
-                    tl.store(da_ptr + vec_off, dam, mask=m1)
-                    G = (G * am[None, :]) * m2
+                    if IS_POW2:
+                        tl.store(da_ptr + vec_off, dam)
+                        G = G * am[None, :]
+                    else:
+                        tl.store(da_ptr + vec_off, dam, mask=m1)
+                        G = (G * am[None, :]) * m2
+                    S = S_pre
 
 
 class _TritonDPMatrixScanFn(torch.autograd.Function):
@@ -389,7 +568,8 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
             Bc_i = int(Bc)
             n_blocks = max(1, (M_len + Bc_i - 1) // Bc_i)
             BLOCK_D = triton.next_power_of_2(D)
-            num_warps = 4 if BLOCK_D <= 32 else 8
+            num_warps = 1 if BLOCK_D <= 32 else 4
+            is_pow2 = D == BLOCK_D
 
             out = torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32)
             u_m = torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32)
@@ -414,6 +594,7 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
                 N_H=N_H,
                 Bc=Bc_i,
                 STORE_HIST=False,
+                IS_POW2=is_pow2,
                 num_warps=num_warps,
             )
 
@@ -432,12 +613,16 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
         M_len, BH, D = q_f.shape
         n_blocks = S_starts.size(0)
         BLOCK_D = triton.next_power_of_2(D)
-        num_warps = 4 if BLOCK_D <= 32 else 8
+        num_warps = 1 if BLOCK_D <= 32 else 4
+        is_pow2 = D == BLOCK_D
 
         with torch.amp.autocast(q_f.device.type, enabled=False):
             go_f = grad_out.reshape(M_len, BH, D).float().contiguous()
-            S_blk_buf = torch.empty(
-                (BH, Bc_i, N_H + 2, D, D), device=q_f.device, dtype=torch.float32
+            S_pre_buf = torch.empty(
+                (BH, Bc_i, D, D), device=q_f.device, dtype=torch.float32
+            )
+            R_buf = torch.empty(
+                (BH, Bc_i, N_H, D), device=q_f.device, dtype=torch.float32
             )
             dq = torch.empty_like(q_f)
             dk = torch.empty_like(k_f)
@@ -453,7 +638,8 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
                 a_f,
                 S_starts,
                 go_f,
-                S_blk_buf,
+                S_pre_buf,
+                R_buf,
                 dq,
                 dk,
                 dv,
@@ -466,6 +652,7 @@ class _TritonDPMatrixScanFn(torch.autograd.Function):
                 BLOCK_D=BLOCK_D,
                 N_H=N_H,
                 Bc=Bc_i,
+                IS_POW2=is_pow2,
                 num_warps=num_warps,
             )
 
@@ -497,7 +684,8 @@ if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_
         Bc_i = int(Bc)
         n_blocks = max(1, (M_len + Bc_i - 1) // Bc_i)
         BLOCK_D = triton.next_power_of_2(D)
-        num_warps = 4 if BLOCK_D <= 32 else 8
+        num_warps = 1 if BLOCK_D <= 32 else 4
+        is_pow2 = D == BLOCK_D
 
         out = torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32)
         u_m = torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32)
@@ -521,6 +709,7 @@ if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_
             N_H=N_H,
             Bc=Bc_i,
             STORE_HIST=False,
+            IS_POW2=is_pow2,
             num_warps=num_warps,
         )
         return out, u_m, S_starts
@@ -559,7 +748,8 @@ if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_
         n_blocks = S_starts.size(0)
         Bc_i = int(Bc)
         BLOCK_D = triton.next_power_of_2(D)
-        num_warps = 4 if BLOCK_D <= 32 else 8
+        num_warps = 1 if BLOCK_D <= 32 else 4
+        is_pow2 = D == BLOCK_D
 
         q_f = q_m.float().contiguous()
         k_f = k_m.float().contiguous()
@@ -568,8 +758,11 @@ if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_
         a_f = a_m.float().contiguous()
         go_f = grad_out.reshape(M_len, BH, D).float().contiguous()
 
-        S_blk_buf = torch.empty(
-            (BH, Bc_i, N_H + 2, D, D), device=q_f.device, dtype=torch.float32
+        S_pre_buf = torch.empty(
+            (BH, Bc_i, D, D), device=q_f.device, dtype=torch.float32
+        )
+        R_buf = torch.empty(
+            (BH, Bc_i, N_H, D), device=q_f.device, dtype=torch.float32
         )
         dq = torch.empty_like(q_f)
         dk = torch.empty_like(k_f)
@@ -585,7 +778,8 @@ if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_
             a_f,
             S_starts,
             go_f,
-            S_blk_buf,
+            S_pre_buf,
+            R_buf,
             dq,
             dk,
             dv,
@@ -598,6 +792,7 @@ if _HAS_TRITON and hasattr(torch, "library") and hasattr(torch.library, "custom_
             BLOCK_D=BLOCK_D,
             N_H=N_H,
             Bc=Bc_i,
+            IS_POW2=is_pow2,
             num_warps=num_warps,
         )
         return dq, dk, dv, db, da
@@ -649,8 +844,8 @@ def dp_matrix_scan_triton(
     Bc: int = 8,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     bc_i = int(Bc)
-    # `Bc=4` halves backward `S_blk_buf` VRAM (fits hot in L2 cache) while matching forward/bwd math.
-    bc_eff = 4 if (bc_i >= 8 and q_m.size(-1) == 32) else bc_i
+    # With 6x smaller `S_pre_buf` (`(BH, Bc, D, D)`), `Bc=8` fits hot in L2 while halving `S_starts` VRAM.
+    bc_eff = bc_i
     if _HAS_DP_CUSTOM_OP:
         out, u_m, _ = _dp_scan_fwd_op(q_m, k_m, v_m, b_m, a_m, bc_eff)
         return out, u_m
@@ -681,7 +876,8 @@ class _TritonDPMatrixScanWithHistFn(torch.autograd.Function):
             Bc_i = int(Bc)
             n_blocks = max(1, (M_len + Bc_i - 1) // Bc_i)
             BLOCK_D = triton.next_power_of_2(D)
-            num_warps = 4 if BLOCK_D <= 32 else 8
+            num_warps = 1 if BLOCK_D <= 32 else 4
+            is_pow2 = D == BLOCK_D
 
             out = torch.empty((M_len, BH, D), device=q_m.device, dtype=torch.float32)
             u_m = torch.empty((M_len, BH), device=q_m.device, dtype=torch.float32)
@@ -706,6 +902,7 @@ class _TritonDPMatrixScanWithHistFn(torch.autograd.Function):
                 N_H=N_H,
                 Bc=Bc_i,
                 STORE_HIST=True,
+                IS_POW2=is_pow2,
                 num_warps=num_warps,
             )
 
@@ -738,6 +935,48 @@ def dp_matrix_scan_triton_with_hist(
 
 
 @torch.no_grad()
+def dp_step_raw_triton(
+    S_mat: torch.Tensor,
+    q_raw: torch.Tensor,
+    k_raw: torch.Tensor,
+    v_t: torch.Tensor,
+    b_raw: torch.Tensor,
+    a_raw: torch.Tensor,
+    out_dtype: torch.dtype,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Fused single-step DeltaProduct kernel accepting RAW projection outputs `(1, H*D)`,
+    `(1, H*N_H*D)`, `(1, H*N_H*D)`, `(1, H*N_H)`, `(1, H*D)`.
+    Returns `(read_t (1, H*D) in out_dtype, u_t (H,) in float32)`.
+    """
+    _ensure_triton_cuda_env()
+    BH = int(S_mat.size(0))
+    D = int(S_mat.size(1))
+    N_H = int(b_raw.numel() // max(1, BH))
+    out = torch.empty((1, BH * D), device=S_mat.device, dtype=out_dtype)
+    u_out = torch.empty((BH,), device=S_mat.device, dtype=torch.float32)
+    BLOCK_D = triton.next_power_of_2(D)
+    num_warps = 1 if (BLOCK_D <= 32 and BH >= 32) else (4 if BLOCK_D <= 32 else 8)
+    _dp_step_raw_triton_kernel[(BH,)](
+        S_mat,
+        q_raw,
+        k_raw,
+        v_t,
+        b_raw,
+        a_raw,
+        out,
+        u_out,
+        BH,
+        D=D,
+        BLOCK_D=BLOCK_D,
+        N_H=N_H,
+        IS_POW2=(D == BLOCK_D),
+        num_warps=num_warps,
+    )
+    return out, u_out
+
+
+@torch.no_grad()
 def dp_step_triton(
     S_mat: torch.Tensor,
     q_t: torch.Tensor,
@@ -761,7 +1000,8 @@ def dp_step_triton(
     out = torch.empty((BH, D), device=S_mat.device, dtype=torch.float32)
     u_out = torch.empty((BH,), device=S_mat.device, dtype=torch.float32)
     BLOCK_D = triton.next_power_of_2(D)
-    num_warps = 4 if BLOCK_D <= 32 else 8
+    num_warps = 1 if (BLOCK_D <= 32 and BH >= 32) else (4 if BLOCK_D <= 32 else 8)
+    is_pow2 = D == BLOCK_D
 
     _dp_infer_scan_triton_kernel[(BH,)](
         S_mat,
@@ -780,6 +1020,7 @@ def dp_step_triton(
         N_H=N_H,
         SINGLE_STEP=True,
         STORE_HIST=False,
+        IS_POW2=is_pow2,
         num_warps=num_warps,
     )
     return out, u_out
@@ -818,7 +1059,8 @@ def dp_prefill_scan_triton(
     if M_len == 0:
         return out, u_m, s_hist
     BLOCK_D = triton.next_power_of_2(D)
-    num_warps = 4 if BLOCK_D <= 32 else 8
+    num_warps = 1 if (BLOCK_D <= 32 and BH >= 32) else (4 if BLOCK_D <= 32 else 8)
+    is_pow2 = D == BLOCK_D
 
     _dp_infer_scan_triton_kernel[(BH,)](
         S_mat,
@@ -837,6 +1079,7 @@ def dp_prefill_scan_triton(
         N_H=N_H,
         SINGLE_STEP=False,
         STORE_HIST=bool(need_s_hist),
+        IS_POW2=is_pow2,
         num_warps=num_warps,
     )
     return out, u_m, s_hist

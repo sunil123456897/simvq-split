@@ -135,61 +135,124 @@ def compile_v7_for_scale(
             64, int(torch._dynamo.config.cache_size_limit)
         )
 
-    for attr in ("attnres_mixers", "attnres_pre_pass"):
-        mixers = getattr(model, attr, None)
-        if mixers is not None:
-            for mixer in mixers:
-                if hasattr(mixer, "_mix_stacked"):
-                    mixer._mix_stacked = torch.compile(  # type: ignore[method-assign]
-                        mixer._mix_stacked, dynamic=True, fullgraph=True
-                    )
-                    info["compiled_attnres"] += 1
-    for attr in ("attnres_pre_coda", "attnres_final"):
-        m_single = getattr(model, attr, None)
-        if m_single is not None and hasattr(m_single, "_mix_stacked"):
-            m_single._mix_stacked = torch.compile(  # type: ignore[method-assign]
-                m_single._mix_stacked, dynamic=True, fullgraph=True
+    # Whole-trunk single fullgraph compile for `p4b_pure_dp` when `ckpt_mode="none"`.
+    # Eliminates ~32 per-microbatch CompiledFunction boundaries & fuses all O(L) BlockAttnRes sums
+    # (-1.3 GB VRAM and -100+ ms/step vs per-layer compile).
+    whole_trunk_compiled = False
+    if (
+        cm == "none"
+        and getattr(model, "trunk_mode", "") == "p4b_pure_dp"
+        and hasattr(model, "_forward_p4b_trunk")
+        and (
+            allow_qat_compile
+            or (
+                not any(_module_has_qat(dp) for dp in model.dp_layers)
+                and not any(_module_has_qat(mlp) for mlp in model.mem_mlps)
             )
-            info["compiled_attnres"] += 1
+        )
+    ):
+        model._forward_p4b_trunk = torch.compile(  # type: ignore[method-assign]
+            model._forward_p4b_trunk, dynamic=True, fullgraph=True
+        )
+        info["compiled_whole_trunk"] = 1
+        info["compiled_attnres"] = len(getattr(model, "attnres_mixers", ()))
+        info["compiled_dp"] = len(model.dp_layers)
+        info["compiled_mlps"] = len(model.mem_mlps)
+        whole_trunk_compiled = True
 
-    # Compile DP commit core when not checkpointed
-    if cm != "full":
-        for dp in model.dp_layers:
-            if hasattr(dp, "_commit_core") and (allow_qat_compile or not _module_has_qat(dp)):
-                dp._commit_core = torch.compile(  # type: ignore[method-assign]
-                    dp._commit_core, dynamic=True, fullgraph=True
+    if not whole_trunk_compiled:
+        for attr in ("attnres_mixers", "attnres_pre_pass"):
+            mixers = getattr(model, attr, None)
+            if mixers is not None:
+                for mixer in mixers:
+                    if hasattr(mixer, "_mix_stacked"):
+                        mixer._mix_stacked = torch.compile(  # type: ignore[method-assign]
+                            mixer._mix_stacked, dynamic=True, fullgraph=True
+                        )
+                        info["compiled_attnres"] += 1
+                    if hasattr(mixer, "_mix_with_logits"):
+                        mixer._mix_with_logits = torch.compile(  # type: ignore[method-assign]
+                            mixer._mix_with_logits, dynamic=True, fullgraph=True
+                        )
+        for attr in ("attnres_pre_coda", "attnres_final"):
+            m_single = getattr(model, attr, None)
+            if m_single is not None and hasattr(m_single, "_mix_stacked"):
+                m_single._mix_stacked = torch.compile(  # type: ignore[method-assign]
+                    m_single._mix_stacked, dynamic=True, fullgraph=True
                 )
-                info["compiled_dp"] += 1
+                info["compiled_attnres"] += 1
 
-    # Compile mem_mlps only when not checkpointed
-    if cm == "none":
-        for i in range(len(model.mem_mlps)):
-            if allow_qat_compile or not _module_has_qat(model.mem_mlps[i]):
-                model.mem_mlps[i] = torch.compile(  # type: ignore[assignment]
-                    model.mem_mlps[i], dynamic=True, fullgraph=True
-                )
-                info["compiled_mlps"] += 1
-
-    # Compile byte_chunker submodules
-    ch = model.byte_chunker
-    for attr in ("enc_mlp", "dec_mlp"):
-        mod = getattr(ch, attr, None)
-        if mod is not None and (allow_qat_compile or not _module_has_qat(mod)):
-            setattr(ch, attr, torch.compile(mod, dynamic=True, fullgraph=True))
-            info["compiled_chunker"] += 1
-    for attr in ("enc_blocks", "dec_blocks"):
-        blks = getattr(ch, attr, None)
-        if blks is not None:
-            for i in range(len(blks)):
-                if allow_qat_compile or not _module_has_qat(blks[i]):
-                    blks[i] = torch.compile(  # type: ignore[assignment]
-                        blks[i], dynamic=True, fullgraph=True
+        # Compile DP commit core when not checkpointed
+        if cm != "full":
+            for dp in model.dp_layers:
+                if hasattr(dp, "_commit_core") and (allow_qat_compile or not _module_has_qat(dp)):
+                    dp._commit_core = torch.compile(  # type: ignore[method-assign]
+                        dp._commit_core, dynamic=True, fullgraph=True
                     )
-                    info["compiled_chunker"] += 1
+                    info["compiled_dp"] += 1
+
+        # Compile mem_mlps for both `none` and `mlp` (safe under `use_reentrant=False` checkpointing)
+        if cm in ("none", "mlp"):
+            for i in range(len(model.mem_mlps)):
+                if allow_qat_compile or not _module_has_qat(model.mem_mlps[i]):
+                    model.mem_mlps[i] = torch.compile(  # type: ignore[assignment]
+                        model.mem_mlps[i], dynamic=True, fullgraph=True
+                    )
+                    info["compiled_mlps"] += 1
+
+    # Compile byte_chunker: fuse entire byte-level encoder/decoder paths on SpaceByte
+    ch = model.byte_chunker
+    if (
+        hasattr(ch, "_encode_byte_core")
+        and hasattr(ch, "_decode_pre_core")
+        and hasattr(ch, "decode_post_mlp")
+        and (allow_qat_compile or not _module_has_qat(ch))
+    ):
+        ch._encode_byte_core = torch.compile(  # type: ignore[method-assign]
+            ch._encode_byte_core, dynamic=True, fullgraph=True
+        )
+        ch._decode_pre_core = torch.compile(  # type: ignore[method-assign]
+            ch._decode_pre_core, dynamic=True, fullgraph=True
+        )
+        ch.decode_post_mlp = torch.compile(  # type: ignore[method-assign]
+            ch.decode_post_mlp, dynamic=True, fullgraph=True
+        )
+        info["compiled_chunker"] += 3
+    else:
+        for attr in ("enc_mlp", "dec_mlp"):
+            mod = getattr(ch, attr, None)
+            if mod is not None and (allow_qat_compile or not _module_has_qat(mod)):
+                setattr(ch, attr, torch.compile(mod, dynamic=True, fullgraph=True))
+                info["compiled_chunker"] += 1
+        for attr in ("enc_blocks", "dec_blocks"):
+            blks = getattr(ch, attr, None)
+            if blks is not None:
+                for i in range(len(blks)):
+                    if allow_qat_compile or not _module_has_qat(blks[i]):
+                        blks[i] = torch.compile(  # type: ignore[assignment]
+                            blks[i], dynamic=True, fullgraph=True
+                        )
+                        info["compiled_chunker"] += 1
+
+    if hasattr(model, "_lm_head_from_byte"):
+        model._lm_head_from_byte = torch.compile(  # type: ignore[method-assign]
+            model._lm_head_from_byte, dynamic=True, fullgraph=True
+        )
+        info["compiled_chunker"] += 1
 
     # DensePtr store head is always FP16/BF16-protected (0 QAT layers)
     if model.semantic_store is not None:
         st = model.semantic_store
+        if hasattr(st, "_build_batch_core"):
+            st._build_batch_core = torch.compile(  # type: ignore[method-assign]
+                st._build_batch_core, dynamic=True, fullgraph=True
+            )
+            info["compiled_store_head"] += 1
+        if hasattr(st, "_read_batch_block"):
+            st._read_batch_block = torch.compile(  # type: ignore[method-assign]
+                st._read_batch_block, dynamic=True, fullgraph=True
+            )
+            info["compiled_store_head"] += 1
         if hasattr(st, "compute_miss_logits"):
             st.compute_miss_logits = torch.compile(  # type: ignore[method-assign]
                 st.compute_miss_logits, dynamic=True, fullgraph=True

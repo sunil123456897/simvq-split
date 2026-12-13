@@ -570,6 +570,730 @@ if _HAS_TRITON:
         tl.store(ev_feat_5_ptr + 4, ev_cont)
 
     @triton.jit
+    def _enc_win8_step_kernel(
+        step_meta_ptr,
+        tok_emb_ptr,
+        c_win8_ring_ptr,
+        enc_norm_w_ptr,
+        e_tok_out_ptr,
+        win8_out_ptr,
+        c_norm_out_ptr,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        D_CHAR: tl.constexpr,
+        W8: tl.constexpr,
+        BLOCK_W8: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """Fused `tok_emb[tid]` + in-place `c_win8_ring` shift + `rms_norm(win8, enc_norm_in)`."""
+        tid = tl.load(step_meta_ptr + 0).to(tl.int64)
+        d_offs = tl.arange(0, BLOCK_D)
+        d_mask = d_offs < D
+        e_tok = tl.load(tok_emb_ptr + tid * D + d_offs, mask=d_mask, other=0.0).to(tl.float32)
+        tl.store(e_tok_out_ptr + d_offs, e_tok, mask=d_mask)
+
+        w_offs = tl.arange(0, BLOCK_W8)
+        w_mask = w_offs < W8
+        # Chronological shift left by D_CHAR; last D_CHAR elements come from e_tok[:D_CHAR]
+        src_idx = tl.minimum(w_offs + D_CHAR, W8 - 1)
+        old_val = tl.load(c_win8_ring_ptr + src_idx, mask=w_mask, other=0.0).to(tl.float32)
+        tail_idx = tl.maximum(w_offs - (W8 - D_CHAR), 0)
+        is_tail = (w_offs >= (W8 - D_CHAR)) & w_mask
+        tail_val = tl.load(tok_emb_ptr + tid * D + tail_idx, mask=is_tail, other=0.0).to(tl.float32)
+        new_win8 = tl.where(is_tail, tail_val, old_val)
+        tl.debug_barrier()
+        tl.store(c_win8_ring_ptr + w_offs, new_win8, mask=w_mask)
+        tl.store(win8_out_ptr + w_offs, new_win8, mask=w_mask)
+
+        sq = tl.sum(tl.where(w_mask, new_win8 * new_win8, 0.0), axis=0)
+        inv_rms = tl.rsqrt(sq / W8 + EPS)
+        nw = tl.load(enc_norm_w_ptr + w_offs, mask=w_mask, other=0.0).to(tl.float32)
+        tl.store(c_norm_out_ptr + w_offs, new_win8 * inv_rms * nw, mask=w_mask)
+
+    @triton.jit
+    def _dec_fuse_prep_kernel(
+        step_meta_ptr,
+        cur_z_bar_ptr,
+        dechunk_norm_w_ptr,
+        off_emb_ptr,
+        c_norm_ptr,
+        dec_fuse_norm_w_ptr,
+        out_ptr,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        W8: tl.constexpr,
+        CAT_D: tl.constexpr,
+        BLOCK_CAT: tl.constexpr,
+        EPS_DEC: tl.constexpr,
+        EPS_FUSE: tl.constexpr,
+    ):
+        """Fused `rms_norm(cur_z_bar) + off_emb[offset]` + `cat(z_normed, c_norm)` + `rms_norm(dec_fuse_norm)`."""
+        offset = tl.load(step_meta_ptr + 1).to(tl.int64)
+        d_offs = tl.arange(0, BLOCK_D)
+        d_mask = d_offs < D
+        z = tl.load(cur_z_bar_ptr + d_offs, mask=d_mask, other=0.0).to(tl.float32)
+        z_inv = tl.rsqrt(tl.sum(tl.where(d_mask, z * z, 0.0), axis=0) / D + EPS_DEC)
+
+        c_offs = tl.arange(0, BLOCK_CAT)
+        c_mask = c_offs < CAT_D
+        is_z = c_offs < D
+        c_z_idx = tl.minimum(c_offs, D - 1)
+        c_w_idx = tl.maximum(c_offs - D, 0)
+        # Recompute z_normed on BLOCK_CAT lanes directly to avoid SMEM roundtrip
+        zv = tl.load(cur_z_bar_ptr + c_z_idx, mask=is_z, other=0.0).to(tl.float32)
+        dwv = tl.load(dechunk_norm_w_ptr + c_z_idx, mask=is_z, other=0.0).to(tl.float32)
+        oev = tl.load(off_emb_ptr + offset * D + c_z_idx, mask=is_z, other=0.0).to(tl.float32)
+        cnv = tl.load(c_norm_ptr + c_w_idx, mask=(c_offs >= D) & c_mask, other=0.0).to(tl.float32)
+        zn = (zv * z_inv * dwv).to(cur_z_bar_ptr.dtype.element_ty).to(tl.float32)
+        z_off = (zn + oev).to(cur_z_bar_ptr.dtype.element_ty).to(tl.float32)
+        cat_v = tl.where(is_z, z_off, cnv)
+        # Unused z_normed dummy reference avoided by using cat_v
+        cat_inv = tl.rsqrt(tl.sum(tl.where(c_mask, cat_v * cat_v, 0.0), axis=0) / CAT_D + EPS_FUSE)
+        fw = tl.load(dec_fuse_norm_w_ptr + c_offs, mask=c_mask, other=0.0).to(tl.float32)
+        tl.store(out_ptr + c_offs, cat_v * cat_inv * fw, mask=c_mask)
+
+    @triton.jit
+    def _ssm_step_triton_kernel(
+        ug_ptr,
+        a_raw_ptr,
+        dec_u_ring_ptr,
+        dec_s_ptr,
+        conv_w_ptr,
+        conv_b_ptr,
+        ssm_norm_w_ptr,
+        out_ptr,
+        D_SSM: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        HAS_BIAS: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """Fused CausalByteSSMBlock step: conv4 + in-place ring shift + EMA + RMSNorm * SiLU(g)."""
+        offs = tl.arange(0, BLOCK_D)
+        mask = offs < D_SSM
+        u_t = tl.load(ug_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        g_t = tl.load(ug_ptr + D_SSM + offs, mask=mask, other=0.0).to(tl.float32)
+        a_t = tl.sigmoid(tl.load(a_raw_ptr + offs, mask=mask, other=0.0).to(tl.float32))
+
+        r0 = tl.load(dec_u_ring_ptr + 0 * D_SSM + offs, mask=mask, other=0.0).to(tl.float32)
+        r1 = tl.load(dec_u_ring_ptr + 1 * D_SSM + offs, mask=mask, other=0.0).to(tl.float32)
+        r2 = tl.load(dec_u_ring_ptr + 2 * D_SSM + offs, mask=mask, other=0.0).to(tl.float32)
+
+        w0 = tl.load(conv_w_ptr + offs * 4 + 0, mask=mask, other=0.0).to(tl.float32)
+        w1 = tl.load(conv_w_ptr + offs * 4 + 1, mask=mask, other=0.0).to(tl.float32)
+        w2 = tl.load(conv_w_ptr + offs * 4 + 2, mask=mask, other=0.0).to(tl.float32)
+        w3 = tl.load(conv_w_ptr + offs * 4 + 3, mask=mask, other=0.0).to(tl.float32)
+        u_conv = r0 * w0 + r1 * w1 + r2 * w2 + u_t * w3
+        if HAS_BIAS:
+            u_conv = u_conv + tl.load(conv_b_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+
+        tl.store(dec_u_ring_ptr + 0 * D_SSM + offs, r1, mask=mask)
+        tl.store(dec_u_ring_ptr + 1 * D_SSM + offs, r2, mask=mask)
+        tl.store(dec_u_ring_ptr + 2 * D_SSM + offs, u_t, mask=mask)
+
+        u_act = u_conv * tl.sigmoid(u_conv)
+        s_prev = tl.load(dec_s_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        s_new = a_t * s_prev + (1.0 - a_t) * u_act
+        tl.store(dec_s_ptr + offs, s_new, mask=mask)
+
+        s_inv = tl.rsqrt(tl.sum(tl.where(mask, s_new * s_new, 0.0), axis=0) / D_SSM + EPS)
+        nw = tl.load(ssm_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        g_act = g_t * tl.sigmoid(g_t)
+        tl.store(out_ptr + offs, (s_new * s_inv * nw) * g_act, mask=mask)
+
+    @triton.jit
+    def _dp_prep_step_triton_kernel(
+        h_ptr,
+        h_lex_ptr,
+        step_meta_ptr,
+        dp_norm_w_ptr,
+        lex_norm_w_ptr,
+        lex_logit_ptr,
+        running_z_sum_ptr,
+        ring_z_ptr,
+        wq_ptr,
+        bq_ptr,
+        wk_ptr,
+        bk_ptr,
+        qk_norm_w_ptr,
+        x_out_ptr,
+        qc_n_out_ptr,
+        kc_n_out_ptr,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        HAS_BQ: tl.constexpr,
+        HAS_BK: tl.constexpr,
+        EPS_DP: tl.constexpr,
+        EPS_LEX: tl.constexpr,
+        EPS_QK: tl.constexpr,
+    ):
+        """
+        Fused DeltaProduct pre-projection step (replaces ~25 PyTorch micro-kernels per layer):
+        `dp_norm` -> `safe_unit` -> `lex_norm` -> `z_u` -> `running_z_sum` -> `conv_q/conv_k`
+        -> in-place `ring_z` shift -> `qk_norm(qc)` & `qk_norm(kc)`.
+        """
+        offs = tl.arange(0, BLOCK_D)
+        mask = offs < D
+        h = tl.load(h_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        h_inv = tl.rsqrt(tl.sum(tl.where(mask, h * h, 0.0), axis=0) / D + EPS_DP)
+        dp_w = tl.load(dp_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        x_t = h * h_inv * dp_w
+        tl.store(x_out_ptr + offs, x_t, mask=mask)
+
+        x_norm = tl.sqrt(tl.sum(tl.where(mask, x_t * x_t, 0.0), axis=0) + 1e-12)
+        x_u = x_t / tl.maximum(x_norm, 1e-6)
+
+        hl = tl.load(h_lex_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        hl_inv = tl.rsqrt(tl.sum(tl.where(mask, hl * hl, 0.0), axis=0) / D + EPS_LEX)
+        lex_w = tl.load(lex_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        hl_n = hl * hl_inv * lex_w
+        hl_norm = tl.sqrt(tl.sum(tl.where(mask, hl_n * hl_n, 0.0), axis=0) + 1e-12)
+        hl_u = hl_n / tl.maximum(hl_norm, 1e-6)
+
+        w_lex = tl.sigmoid(tl.load(lex_logit_ptr + 0).to(tl.float32))
+        z_mix = w_lex * hl_u + (1.0 - w_lex) * x_u
+        z_norm = tl.sqrt(tl.sum(tl.where(mask, z_mix * z_mix, 0.0), axis=0) + 1e-12)
+        z_u = z_mix / tl.maximum(z_norm, 1e-6)
+
+        rs = tl.load(running_z_sum_ptr + offs, mask=mask, other=0.0).to(tl.float32) + z_u
+        tl.store(running_z_sum_ptr + offs, rs, mask=mask)
+        denom = tl.load(step_meta_ptr + 3).to(tl.float32) + 3.0
+        zc = z_u - rs / denom
+
+        r0 = tl.load(ring_z_ptr + 0 * D + offs, mask=mask, other=0.0).to(tl.float32)
+        r1 = tl.load(ring_z_ptr + 1 * D + offs, mask=mask, other=0.0).to(tl.float32)
+        r2 = tl.load(ring_z_ptr + 2 * D + offs, mask=mask, other=0.0).to(tl.float32)
+        tl.store(ring_z_ptr + 0 * D + offs, r1, mask=mask)
+        tl.store(ring_z_ptr + 1 * D + offs, r2, mask=mask)
+        tl.store(ring_z_ptr + 2 * D + offs, zc, mask=mask)
+
+        wq0 = tl.load(wq_ptr + offs * 4 + 0, mask=mask, other=0.0).to(tl.float32)
+        wq1 = tl.load(wq_ptr + offs * 4 + 1, mask=mask, other=0.0).to(tl.float32)
+        wq2 = tl.load(wq_ptr + offs * 4 + 2, mask=mask, other=0.0).to(tl.float32)
+        wq3 = tl.load(wq_ptr + offs * 4 + 3, mask=mask, other=0.0).to(tl.float32)
+        qc = r0 * wq0 + r1 * wq1 + r2 * wq2 + zc * wq3
+        if HAS_BQ:
+            qc = qc + tl.load(bq_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+
+        wk0 = tl.load(wk_ptr + offs * 4 + 0, mask=mask, other=0.0).to(tl.float32)
+        wk1 = tl.load(wk_ptr + offs * 4 + 1, mask=mask, other=0.0).to(tl.float32)
+        wk2 = tl.load(wk_ptr + offs * 4 + 2, mask=mask, other=0.0).to(tl.float32)
+        wk3 = tl.load(wk_ptr + offs * 4 + 3, mask=mask, other=0.0).to(tl.float32)
+        kc = r0 * wk0 + r1 * wk1 + r2 * wk2 + zc * wk3
+        if HAS_BK:
+            kc = kc + tl.load(bk_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+
+        qk_w = tl.load(qk_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        qc_inv = tl.rsqrt(tl.sum(tl.where(mask, qc * qc, 0.0), axis=0) / D + EPS_QK)
+        kc_inv = tl.rsqrt(tl.sum(tl.where(mask, kc * kc, 0.0), axis=0) / D + EPS_QK)
+        tl.store(qc_n_out_ptr + offs, qc * qc_inv * qk_w, mask=mask)
+        tl.store(kc_n_out_ptr + offs, kc * kc_inv * qk_w, mask=mask)
+
+    @triton.jit
+    def _add_rms_norm_kernel(
+        a_ptr,
+        b_ptr,
+        w_ptr,
+        sum_out_ptr,
+        norm_out_ptr,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """Fused `s = a + b; n = rms_norm(s, w, eps)` in 1 CTA."""
+        offs = tl.arange(0, BLOCK_D)
+        mask = offs < D
+        s = (
+            tl.load(a_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+            + tl.load(b_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        )
+        s = s.to(sum_out_ptr.dtype.element_ty).to(tl.float32)
+        tl.store(sum_out_ptr + offs, s, mask=mask)
+        inv = tl.rsqrt(tl.sum(tl.where(mask, s * s, 0.0), axis=0) / D + EPS)
+        w = tl.load(w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        tl.store(norm_out_ptr + offs, s * inv * w, mask=mask)
+
+    @triton.jit
+    def _linear_silu_linear_kernel(
+        x_ptr,
+        norm_w_ptr,
+        w1_ptr,
+        b1_ptr,
+        w2_ptr,
+        b2_ptr,
+        out_ptr,
+        D_IN: tl.constexpr,
+        H_MID: tl.constexpr,
+        D_OUT: tl.constexpr,
+        BLOCK_H: tl.constexpr,
+        TILE_K: tl.constexpr,
+        TILE_O: tl.constexpr,
+        HAS_NORM: tl.constexpr,
+        HAS_B1: tl.constexpr,
+        HAS_B2: tl.constexpr,
+        ACT_OUT: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """
+        Single-CTA fused 2-layer small MLP (`optional rms_norm -> fc1 -> silu -> fc2 -> optional act`)
+        for `B=1` streaming (`H_MID <= 64`). Eliminates 5-7 micro-kernels + cuBLAS dot/reduce overhead.
+        """
+        h_offs = tl.arange(0, BLOCK_H)
+        h_mask = h_offs < H_MID
+        k_offs = tl.arange(0, TILE_K)
+
+        inv_rms = tl.full((), 1.0, dtype=tl.float32)
+        if HAS_NORM:
+            sq = tl.full((), 0.0, dtype=tl.float32)
+            for k0 in range(0, D_IN, TILE_K):
+                km = (k0 + k_offs) < D_IN
+                xv = tl.load(x_ptr + k0 + k_offs, mask=km, other=0.0).to(tl.float32)
+                sq = sq + tl.sum(tl.where(km, xv * xv, 0.0), axis=0)
+            inv_rms = tl.rsqrt(sq / D_IN + EPS)
+
+        h_acc = tl.zeros((BLOCK_H,), dtype=tl.float32)
+        if HAS_B1:
+            h_acc = tl.load(b1_ptr + h_offs, mask=h_mask, other=0.0).to(tl.float32)
+
+        for k0 in range(0, D_IN, TILE_K):
+            km = (k0 + k_offs) < D_IN
+            xv = tl.load(x_ptr + k0 + k_offs, mask=km, other=0.0).to(tl.float32)
+            if HAS_NORM:
+                nw = tl.load(norm_w_ptr + k0 + k_offs, mask=km, other=0.0).to(tl.float32)
+                xv = (xv * inv_rms * nw).to(x_ptr.dtype.element_ty).to(tl.float32)
+            w1_idx = h_offs[:, None] * D_IN + (k0 + k_offs)[None, :]
+            w1_m = h_mask[:, None] & km[None, :]
+            w1_tile = tl.load(w1_ptr + w1_idx, mask=w1_m, other=0.0).to(tl.float32)
+            h_acc = h_acc + tl.sum(w1_tile * xv[None, :], axis=1)
+
+        h_act = tl.where(h_mask, h_acc * tl.sigmoid(h_acc), 0.0).to(x_ptr.dtype.element_ty).to(tl.float32)
+
+        o_offs = tl.arange(0, TILE_O)
+        for o0 in range(0, D_OUT, TILE_O):
+            om = (o0 + o_offs) < D_OUT
+            w2_idx = (o0 + o_offs)[:, None] * H_MID + h_offs[None, :]
+            w2_m = om[:, None] & h_mask[None, :]
+            w2_tile = tl.load(w2_ptr + w2_idx, mask=w2_m, other=0.0).to(tl.float32)
+            y = tl.sum(w2_tile * h_act[None, :], axis=1)
+            if HAS_B2:
+                y = y + tl.load(b2_ptr + o0 + o_offs, mask=om, other=0.0).to(tl.float32)
+            if ACT_OUT == 1:
+                y = tl.sigmoid(y)
+            tl.store(out_ptr + o0 + o_offs, y, mask=om)
+
+    @triton.jit
+    def _dp_out_gate_norm_kernel(
+        read_ptr,
+        out_norm_w_ptr,
+        g_raw_ptr,
+        out_ptr,
+        D_TOT: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """Fused `rms_norm(read_t, out_norm) * sigmoid(g_raw)` in 1 CTA."""
+        offs = tl.arange(0, BLOCK_D)
+        mask = offs < D_TOT
+        r = tl.load(read_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        inv = tl.rsqrt(tl.sum(tl.where(mask, r * r, 0.0), axis=0) / D_TOT + EPS)
+        nw = tl.load(out_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        gr = tl.load(g_raw_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        rn = (r * inv * nw).to(out_ptr.dtype.element_ty).to(tl.float32)
+        gv = tl.sigmoid(gr).to(out_ptr.dtype.element_ty).to(tl.float32)
+        tl.store(out_ptr + offs, rn * gv, mask=mask)
+
+    @triton.jit
+    def _attnres_push_and_mix_kernel(
+        h_base_ptr,
+        h_delta_ptr,
+        hist_buf_ptr,
+        hist_norm_buf_ptr,
+        key_norm_w_ptr,
+        query_ptr,
+        next_norm_w_ptr,
+        out_ptr,
+        out_norm_ptr,
+        K_LEN: tl.constexpr,
+        DO_ADD: tl.constexpr,
+        DO_MIX: tl.constexpr,
+        DO_NEXT_NORM: tl.constexpr,
+        D: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        EPS: tl.constexpr,
+        NEXT_EPS: tl.constexpr,
+    ):
+        """
+        O(L) single-CTA BlockAttnRes step: optionally adds `h_base + h_delta`, pushes into
+        `hist_buf` / `hist_norm_buf`, mixes `softmax(<hist_norm, w*q>) @ hist_buf`, and
+        optionally emits `rms_norm(out, next_norm_w)` (replaces ~10 micro-kernels per sub-layer).
+        """
+        offs = tl.arange(0, BLOCK_D)
+        mask = offs < D
+        h_new = tl.load(h_base_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+        if DO_ADD:
+            h_new = (
+                h_new + tl.load(h_delta_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+            ).to(h_base_ptr.dtype.element_ty).to(tl.float32)
+        h_inv = tl.rsqrt(tl.sum(tl.where(mask, h_new * h_new, 0.0), axis=0) / D + EPS)
+        h_hat = h_new * h_inv
+        slot_off = tl.cast(K_LEN - 1, tl.int64) * D + offs
+        tl.store(hist_buf_ptr + slot_off, h_new, mask=mask)
+        tl.store(hist_norm_buf_ptr + slot_off, h_hat, mask=mask)
+
+        if DO_MIX:
+            kw = tl.load(key_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+            qv = tl.load(query_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+            q_eff = kw * qv
+
+            l_max = tl.full((), -1.0e30, dtype=tl.float32)
+            for k in tl.static_range(K_LEN):
+                if k == K_LEN - 1:
+                    vk_hat = h_hat
+                else:
+                    vk_hat = tl.load(hist_norm_buf_ptr + k * D + offs, mask=mask, other=0.0).to(tl.float32)
+                lk = tl.sum(tl.where(mask, vk_hat * q_eff, 0.0), axis=0)
+                l_max = tl.maximum(l_max, lk)
+
+            w_sum = tl.full((), 0.0, dtype=tl.float32)
+            acc = tl.zeros((BLOCK_D,), dtype=tl.float32)
+            for k in tl.static_range(K_LEN):
+                if k == K_LEN - 1:
+                    vk_hat = h_hat
+                    vk = h_new
+                else:
+                    vk_hat = tl.load(hist_norm_buf_ptr + k * D + offs, mask=mask, other=0.0).to(tl.float32)
+                    vk = tl.load(hist_buf_ptr + k * D + offs, mask=mask, other=0.0).to(tl.float32)
+                lk = tl.sum(tl.where(mask, vk_hat * q_eff, 0.0), axis=0)
+                ek = tl.exp(lk - l_max)
+                w_sum = w_sum + ek
+                acc = acc + ek * vk
+
+            h_out = (acc / w_sum).to(out_ptr.dtype.element_ty).to(tl.float32)
+            tl.store(out_ptr + offs, h_out, mask=mask)
+            if DO_NEXT_NORM:
+                n_inv = tl.rsqrt(tl.sum(tl.where(mask, h_out * h_out, 0.0), axis=0) / D + NEXT_EPS)
+                nw = tl.load(next_norm_w_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+                tl.store(out_norm_ptr + offs, h_out * n_inv * nw, mask=mask)
+
+    @triton.jit
+    def _denseptr_read_queries_kernel(
+        dec_pre_ptr,
+        last_u_q_ptr,
+        sem_nw_ptr,
+        sem_w_ptr,
+        ptr_nw_ptr,
+        ptr_w_ptr,
+        null_q_w_ptr,
+        null_u_w_ptr,
+        q_sem_out_ptr,
+        q_ptr_out_ptr,
+        q_sink_out_ptr,
+        D: tl.constexpr,
+        SEM_DIM: tl.constexpr,
+        PTR_DIM: tl.constexpr,
+        N_SURP: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        BLOCK_SEM: tl.constexpr,
+        BLOCK_PTR: tl.constexpr,
+        BLOCK_U: tl.constexpr,
+        TILE_K: tl.constexpr,
+        EPS_SEM: tl.constexpr,
+        EPS_PTR: tl.constexpr,
+        Q_SINK_SCALE: tl.constexpr,
+    ):
+        """Fuses sem_q_norm+proj, ptr_q_norm+proj, and null_q/u_proj+tanh into 1 CTA."""
+        d_offs = tl.arange(0, BLOCK_D)
+        d_mask = d_offs < D
+        x = tl.load(dec_pre_ptr + d_offs, mask=d_mask, other=0.0).to(tl.float32)
+        sq = tl.sum(tl.where(d_mask, x * x, 0.0), axis=0) / D
+        inv_sem = tl.rsqrt(sq + EPS_SEM)
+        inv_ptr = tl.rsqrt(sq + EPS_PTR)
+
+        s_offs = tl.arange(0, BLOCK_SEM)
+        s_mask = s_offs < SEM_DIM
+        p_offs = tl.arange(0, BLOCK_PTR)
+        p_mask = p_offs < PTR_DIM
+        acc_sem = tl.zeros((BLOCK_SEM,), dtype=tl.float32)
+        acc_ptr = tl.zeros((BLOCK_PTR,), dtype=tl.float32)
+        acc_nq = tl.full((), 0.0, dtype=tl.float32)
+
+        for k0 in tl.static_range(0, D, TILE_K):
+            k_offs = k0 + tl.arange(0, TILE_K)
+            k_mask = k_offs < D
+            xk = tl.load(dec_pre_ptr + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+            snw = tl.load(sem_nw_ptr + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+            pnw = tl.load(ptr_nw_ptr + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+            xn_s = (xk * inv_sem * snw).to(dec_pre_ptr.dtype.element_ty).to(tl.float32)
+            xn_p = (xk * inv_ptr * pnw).to(dec_pre_ptr.dtype.element_ty).to(tl.float32)
+
+            ws = tl.load(
+                sem_w_ptr + s_offs[:, None] * D + k_offs[None, :],
+                mask=s_mask[:, None] & k_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            acc_sem += tl.sum(ws * xn_s[None, :], axis=1)
+
+            wp = tl.load(
+                ptr_w_ptr + p_offs[:, None] * D + k_offs[None, :],
+                mask=p_mask[:, None] & k_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            acc_ptr += tl.sum(wp * xn_p[None, :], axis=1)
+
+            wnq = tl.load(null_q_w_ptr + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+            acc_nq += tl.sum(tl.where(k_mask, xn_p * wnq, 0.0), axis=0)
+
+        u_offs = tl.arange(0, BLOCK_U)
+        u_mask = u_offs < N_SURP
+        uv = tl.load(last_u_q_ptr + u_offs, mask=u_mask, other=0.0).to(tl.float32) - 0.5
+        wnu = tl.load(null_u_w_ptr + u_offs, mask=u_mask, other=0.0).to(tl.float32)
+        acc_nu = tl.sum(tl.where(u_mask, uv * wnu, 0.0), axis=0)
+        z = acc_nq + acc_nu
+        q_sink = Q_SINK_SCALE * (2.0 * tl.sigmoid(2.0 * z) - 1.0)
+
+        tl.store(q_sem_out_ptr + s_offs, acc_sem, mask=s_mask)
+        tl.store(q_ptr_out_ptr + p_offs, acc_ptr, mask=p_mask)
+        tl.store(q_sink_out_ptr, q_sink)
+
+    @triton.jit
+    def _encode_payload_keys_kernel(
+        tok_ptr,
+        emb_ptr,
+        c1_wt_ptr,
+        c1_b_ptr,
+        c2_wt_ptr,
+        c2_b_ptr,
+        pn_w_ptr,
+        out_ptr,
+        P: tl.constexpr,
+        PTR_DIM: tl.constexpr,
+        VOCAB_SIZE: tl.constexpr,
+        BLOCK_P: tl.constexpr,
+        BLOCK_C: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """
+        Register-resident `DensePtr` payload encoder (`grid=(K,)`) replacing embedding +
+        2x cuDNN `implicit_convolve_sgemm` + RMSNorm + safe_unit (11 kernels -> 1).
+        Expects `c1_wt` shaped `(5, ci, co)` and `c2_wt` shaped `(3, ci, co)`.
+        """
+        pid = tl.program_id(0).to(tl.int64)
+        p_offs = tl.arange(0, BLOCK_P)
+        p_mask = p_offs < P
+        c_offs = tl.arange(0, BLOCK_C)
+        c_mask = c_offs < PTR_DIM
+
+        acc1 = tl.zeros((BLOCK_P, BLOCK_C), dtype=tl.float32)
+        w_stride = PTR_DIM * PTR_DIM
+        for tap in tl.static_range(5):
+            p_src = p_offs + (tap - 2)
+            v_src = (p_src >= 0) & (p_src < P) & p_mask
+            p_safe = tl.minimum(tl.maximum(p_src, 0), P - 1)
+            tids = tl.load(tok_ptr + pid * P + p_safe, mask=v_src, other=0).to(tl.int64)
+            tids = tl.minimum(tl.maximum(tids, 0), VOCAB_SIZE - 1)
+            e_s = tl.load(
+                emb_ptr + tids[:, None] * PTR_DIM + c_offs[None, :],
+                mask=v_src[:, None] & c_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            w1 = tl.load(
+                c1_wt_ptr + tap * w_stride + c_offs[:, None] * PTR_DIM + c_offs[None, :],
+                mask=c_mask[:, None] & c_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            acc1 += tl.dot(e_s, w1, allow_tf32=False)
+
+        b1 = tl.load(c1_b_ptr + c_offs, mask=c_mask, other=0.0).to(tl.float32)
+        z1 = (acc1 + b1[None, :]).to(emb_ptr.dtype.element_ty).to(tl.float32)
+        x1 = tl.where(p_mask[:, None] & c_mask[None, :], z1 * tl.sigmoid(z1), 0.0).to(emb_ptr.dtype.element_ty).to(tl.float32)
+
+        s_m1 = (p_offs[:, None] - 1 == p_offs[None, :]).to(tl.float32)
+        s_p1 = (p_offs[:, None] + 1 == p_offs[None, :]).to(tl.float32)
+        x1_m1 = tl.dot(s_m1, x1, allow_tf32=False)
+        x1_p1 = tl.dot(s_p1, x1, allow_tf32=False)
+
+        w2_0 = tl.load(
+            c2_wt_ptr + 0 * w_stride + c_offs[:, None] * PTR_DIM + c_offs[None, :],
+            mask=c_mask[:, None] & c_mask[None, :],
+            other=0.0,
+        ).to(tl.float32)
+        w2_1 = tl.load(
+            c2_wt_ptr + 1 * w_stride + c_offs[:, None] * PTR_DIM + c_offs[None, :],
+            mask=c_mask[:, None] & c_mask[None, :],
+            other=0.0,
+        ).to(tl.float32)
+        w2_2 = tl.load(
+            c2_wt_ptr + 2 * w_stride + c_offs[:, None] * PTR_DIM + c_offs[None, :],
+            mask=c_mask[:, None] & c_mask[None, :],
+            other=0.0,
+        ).to(tl.float32)
+        b2 = tl.load(c2_b_ptr + c_offs, mask=c_mask, other=0.0).to(tl.float32)
+        z2 = (
+            tl.dot(x1_m1, w2_0, allow_tf32=False)
+            + tl.dot(x1, w2_1, allow_tf32=False)
+            + tl.dot(x1_p1, w2_2, allow_tf32=False)
+            + b2[None, :]
+        ).to(emb_ptr.dtype.element_ty).to(tl.float32)
+        x2 = (x1 + z2 * tl.sigmoid(z2)).to(emb_ptr.dtype.element_ty).to(tl.float32)
+
+        inv_rms = tl.rsqrt(
+            tl.sum(tl.where(c_mask[None, :], x2 * x2, 0.0), axis=1, keep_dims=True) / PTR_DIM + EPS
+        )
+        pnw = tl.load(pn_w_ptr + c_offs, mask=c_mask, other=0.0).to(tl.float32)
+        x2n = x2 * inv_rms * pnw[None, :]
+        nrm = tl.sqrt(tl.sum(tl.where(c_mask[None, :], x2n * x2n, 0.0), axis=1, keep_dims=True))
+        out = x2n / tl.maximum(nrm, 1e-6)
+        tl.store(
+            out_ptr + pid * P * PTR_DIM + p_offs[:, None] * PTR_DIM + c_offs[None, :],
+            out,
+            mask=p_mask[:, None] & c_mask[None, :],
+        )
+
+    @triton.jit
+    def _denseptr_miss_logits_v4_kernel(
+        dec_pre_ptr,
+        c_hit_ptr,
+        g_copy_ptr,
+        miss_nw_ptr,
+        mg_w1_ptr,
+        mg_b1_ptr,
+        mg_w2_ptr,
+        mg_b2_ptr,
+        mf_w1_ptr,
+        mf_b1_ptr,
+        mf_w2_ptr,
+        mf_b2_ptr,
+        out_ptr,
+        D: tl.constexpr,
+        H_MG: tl.constexpr,
+        H_MF: tl.constexpr,
+        V: tl.constexpr,
+        BLOCK_D: tl.constexpr,
+        BLOCK_MG: tl.constexpr,
+        BLOCK_MF: tl.constexpr,
+        TILE_K: tl.constexpr,
+        TILE_O: tl.constexpr,
+        HAS_MGB1: tl.constexpr,
+        HAS_MGB2: tl.constexpr,
+        HAS_MFB1: tl.constexpr,
+        HAS_MFB2: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        """Fuses DensePtr v4/v5/v6 `compute_miss_logits` (15 micro-kernels -> 1 CTA)."""
+        d_offs = tl.arange(0, BLOCK_D)
+        d_mask = d_offs < D
+        x = tl.load(dec_pre_ptr + d_offs, mask=d_mask, other=0.0).to(tl.float32)
+        inv = tl.rsqrt(tl.sum(tl.where(d_mask, x * x, 0.0), axis=0) / D + EPS)
+
+        mg_offs = tl.arange(0, BLOCK_MG)
+        mg_mask = mg_offs < H_MG
+        mf_offs = tl.arange(0, BLOCK_MF)
+        mf_mask = mf_offs < H_MF
+        acc_mg = tl.zeros((BLOCK_MG,), dtype=tl.float32)
+        acc_mf = tl.zeros((BLOCK_MF,), dtype=tl.float32)
+
+        for k0 in tl.static_range(0, D, TILE_K):
+            k_offs = k0 + tl.arange(0, TILE_K)
+            k_mask = k_offs < D
+            xk = tl.load(dec_pre_ptr + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+            nw = tl.load(miss_nw_ptr + k_offs, mask=k_mask, other=0.0).to(tl.float32)
+            xn = (xk * inv * nw).to(dec_pre_ptr.dtype.element_ty).to(tl.float32)
+
+            wmg = tl.load(
+                mg_w1_ptr + mg_offs[:, None] * D + k_offs[None, :],
+                mask=mg_mask[:, None] & k_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            acc_mg += tl.sum(wmg * xn[None, :], axis=1)
+
+            wmf = tl.load(
+                mf_w1_ptr + mf_offs[:, None] * D + k_offs[None, :],
+                mask=mf_mask[:, None] & k_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            acc_mf += tl.sum(wmf * xn[None, :], axis=1)
+
+        if HAS_MGB1:
+            acc_mg += tl.load(mg_b1_ptr + mg_offs, mask=mg_mask, other=0.0).to(tl.float32)
+        h_mg = tl.where(mg_mask, acc_mg * tl.sigmoid(acc_mg), 0.0).to(dec_pre_ptr.dtype.element_ty).to(tl.float32)
+        wmg2 = tl.load(mg_w2_ptr + mg_offs, mask=mg_mask, other=0.0).to(tl.float32)
+        mg_logit = tl.sum(h_mg * wmg2, axis=0)
+        if HAS_MGB2:
+            mg_logit += tl.load(mg_b2_ptr).to(tl.float32)
+
+        g_copy = tl.load(g_copy_ptr).to(tl.float32)
+        c_hit = tl.load(c_hit_ptr).to(tl.float32)
+        g_miss = tl.where(g_copy > 0.0, tl.sigmoid(mg_logit), 0.0)
+        miss_gate = 1.0 - (1.0 - g_copy) * (1.0 - g_miss)
+        omc = 1.0 - c_hit
+        miss_w = tl.minimum(tl.maximum(miss_gate * omc * omc, 0.0), 1.0)
+
+        if HAS_MFB1:
+            acc_mf += tl.load(mf_b1_ptr + mf_offs, mask=mf_mask, other=0.0).to(tl.float32)
+        h_mf = tl.where(mf_mask, acc_mf * tl.sigmoid(acc_mf), 0.0).to(dec_pre_ptr.dtype.element_ty).to(tl.float32)
+
+        for o0 in tl.static_range(0, V, TILE_O):
+            o_offs = o0 + tl.arange(0, TILE_O)
+            o_mask = o_offs < V
+            wmf2 = tl.load(
+                mf_w2_ptr + o_offs[:, None] * H_MF + mf_offs[None, :],
+                mask=o_mask[:, None] & mf_mask[None, :],
+                other=0.0,
+            ).to(tl.float32)
+            raw = tl.sum(wmf2 * h_mf[None, :], axis=1)
+            if HAS_MFB2:
+                raw += tl.load(mf_b2_ptr + o_offs, mask=o_mask, other=0.0).to(tl.float32)
+            out_v = miss_w * (10.0 * (2.0 * tl.sigmoid(0.2 * raw) - 1.0))
+            tl.store(out_ptr + o_offs, out_v, mask=o_mask)
+
+    @triton.jit
+    def _unpack_tmac_lut_kernel(
+        packed_ptr,
+        scales_ptr,
+        out_ptr,
+        total_bytes,
+        k_bytes,
+        in_features,
+        g32,
+        ROW_ALIGNED: tl.constexpr,
+        BLOCK_B: tl.constexpr,
+    ):
+        """
+        Ultra-fast base-3 2-bit T-MAC unpacker (`uint8` -> dense FP16/FP32) for Tensor-Core
+        prefill (`n_tot >= 64`). Preserves exact `{-1, 0, +1} * scale_fp16` bit-for-bit.
+        """
+        pid = tl.program_id(0).to(tl.int64)
+        offs = pid * BLOCK_B + tl.arange(0, BLOCK_B).to(tl.int64)
+        mask = offs < total_bytes
+        c_raw = tl.load(packed_ptr + offs, mask=mask, other=40).to(tl.int32)
+        c = tl.minimum(c_raw, 80)
+
+        o = offs // k_bytes
+        b = offs - o * k_bytes
+        if ROW_ALIGNED:
+            sc = tl.load(scales_ptr + o * g32 + (b >> 3), mask=mask, other=0.0).to(tl.float32)
+        else:
+            sc = tl.load(scales_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+
+        hi = (c * 57) >> 9
+        lo = c - hi * 9
+        d1 = (lo * 11) >> 5
+        d0 = lo - d1 * 3
+        d3 = (hi * 11) >> 5
+        d2 = hi - d3 * 3
+
+        w0 = (d0 - 1).to(tl.float32) * sc
+        w1 = (d1 - 1).to(tl.float32) * sc
+        w2 = (d2 - 1).to(tl.float32) * sc
+        w3 = (d3 - 1).to(tl.float32) * sc
+
+        col_base = b * 4
+        row_base = o * in_features
+        tl.store(out_ptr + row_base + col_base + 0, w0, mask=mask & (col_base + 0 < in_features))
+        tl.store(out_ptr + row_base + col_base + 1, w1, mask=mask & (col_base + 1 < in_features))
+        tl.store(out_ptr + row_base + col_base + 2, w2, mask=mask & (col_base + 2 < in_features))
+        tl.store(out_ptr + row_base + col_base + 3, w3, mask=mask & (col_base + 3 < in_features))
+
+    @triton.jit
     def _denseptr_fuse_logits_kernel(
         lm_logits_ptr,
         copy_probs_ptr,
@@ -1007,6 +1731,356 @@ def denseptr_ptr_scatter_triton(
 
 
 @torch.no_grad()
+def enc_win8_step_triton(
+    step_meta: torch.Tensor,
+    tok_emb_w: torch.Tensor,
+    c_win8_ring: torch.Tensor,
+    enc_norm_w: torch.Tensor,
+    enc_norm_eps: float,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    _ensure_triton_cuda_env()
+    dev = c_win8_ring.device
+    dt = c_win8_ring.dtype
+    d_model = int(tok_emb_w.size(1))
+    d_char = int(c_win8_ring.size(2))
+    w8 = 8 * d_char
+    e_tok = torch.empty((1, d_model), device=dev, dtype=dt)
+    win8 = torch.empty((1, w8), device=dev, dtype=dt)
+    c_norm = torch.empty((1, w8), device=dev, dtype=dt)
+    _enc_win8_step_kernel[(1,)](
+        step_meta,
+        tok_emb_w,
+        c_win8_ring,
+        enc_norm_w,
+        e_tok,
+        win8,
+        c_norm,
+        D=d_model,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        D_CHAR=d_char,
+        W8=w8,
+        BLOCK_W8=triton.next_power_of_2(w8),
+        EPS=float(enc_norm_eps),
+        num_warps=4,
+    )
+    return e_tok, win8, c_norm
+
+
+@torch.no_grad()
+def dec_fuse_prep_triton(
+    step_meta: torch.Tensor,
+    cur_z_bar: torch.Tensor,
+    dechunk_norm_w: torch.Tensor,
+    dechunk_norm_eps: float,
+    off_emb_w: torch.Tensor,
+    c_norm: torch.Tensor,
+    dec_fuse_norm_w: torch.Tensor,
+    dec_fuse_norm_eps: float,
+) -> torch.Tensor:
+    _ensure_triton_cuda_env()
+    dev = cur_z_bar.device
+    dt = cur_z_bar.dtype
+    d_model = int(cur_z_bar.size(1))
+    w8 = int(c_norm.size(1))
+    cat_d = d_model + w8
+    out = torch.empty((1, cat_d), device=dev, dtype=dt)
+    _dec_fuse_prep_kernel[(1,)](
+        step_meta,
+        cur_z_bar,
+        dechunk_norm_w,
+        off_emb_w,
+        c_norm,
+        dec_fuse_norm_w,
+        out,
+        D=d_model,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        W8=w8,
+        CAT_D=cat_d,
+        BLOCK_CAT=triton.next_power_of_2(cat_d),
+        EPS_DEC=float(dechunk_norm_eps),
+        EPS_FUSE=float(dec_fuse_norm_eps),
+        num_warps=4,
+    )
+    return out
+
+
+@torch.no_grad()
+def ssm_step_triton(
+    ug: torch.Tensor,
+    a_raw: torch.Tensor,
+    dec_u_ring: torch.Tensor,
+    dec_s: torch.Tensor,
+    conv_w: torch.Tensor,
+    conv_b: torch.Tensor | None,
+    ssm_norm_w: torch.Tensor,
+    ssm_norm_eps: float,
+) -> torch.Tensor:
+    _ensure_triton_cuda_env()
+    dev = dec_u_ring.device
+    dt = dec_u_ring.dtype
+    d_ssm = int(dec_s.size(1))
+    out = torch.empty((1, d_ssm), device=dev, dtype=dt)
+    has_bias = conv_b is not None
+    _ssm_step_triton_kernel[(1,)](
+        ug,
+        a_raw,
+        dec_u_ring,
+        dec_s,
+        conv_w,
+        conv_b if has_bias else conv_w,
+        ssm_norm_w,
+        out,
+        D_SSM=d_ssm,
+        BLOCK_D=triton.next_power_of_2(d_ssm),
+        HAS_BIAS=has_bias,
+        EPS=float(ssm_norm_eps),
+        num_warps=4,
+    )
+    return out
+
+
+@torch.no_grad()
+def dp_prep_step_triton(
+    h: torch.Tensor,
+    h_lex: torch.Tensor,
+    step_meta: torch.Tensor,
+    dp_norm_w: torch.Tensor,
+    dp_norm_eps: float,
+    lex_norm_w: torch.Tensor,
+    lex_norm_eps: float,
+    lex_logit: torch.Tensor,
+    running_z_sum: torch.Tensor,
+    ring_z: torch.Tensor,
+    wq: torch.Tensor,
+    bq: torch.Tensor | None,
+    wk: torch.Tensor,
+    bk: torch.Tensor | None,
+    qk_norm_w: torch.Tensor,
+    qk_norm_eps: float,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    _ensure_triton_cuda_env()
+    dev = h.device
+    dt = h.dtype
+    d_model = int(h.size(1))
+    x_out = torch.empty((1, d_model), device=dev, dtype=dt)
+    qc_n = torch.empty((1, d_model), device=dev, dtype=dt)
+    kc_n = torch.empty((1, d_model), device=dev, dtype=dt)
+    has_bq = bq is not None
+    has_bk = bk is not None
+    _dp_prep_step_triton_kernel[(1,)](
+        h,
+        h_lex,
+        step_meta,
+        dp_norm_w,
+        lex_norm_w,
+        lex_logit,
+        running_z_sum,
+        ring_z,
+        wq,
+        bq if has_bq else wq,
+        wk,
+        bk if has_bk else wk,
+        qk_norm_w,
+        x_out,
+        qc_n,
+        kc_n,
+        D=d_model,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        HAS_BQ=has_bq,
+        HAS_BK=has_bk,
+        EPS_DP=float(dp_norm_eps),
+        EPS_LEX=float(lex_norm_eps),
+        EPS_QK=float(qk_norm_eps),
+        num_warps=4,
+    )
+    return x_out, qc_n, kc_n
+
+
+@torch.no_grad()
+def add_rms_norm_triton(
+    a: torch.Tensor,
+    b: torch.Tensor,
+    norm_w: torch.Tensor,
+    eps: float = 1e-6,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    _ensure_triton_cuda_env()
+    d_model = int(a.size(-1))
+    s_out = torch.empty_like(a)
+    n_out = torch.empty_like(a)
+    _add_rms_norm_kernel[(1,)](
+        a,
+        b,
+        norm_w,
+        s_out,
+        n_out,
+        D=d_model,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        EPS=float(eps),
+        num_warps=4,
+    )
+    return s_out, n_out
+
+
+@torch.no_grad()
+def linear_silu_linear_triton(
+    x: torch.Tensor,
+    w1: torch.Tensor,
+    b1: torch.Tensor | None,
+    w2: torch.Tensor,
+    b2: torch.Tensor | None,
+    *,
+    norm_w: torch.Tensor | None = None,
+    norm_eps: float = 1e-6,
+    act_out: int = 0,
+    out_dtype: torch.dtype | None = None,
+) -> torch.Tensor:
+    _ensure_triton_cuda_env()
+    d_in = int(w1.size(1))
+    h_mid = int(w1.size(0))
+    d_out = int(w2.size(0))
+    dt = out_dtype if out_dtype is not None else x.dtype
+    out = torch.empty((1, d_out), device=x.device, dtype=dt)
+    block_h = triton.next_power_of_2(max(16, h_mid))
+    tile_k = 128 if block_h <= 32 else 64
+    tile_o = 128 if d_out >= 64 else triton.next_power_of_2(max(16, d_out))
+    has_norm = norm_w is not None
+    has_b1 = b1 is not None
+    has_b2 = b2 is not None
+    _linear_silu_linear_kernel[(1,)](
+        x,
+        norm_w if has_norm else x,
+        w1,
+        b1 if has_b1 else w1,
+        w2,
+        b2 if has_b2 else w2,
+        out,
+        D_IN=d_in,
+        H_MID=h_mid,
+        D_OUT=d_out,
+        BLOCK_H=block_h,
+        TILE_K=tile_k,
+        TILE_O=tile_o,
+        HAS_NORM=has_norm,
+        HAS_B1=has_b1,
+        HAS_B2=has_b2,
+        ACT_OUT=int(act_out),
+        EPS=float(norm_eps),
+        num_warps=4,
+    )
+    return out
+
+
+@torch.no_grad()
+def dp_out_gate_norm_triton(
+    read_t: torch.Tensor,
+    out_norm_w: torch.Tensor,
+    out_norm_eps: float,
+    g_raw: torch.Tensor,
+) -> torch.Tensor:
+    _ensure_triton_cuda_env()
+    d_tot = int(read_t.size(-1))
+    out = torch.empty_like(read_t)
+    _dp_out_gate_norm_kernel[(1,)](
+        read_t,
+        out_norm_w,
+        g_raw,
+        out,
+        D_TOT=d_tot,
+        BLOCK_D=triton.next_power_of_2(d_tot),
+        EPS=float(out_norm_eps),
+        num_warps=4,
+    )
+    return out
+
+
+@torch.no_grad()
+def attnres_push_and_mix_triton(
+    h_base: torch.Tensor,
+    hist_buf: torch.Tensor,
+    hist_norm_buf: torch.Tensor,
+    k_len: int,
+    key_norm_w: torch.Tensor | None,
+    query: torch.Tensor | None,
+    eps: float = 1e-6,
+    *,
+    h_delta: torch.Tensor | None = None,
+    next_norm_w: torch.Tensor | None = None,
+    next_norm_eps: float = 1e-6,
+) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+    _ensure_triton_cuda_env()
+    d_model = int(h_base.size(1))
+    do_add = h_delta is not None
+    do_mix = key_norm_w is not None and query is not None and int(k_len) >= 2
+    do_next_norm = do_mix and (next_norm_w is not None)
+    out = torch.empty((1, d_model), device=h_base.device, dtype=h_base.dtype) if do_mix else h_base
+    out_norm = (
+        torch.empty((1, d_model), device=h_base.device, dtype=h_base.dtype)
+        if do_next_norm
+        else out
+    )
+    _attnres_push_and_mix_kernel[(1,)](
+        h_base,
+        h_delta if do_add else h_base,
+        hist_buf,
+        hist_norm_buf,
+        key_norm_w if do_mix else h_base,
+        query if do_mix else h_base,
+        next_norm_w if do_next_norm else h_base,
+        out,
+        out_norm,
+        K_LEN=int(k_len),
+        DO_ADD=do_add,
+        DO_MIX=do_mix,
+        DO_NEXT_NORM=do_next_norm,
+        D=d_model,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        EPS=float(eps),
+        NEXT_EPS=float(next_norm_eps),
+        num_warps=4,
+    )
+    if do_next_norm:
+        return out, out_norm
+    return out
+
+
+@torch.no_grad()
+def unpack_tmac_lut_triton(
+    packed_u8: torch.Tensor,
+    scales_fp16: torch.Tensor,
+    out_features: int,
+    in_features: int,
+    k_bytes: int,
+    row_aligned: bool,
+    out_dtype: torch.dtype = torch.float16,
+) -> torch.Tensor:
+    """Unpacks 2-bit T-MAC weights `(out_features, k_bytes)` into `(out_features, in_features)`."""
+    _ensure_triton_cuda_env()
+    out_f = int(out_features)
+    in_f = int(in_features)
+    kb = int(k_bytes)
+    total_b = out_f * kb
+    w_out = torch.empty((out_f, in_f), device=packed_u8.device, dtype=out_dtype)
+    if total_b == 0:
+        return w_out
+    g32 = (in_f // 32) if row_aligned else 0
+    BLOCK_B = 256
+    grid = ((total_b + BLOCK_B - 1) // BLOCK_B,)
+    _unpack_tmac_lut_kernel[grid](
+        packed_u8,
+        scales_fp16,
+        w_out,
+        total_b,
+        kb,
+        in_f,
+        g32,
+        ROW_ALIGNED=bool(row_aligned),
+        BLOCK_B=BLOCK_B,
+        num_warps=4,
+    )
+    return w_out
+
+
+@torch.no_grad()
 def denseptr_fuse_logits_triton(
     lm_logits: torch.Tensor,
     copy_probs: torch.Tensor,
@@ -1034,3 +2108,154 @@ def denseptr_fuse_logits_triton(
         num_warps=4,
     )
     return out_logits, out_argmax
+
+
+@torch.no_grad()
+def denseptr_read_queries_triton(
+    dec_pre: torch.Tensor,
+    last_u_q: torch.Tensor,
+    sem_nw: torch.Tensor,
+    sem_eps: float,
+    sem_w: torch.Tensor,
+    ptr_nw: torch.Tensor,
+    ptr_eps: float,
+    ptr_w: torch.Tensor,
+    null_q_w: torch.Tensor,
+    null_u_w: torch.Tensor,
+    q_sink_scale: float,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    _ensure_triton_cuda_env()
+    dev = dec_pre.device
+    dt = dec_pre.dtype
+    d_model = int(dec_pre.size(-1))
+    sem_dim = int(sem_w.size(0))
+    ptr_dim = int(ptr_w.size(0))
+    n_surp = int(last_u_q.size(-1))
+    q_sem = torch.empty((1, sem_dim), device=dev, dtype=dt)
+    q_ptr = torch.empty((1, ptr_dim), device=dev, dtype=dt)
+    q_sink = torch.empty((1, 1), device=dev, dtype=torch.float32)
+    _denseptr_read_queries_kernel[(1,)](
+        dec_pre,
+        last_u_q,
+        sem_nw,
+        sem_w,
+        ptr_nw,
+        ptr_w,
+        null_q_w,
+        null_u_w,
+        q_sem,
+        q_ptr,
+        q_sink,
+        D=d_model,
+        SEM_DIM=sem_dim,
+        PTR_DIM=ptr_dim,
+        N_SURP=n_surp,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        BLOCK_SEM=triton.next_power_of_2(max(16, sem_dim)),
+        BLOCK_PTR=triton.next_power_of_2(max(16, ptr_dim)),
+        BLOCK_U=triton.next_power_of_2(max(16, n_surp)),
+        TILE_K=64,
+        EPS_SEM=float(sem_eps),
+        EPS_PTR=float(ptr_eps),
+        Q_SINK_SCALE=float(q_sink_scale),
+        num_warps=4,
+    )
+    return q_sem, q_ptr, q_sink
+
+
+@torch.no_grad()
+def encode_payload_keys_triton(
+    tok_ids: torch.Tensor,
+    ptr_tok_emb: torch.Tensor,
+    c1_wt: torch.Tensor,
+    c1_b: torch.Tensor,
+    c2_wt: torch.Tensor,
+    c2_b: torch.Tensor,
+    ptr_k_nw: torch.Tensor,
+    ptr_k_eps: float,
+) -> torch.Tensor:
+    """Fused payload key encoder for `(K, P)` or `(1, K, P)` int16/int64 tokens -> `(..., P, ptr_dim)` fp32."""
+    _ensure_triton_cuda_env()
+    orig_shape = tok_ids.shape
+    p_len = int(orig_shape[-1])
+    k_tot = int(tok_ids.numel() // p_len)
+    ptr_dim = int(ptr_tok_emb.size(1))
+    vocab_size = int(ptr_tok_emb.size(0))
+    out = torch.empty((*orig_shape, ptr_dim), device=tok_ids.device, dtype=torch.float32)
+    _encode_payload_keys_kernel[(k_tot,)](
+        tok_ids.contiguous(),
+        ptr_tok_emb,
+        c1_wt,
+        c1_b,
+        c2_wt,
+        c2_b,
+        ptr_k_nw,
+        out,
+        P=p_len,
+        PTR_DIM=ptr_dim,
+        VOCAB_SIZE=vocab_size,
+        BLOCK_P=triton.next_power_of_2(max(16, p_len)),
+        BLOCK_C=triton.next_power_of_2(max(16, ptr_dim)),
+        EPS=float(ptr_k_eps),
+        num_warps=2,
+    )
+    return out
+
+
+@torch.no_grad()
+def denseptr_miss_logits_v4_triton(
+    dec_pre: torch.Tensor,
+    c_hit: torch.Tensor,
+    g_copy: torch.Tensor,
+    miss_nw: torch.Tensor,
+    miss_eps: float,
+    mg_w1: torch.Tensor,
+    mg_b1: torch.Tensor | None,
+    mg_w2: torch.Tensor,
+    mg_b2: torch.Tensor | None,
+    mf_w1: torch.Tensor,
+    mf_b1: torch.Tensor | None,
+    mf_w2: torch.Tensor,
+    mf_b2: torch.Tensor | None,
+) -> torch.Tensor:
+    _ensure_triton_cuda_env()
+    d_model = int(dec_pre.size(-1))
+    h_mg = int(mg_w1.size(0))
+    h_mf = int(mf_w1.size(0))
+    v_sz = int(mf_w2.size(0))
+    out = torch.empty((1, v_sz), device=dec_pre.device, dtype=torch.float32)
+    has_mgb1 = mg_b1 is not None
+    has_mgb2 = mg_b2 is not None
+    has_mfb1 = mf_b1 is not None
+    has_mfb2 = mf_b2 is not None
+    _denseptr_miss_logits_v4_kernel[(1,)](
+        dec_pre,
+        c_hit,
+        g_copy,
+        miss_nw,
+        mg_w1,
+        mg_b1 if has_mgb1 else mg_w1,
+        mg_w2,
+        mg_b2 if has_mgb2 else mg_w2,
+        mf_w1,
+        mf_b1 if has_mfb1 else mf_w1,
+        mf_w2,
+        mf_b2 if has_mfb2 else mf_w2,
+        out,
+        D=d_model,
+        H_MG=h_mg,
+        H_MF=h_mf,
+        V=v_sz,
+        BLOCK_D=triton.next_power_of_2(d_model),
+        BLOCK_MG=triton.next_power_of_2(max(16, h_mg)),
+        BLOCK_MF=triton.next_power_of_2(max(16, h_mf)),
+        TILE_K=64,
+        TILE_O=128,
+        HAS_MGB1=has_mgb1,
+        HAS_MGB2=has_mgb2,
+        HAS_MFB1=has_mfb1,
+        HAS_MFB2=has_mfb2,
+        EPS=float(miss_eps),
+        num_warps=4,
+    )
+    return out

@@ -1171,6 +1171,38 @@ class DensePtrV6Store(DensePtrV5Store):
             self.null_bias.fill_(7.2)        # s_null_init ~8.46 at L=512 (zero S_5 shortcut)
             self.null_len_logit.fill_(-0.2)  # softplus(-0.2) = 0.598 strictly in [0.20, 0.90]
             self.sem_scale_logit.fill_(0.5)  # softplus(0.5) = 0.974 strictly in [0.0, 6.0]
+        self._last_write_rate_hard_val: float = 1.0
+        self._last_write_rate_soft_val: float = 1.0
+        self._last_m_valid_mean_t: torch.Tensor | None = None
+
+    @property
+    def _last_write_rate_hard(self) -> float:
+        if self._last_m_valid_mean_t is not None:
+            if self.max_entries is None:
+                rate = 1.0
+            else:
+                m_val = float(self._last_m_valid_mean_t.item())
+                rate = min(1.0, float(self.max_entries) / max(1.0, m_val))
+            self._last_write_rate_hard_val = rate
+            self._last_write_rate_soft_val = rate
+            self._last_m_valid_mean_t = None
+        return float(self._last_write_rate_hard_val)
+
+    @_last_write_rate_hard.setter
+    def _last_write_rate_hard(self, value: float) -> None:
+        self._last_write_rate_hard_val = float(value)
+        self._last_m_valid_mean_t = None
+
+    @property
+    def _last_write_rate_soft(self) -> float:
+        if self._last_m_valid_mean_t is not None:
+            _ = self._last_write_rate_hard
+        return float(self._last_write_rate_soft_val)
+
+    @_last_write_rate_soft.setter
+    def _last_write_rate_soft(self, value: float) -> None:
+        self._last_write_rate_soft_val = float(value)
+        self._last_m_valid_mean_t = None
 
     def _compute_v6_b_slot(
         self,
@@ -1235,16 +1267,31 @@ class DensePtrV6Store(DensePtrV5Store):
         scores_rank = sim + gamma_rec * match_gate * rel_pos
         return s_null, s_max, c_hit, cos_lex_avg, scores_rank, has_vis
 
-    def build_batch_store(
+    def _build_batch_core(
         self,
         h: torch.Tensor,
         u_w: torch.Tensor,
-        u_q: torch.Tensor,
-        ctx: ChunkContext,
-    ) -> SemanticStoreBatchCtx:
-        del u_q
+        h_byte: torch.Tensor,
+        token_ids: torch.Tensor,
+        gather_pos: torch.Tensor,
+        valid_mask: torch.Tensor,
+        valid_chunk: torch.Tensor,
+    ) -> tuple[
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+    ]:
         B, M, _ = h.shape
-        T = ctx.token_ids.size(1)
+        T = token_ids.size(1)
         dev = h.device
         dt = h.dtype
         acc_dt = self._acc_dtype(h)
@@ -1253,10 +1300,10 @@ class DensePtrV6Store(DensePtrV5Store):
         W_w = self.write_win
         W_q = self.query_win
 
-        h_b_det = ctx.h_byte.detach()
+        h_b_det = h_byte.detach()
         w_sal_w = torch.sigmoid(self.sal_w_fc2(F.silu(self.sal_w_fc1(self.sal_w_norm(h_b_det)))))
         w_sal_q = torch.sigmoid(self.sal_q_fc2(F.silu(self.sal_q_fc1(self.sal_q_norm(h_b_det)))))
-        u3, u4 = self._ngram_vecs_batch(ctx.token_ids, dt)
+        u3, u4 = self._ngram_vecs_batch(token_ids, dt)
 
         z_w = torch.cat((w_sal_w[..., 0:1].to(dt) * u3, w_sal_w[..., 1:2].to(dt) * u4), dim=-1)
         z_q = torch.cat((w_sal_q[..., 0:1].to(dt) * u3, w_sal_q[..., 1:2].to(dt) * u4), dim=-1)
@@ -1277,14 +1324,6 @@ class DensePtrV6Store(DensePtrV5Store):
             dim=-1,
         )
 
-        gather_pos = ctx.gather_pos
-        if gather_pos is None:
-            gather_pos = (
-                torch.arange(M, device=dev, dtype=torch.long)
-                .unsqueeze(0)
-                .expand(B, M)
-                .clamp(max=max(0, T - 1))
-            )
         row_off = (torch.arange(B, device=dev, dtype=torch.long) * T).unsqueeze(1)
         flat_g = (gather_pos + row_off).reshape(-1)
         k_lex_raw = (
@@ -1298,7 +1337,7 @@ class DensePtrV6Store(DensePtrV5Store):
         h_det = h.detach()
         k_sem = self._safe_unit(self.sem_k_proj(fast_rms_norm(h_det, self.sem_k_norm))).to(dt)
 
-        tok_pad = F.pad(ctx.token_ids.to(torch.int16), (P - 1, 0), value=0)
+        tok_pad = F.pad(token_ids.to(torch.int16), (P - 1, 0), value=0)
         rel_offs = torch.arange(P, device=dev, dtype=torch.long).view(1, 1, P)
         b_idx = torch.arange(B, device=dev, dtype=torch.long).view(B, 1, 1)
         payload_tok = tok_pad[b_idx, gather_pos.unsqueeze(-1) + rel_offs]
@@ -1307,13 +1346,13 @@ class DensePtrV6Store(DensePtrV5Store):
         u_w_det = u_w.detach().to(acc_dt)
         b_slot, evict_score = self._compute_v6_b_slot(u_w_det, ptr_k_all, dt, acc_dt)
 
-        valid_b = ctx.valid_mask.to(acc_dt)
-        valid_c = ctx.valid_chunk.to(acc_dt)
+        valid_b = valid_mask.to(acc_dt)
+        valid_c = valid_chunk.to(acc_dt)
         denom_b = valid_b.sum().clamp(min=1.0)
         denom_c = valid_c.sum().clamp(min=1.0)
         m_sw = (w_sal_w.to(acc_dt).mean(dim=-1) * valid_b).sum() / denom_b
         m_sq = (w_sal_q.to(acc_dt).mean(dim=-1) * valid_b).sum() / denom_b
-        self.last_sparsity_loss = (
+        sparsity_loss = (
             5e-3 * ((m_sw - 0.25).pow(2) + (m_sq - 0.25).pow(2))
             + 3e-3 * (b_slot.pow(2) * valid_c).sum() / denom_c
             + 1e-3 * self.null_q_proj.weight.to(acc_dt).pow(2).mean()
@@ -1329,15 +1368,66 @@ class DensePtrV6Store(DensePtrV5Store):
                 + self.copy_ev_fc2.weight.to(acc_dt).pow(2).mean()
             )
         )
+        m_valid_mean_t = valid_c.detach().sum(dim=1).mean()
 
-        with torch.no_grad():
-            if self.max_entries is None:
-                rate = 1.0
-            else:
-                m_valid_mean = float(valid_c.sum(dim=1).mean().item())
-                rate = min(1.0, float(self.max_entries) / max(1.0, m_valid_mean))
-            self._last_write_rate_hard = rate
-            self._last_write_rate_soft = rate
+        tail_z_w = z_w[:, -W_w:] if T >= W_w else F.pad(z_w, (0, 0, W_w - T, 0), value=0.0)
+        tail_z_q = z_q[:, -W_q:] if T >= W_q else F.pad(z_q, (0, 0, W_q - T, 0), value=0.0)
+        tok16 = token_ids.to(torch.int16)
+        tail_tok = tok16[:, -P:] if T >= P else F.pad(tok16, (P - T, 0), value=0)
+        return (
+            k_lex,
+            k_sem,
+            payload_tok,
+            ptr_k_all,
+            b_slot,
+            evict_score,
+            q_lex_all,
+            tail_z_w,
+            tail_z_q,
+            tail_tok,
+            sparsity_loss,
+            m_valid_mean_t,
+        )
+
+    def build_batch_store(
+        self,
+        h: torch.Tensor,
+        u_w: torch.Tensor,
+        u_q: torch.Tensor,
+        ctx: ChunkContext,
+    ) -> SemanticStoreBatchCtx:
+        del u_q
+        B, M, _ = h.shape
+        T = ctx.token_ids.size(1)
+        dev = h.device
+
+        gather_pos = ctx.gather_pos
+        if gather_pos is None:
+            gather_pos = (
+                torch.arange(M, device=dev, dtype=torch.long)
+                .unsqueeze(0)
+                .expand(B, M)
+                .clamp(max=max(0, T - 1))
+            )
+
+        (
+            k_lex,
+            k_sem,
+            payload_tok,
+            ptr_k_all,
+            b_slot,
+            evict_score,
+            q_lex_all,
+            tail_z_w,
+            tail_z_q,
+            tail_tok,
+            sparsity_loss,
+            m_valid_mean_t,
+        ) = self._build_batch_core(
+            h, u_w, ctx.h_byte, ctx.token_ids, gather_pos, ctx.valid_mask, ctx.valid_chunk
+        )
+        self.last_sparsity_loss = sparsity_loss
+        self._last_m_valid_mean_t = m_valid_mean_t
 
         write_chunk_pos = torch.arange(M, device=dev, dtype=torch.long).unsqueeze(0).expand(B, M)
         if self.max_entries is not None and M > self.max_entries:
@@ -1347,11 +1437,6 @@ class DensePtrV6Store(DensePtrV5Store):
             evict_at: torch.Tensor | None = evict_at_cpu.to(dev)
         else:
             evict_at = None
-
-        tail_z_w = z_w[:, -W_w:] if T >= W_w else F.pad(z_w, (0, 0, W_w - T, 0), value=0.0)
-        tail_z_q = z_q[:, -W_q:] if T >= W_q else F.pad(z_q, (0, 0, W_q - T, 0), value=0.0)
-        tok16 = ctx.token_ids.to(torch.int16)
-        tail_tok = tok16[:, -P:] if T >= P else F.pad(tok16, (P - T, 0), value=0)
 
         return SemanticStoreBatchCtx(
             k_lex=k_lex,
@@ -1461,6 +1546,161 @@ class DensePtrV6Store(DensePtrV5Store):
         state.chunk_seen += 1
         return True
 
+    def _read_batch_block(
+        self,
+        dec_blk: torch.Tensor,
+        ql_blk: torch.Tensor,
+        k_lex3_t: torch.Tensor,
+        k_lex4_t: torch.Tensor,
+        k_sem_t: torch.Tensor,
+        b_slot_w: torch.Tensor,
+        valid_chunk: torch.Tensor,
+        write_byte_pos: torch.Tensor,
+        write_chunk_pos: torch.Tensor,
+        payload_tok: torch.Tensor,
+        ptr_k_all: torch.Tensor,
+        slot_blk: torch.Tensor,
+        cur_b: torch.Tensor,
+        u_q_det: torch.Tensor,
+        prev1: torch.Tensor,
+        prev2: torch.Tensor,
+        prev3: torch.Tensor,
+        tok_emb_det: torch.Tensor,
+        row_off: torch.Tensor,
+        evict_at: torch.Tensor | None,
+        k_cur: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        B, t_len, _ = dec_blk.shape
+        M = payload_tok.size(1)
+        dev = dec_blk.device
+        acc_dt = self._acc_dtype(dec_blk)
+        d_h = self.lex_dim_per_head
+        P = self.payload_len
+
+        ptr_scale = F.softplus(self.ptr_scale_logit.to(acc_dt)).clamp(2.0, 24.0)
+        cont_scale = F.softplus(self.cont_match_logit.to(acc_dt)).clamp(0.0, 10.0)
+
+        cos3 = torch.bmm(ql_blk[..., :d_h], k_lex3_t)
+        cos4 = torch.bmm(ql_blk[..., d_h:], k_lex4_t)
+        q_sem = self._safe_unit(self.sem_q_proj(fast_rms_norm(dec_blk, self.sem_q_norm)))
+        cos_sem = torch.bmm(q_sem, k_sem_t)
+
+        cur_c = slot_blk.unsqueeze(-1)
+        vis = valid_chunk.unsqueeze(1) & (
+            write_byte_pos.unsqueeze(1) <= (cur_b - self.min_byte_lag)
+        )
+        if evict_at is not None:
+            vis = vis & (evict_at.unsqueeze(1) > cur_c)
+
+        u_q_byte = torch.gather(
+            u_q_det, 1, slot_blk.unsqueeze(-1).expand(B, t_len, self.n_surp)
+        )
+        q_null_n = fast_rms_norm(dec_blk, self.ptr_q_norm)
+        rel_pos = (
+            write_chunk_pos.unsqueeze(1).to(acc_dt) / cur_c.clamp(min=1).to(acc_dt)
+        ).clamp(0.0, 1.0)
+        s_null, s_max, c_hit_b, cos_lex_avg, scores_rank, has_vis = self._score_v6_sim_and_hit(
+            cos3,
+            cos4,
+            cos_sem,
+            b_slot_w,
+            vis,
+            q_null_n,
+            u_q_byte,
+            dec_blk.dtype,
+            rel_pos,
+            acc_dt,
+        )
+
+        sr_m = scores_rank.masked_fill(~vis, -1e4)
+        top_vals, top_idx = torch.topk(sr_m, k=k_cur, dim=-1)
+        top_vis = torch.gather(vis, -1, top_idx)
+        tv_m = top_vals.masked_fill(~top_vis, -1e4)
+        tv_shift = tv_m - torch.where(
+            top_vis.any(dim=-1, keepdim=True),
+            tv_m.max(dim=-1, keepdim=True).values,
+            torch.zeros_like(s_null),
+        ).detach()
+        exp_top = torch.exp(tv_shift.clamp(-60.0, 20.0)) * top_vis.to(acc_dt)
+        p_slot = exp_top / exp_top.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+
+        top_flat = (top_idx + row_off).reshape(-1)
+        top_tok = (
+            payload_tok.reshape(B * M, P).index_select(0, top_flat).view(B, t_len, k_cur, P)
+        )
+        top_pk = (
+            ptr_k_all.reshape(B * M, P, self.ptr_dim)
+            .index_select(0, top_flat)
+            .view(B, t_len, k_cur, P, self.ptr_dim)
+        )
+
+        q_ptr = self._safe_unit(self.ptr_q_proj(q_null_n))
+        ptr_logits = (q_ptr.unsqueeze(2).unsqueeze(3) * top_pk).sum(dim=-1) * ptr_scale
+
+        top_tok_l = top_tok.long().clamp(0, self.vocab_size - 1)
+        top_pad3 = F.pad(top_tok_l, (3, 0), value=0)
+        prev1_raw = prev1 - 3
+        prev1_is_ws = (prev1 >= 3) & (
+            (prev1_raw == 0x20) | ((prev1_raw >= 0x09) & (prev1_raw <= 0x0D))
+        )
+        eq1_any = (top_pad3[..., 2 : 2 + P] == prev1) & (prev1 >= 3)
+        eq1 = eq1_any & (~prev1_is_ws)
+        eq2 = eq1_any & (top_pad3[..., 1 : 1 + P] == prev2) & (prev2 >= 3)
+        eq3 = eq2 & (top_pad3[..., 0:P] == prev3) & (prev3 >= 3)
+        ptr_logits = ptr_logits + cont_scale * (
+            eq1.to(acc_dt) + 1.5 * eq2.to(acc_dt) + 2.0 * eq3.to(acc_dt)
+        )
+
+        tok_valid = top_tok_l > 0
+        ptr_m = ptr_logits.masked_fill(~tok_valid, -1e4)
+        ptr_max = torch.where(
+            tok_valid.any(dim=-1, keepdim=True),
+            ptr_m.max(dim=-1, keepdim=True).values,
+            ptr_m.new_zeros(()),
+        ).detach()
+        exp_ptr = torch.exp((ptr_m - ptr_max).clamp(-60.0, 20.0)) * tok_valid.to(acc_dt)
+        p_ptr = exp_ptr / exp_ptr.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+
+        w_kp = (p_slot.unsqueeze(-1) * p_ptr).reshape(B, t_len, k_cur * P)
+        copy_probs_b = torch.zeros(B, t_len, self.vocab_size, device=dev, dtype=acc_dt).scatter_add(
+            2, top_tok_l.reshape(B, t_len, k_cur * P), w_kp
+        )
+
+        zeros_ev = torch.zeros_like(c_hit_b)
+        ev_ch = torch.where(has_vis, c_hit_b.detach(), zeros_ev)
+        ev_margin = torch.where(
+            has_vis, ((s_max - s_null).detach() / 8.0).clamp(-2.0, 2.0), zeros_ev
+        )
+        ev_ptr_top1 = torch.where(
+            has_vis, copy_probs_b.detach().max(dim=-1, keepdim=True).values, zeros_ev
+        )
+        lex_max_raw = cos_lex_avg.masked_fill(~vis, -1e4).max(dim=-1, keepdim=True).values
+        ev_lex_max = torch.where(has_vis, lex_max_raw.detach().clamp(-1.0, 1.0), zeros_ev)
+        cont_mass = (
+            (p_slot.unsqueeze(-1) * p_ptr * (eq1 | eq2).to(acc_dt))
+            .sum(dim=(-2, -1))
+            .unsqueeze(-1)
+        )
+        ev_cont = torch.where(has_vis, cont_mass.detach(), zeros_ev)
+        ev_feat = torch.cat((ev_ch, ev_margin, ev_ptr_top1, ev_lex_max), dim=-1).to(dec_blk.dtype)
+        ev_feat_5 = torch.cat(
+            (ev_ch, ev_margin, ev_ptr_top1, ev_lex_max, ev_cont), dim=-1
+        ).to(dec_blk.dtype)
+
+        gate_in = torch.cat((dec_blk, (u_q_byte - 0.5).to(dec_blk.dtype), ev_feat), dim=-1)
+        g_copy_logit = (
+            self.copy_gate_fc2(F.silu(self.copy_gate_fc1(gate_in))).to(acc_dt)
+            + self.copy_ev_fc2(F.silu(self.copy_ev_fc1(ev_feat_5))).to(acc_dt)
+        )
+        g_copy_b = torch.sigmoid(g_copy_logit) * has_vis.to(acc_dt)
+
+        mem_emb = torch.matmul(copy_probs_b.detach(), tok_emb_det).to(dec_blk.dtype)
+        mem_gate = c_hit_b.detach().to(dec_blk.dtype) * has_vis.to(dec_blk.dtype)
+        mem_res_b = mem_gate * self.mem_read_fc2(
+            F.silu(self.mem_read_fc1(fast_rms_norm(mem_emb, self.mem_read_norm)))
+        )
+        return mem_res_b, copy_probs_b, c_hit_b, g_copy_b
+
     def read_batch(
         self,
         dec_pre: torch.Tensor,
@@ -1474,7 +1714,6 @@ class DensePtrV6Store(DensePtrV5Store):
         dev = dec_pre.device
         acc_dt = self._acc_dtype(dec_pre)
         d_h = self.lex_dim_per_head
-        P = self.payload_len
         K_cur = min(self.top_k, max(1, M))
 
         k_lex_acc = store_ctx.k_lex.to(acc_dt)
@@ -1482,9 +1721,6 @@ class DensePtrV6Store(DensePtrV5Store):
         k_lex4_t = k_lex_acc[..., d_h:].transpose(1, 2).contiguous()
         k_sem_t = store_ctx.k_sem.to(acc_dt).transpose(1, 2).contiguous()
         tok_emb_det = tok_emb_weight.detach().to(acc_dt)
-
-        ptr_scale = F.softplus(self.ptr_scale_logit.to(acc_dt)).clamp(2.0, 24.0)
-        cont_scale = F.softplus(self.cont_match_logit.to(acc_dt)).clamp(0.0, 10.0)
 
         dec_det = dec_pre.detach()
         u_q_det = u_q_stack.detach().to(acc_dt)
@@ -1501,134 +1737,34 @@ class DensePtrV6Store(DensePtrV5Store):
         for t0 in range(0, T, T_blk):
             t1 = min(T, t0 + T_blk)
             t_len = t1 - t0
-            dec_blk = dec_det[:, t0:t1]
-            ql_blk = store_ctx.q_lex_all[:, t0:t1]
-
-            cos3 = torch.bmm(ql_blk[..., :d_h], k_lex3_t)
-            cos4 = torch.bmm(ql_blk[..., d_h:], k_lex4_t)
-            q_sem = self._safe_unit(self.sem_q_proj(fast_rms_norm(dec_blk, self.sem_q_norm)))
-            cos_sem = torch.bmm(q_sem, k_sem_t)
-
             cur_b = torch.arange(t0, t1, device=dev, dtype=torch.long).view(1, t_len, 1)
             slot_blk = ctx.slot_idx[:, t0:t1].long()
-            cur_c = slot_blk.unsqueeze(-1)
-            vis = store_ctx.valid_chunk.unsqueeze(1) & (
-                store_ctx.write_byte_pos.unsqueeze(1) <= (cur_b - self.min_byte_lag)
-            )
-            if store_ctx.evict_at is not None:
-                vis = vis & (store_ctx.evict_at.unsqueeze(1) > cur_c)
-
-            u_q_byte = torch.gather(
-                u_q_det, 1, slot_blk.unsqueeze(-1).expand(B, t_len, self.n_surp)
-            )
-            q_null_n = fast_rms_norm(dec_blk, self.ptr_q_norm)
-            rel_pos = (
-                store_ctx.write_chunk_pos.unsqueeze(1).to(acc_dt)
-                / cur_c.clamp(min=1).to(acc_dt)
-            ).clamp(0.0, 1.0)
-            s_null, s_max, c_hit_b, cos_lex_avg, scores_rank, has_vis = self._score_v6_sim_and_hit(
-                cos3,
-                cos4,
-                cos_sem,
-                b_slot_w,
-                vis,
-                q_null_n,
-                u_q_byte,
-                dec_blk.dtype,
-                rel_pos,
-                acc_dt,
-            )
-
-            sr_m = scores_rank.masked_fill(~vis, -1e4)
-            top_vals, top_idx = torch.topk(sr_m, k=K_cur, dim=-1)
-            top_vis = torch.gather(vis, -1, top_idx)
-            tv_m = top_vals.masked_fill(~top_vis, -1e4)
-            tv_shift = tv_m - torch.where(
-                top_vis.any(dim=-1, keepdim=True),
-                tv_m.max(dim=-1, keepdim=True).values,
-                torch.zeros_like(s_null),
-            ).detach()
-            exp_top = torch.exp(tv_shift.clamp(-60.0, 20.0)) * top_vis.to(acc_dt)
-            p_slot = exp_top / exp_top.sum(dim=-1, keepdim=True).clamp(min=1e-6)
-
-            top_flat = (top_idx + row_off).reshape(-1)
-            top_tok = (
-                store_ctx.payload_tok.reshape(B * M, P).index_select(0, top_flat).view(B, t_len, K_cur, P)
-            )
-            top_pk = (
-                store_ctx.ptr_k_all.reshape(B * M, P, self.ptr_dim)
-                .index_select(0, top_flat)
-                .view(B, t_len, K_cur, P, self.ptr_dim)
-            )
-
-            q_ptr = self._safe_unit(self.ptr_q_proj(q_null_n))
-            ptr_logits = (q_ptr.unsqueeze(2).unsqueeze(3) * top_pk).sum(dim=-1) * ptr_scale
-
-            top_tok_l = top_tok.long().clamp(0, self.vocab_size - 1)
-            top_pad3 = F.pad(top_tok_l, (3, 0), value=0)
             prev1 = tok_pad3[:, t0 + 2 : t1 + 2].view(B, t_len, 1, 1)
             prev2 = tok_pad3[:, t0 + 1 : t1 + 1].view(B, t_len, 1, 1)
             prev3 = tok_pad3[:, t0:t1].view(B, t_len, 1, 1)
-            prev1_raw = prev1 - 3
-            prev1_is_ws = (prev1 >= 3) & (
-                (prev1_raw == 0x20) | ((prev1_raw >= 0x09) & (prev1_raw <= 0x0D))
+            mem_res_b, copy_probs_b, c_hit_b, g_copy_b = self._read_batch_block(
+                dec_det[:, t0:t1],
+                store_ctx.q_lex_all[:, t0:t1],
+                k_lex3_t,
+                k_lex4_t,
+                k_sem_t,
+                b_slot_w,
+                store_ctx.valid_chunk,
+                store_ctx.write_byte_pos,
+                store_ctx.write_chunk_pos,
+                store_ctx.payload_tok,
+                store_ctx.ptr_k_all,
+                slot_blk,
+                cur_b,
+                u_q_det,
+                prev1,
+                prev2,
+                prev3,
+                tok_emb_det,
+                row_off,
+                store_ctx.evict_at,
+                K_cur,
             )
-            eq1_any = (top_pad3[..., 2 : 2 + P] == prev1) & (prev1 >= 3)
-            eq1 = eq1_any & (~prev1_is_ws)
-            eq2 = eq1_any & (top_pad3[..., 1 : 1 + P] == prev2) & (prev2 >= 3)
-            eq3 = eq2 & (top_pad3[..., 0:P] == prev3) & (prev3 >= 3)
-            ptr_logits = ptr_logits + cont_scale * (
-                eq1.to(acc_dt) + 1.5 * eq2.to(acc_dt) + 2.0 * eq3.to(acc_dt)
-            )
-
-            tok_valid = top_tok_l > 0
-            ptr_m = ptr_logits.masked_fill(~tok_valid, -1e4)
-            ptr_max = torch.where(
-                tok_valid.any(dim=-1, keepdim=True),
-                ptr_m.max(dim=-1, keepdim=True).values,
-                ptr_m.new_zeros(()),
-            ).detach()
-            exp_ptr = torch.exp((ptr_m - ptr_max).clamp(-60.0, 20.0)) * tok_valid.to(acc_dt)
-            p_ptr = exp_ptr / exp_ptr.sum(dim=-1, keepdim=True).clamp(min=1e-6)
-
-            w_kp = (p_slot.unsqueeze(-1) * p_ptr).reshape(B, t_len, K_cur * P)
-            copy_probs_b = torch.zeros(B, t_len, self.vocab_size, device=dev, dtype=acc_dt)
-            copy_probs_b.scatter_add_(2, top_tok_l.reshape(B, t_len, K_cur * P), w_kp)
-
-            zeros_ev = torch.zeros_like(c_hit_b)
-            ev_ch = torch.where(has_vis, c_hit_b.detach(), zeros_ev)
-            ev_margin = torch.where(
-                has_vis, ((s_max - s_null).detach() / 8.0).clamp(-2.0, 2.0), zeros_ev
-            )
-            ev_ptr_top1 = torch.where(
-                has_vis, copy_probs_b.detach().max(dim=-1, keepdim=True).values, zeros_ev
-            )
-            lex_max_raw = cos_lex_avg.masked_fill(~vis, -1e4).max(dim=-1, keepdim=True).values
-            ev_lex_max = torch.where(has_vis, lex_max_raw.detach().clamp(-1.0, 1.0), zeros_ev)
-            cont_mass = (
-                (p_slot.unsqueeze(-1) * p_ptr * (eq1 | eq2).to(acc_dt))
-                .sum(dim=(-2, -1))
-                .unsqueeze(-1)
-            )
-            ev_cont = torch.where(has_vis, cont_mass.detach(), zeros_ev)
-            ev_feat = torch.cat((ev_ch, ev_margin, ev_ptr_top1, ev_lex_max), dim=-1).to(dec_blk.dtype)
-            ev_feat_5 = torch.cat(
-                (ev_ch, ev_margin, ev_ptr_top1, ev_lex_max, ev_cont), dim=-1
-            ).to(dec_blk.dtype)
-
-            gate_in = torch.cat((dec_blk, (u_q_byte - 0.5).to(dec_blk.dtype), ev_feat), dim=-1)
-            g_copy_logit = (
-                self.copy_gate_fc2(F.silu(self.copy_gate_fc1(gate_in))).to(acc_dt)
-                + self.copy_ev_fc2(F.silu(self.copy_ev_fc1(ev_feat_5))).to(acc_dt)
-            )
-            g_copy_b = torch.sigmoid(g_copy_logit) * has_vis.to(acc_dt)
-
-            mem_emb = torch.matmul(copy_probs_b.detach(), tok_emb_det).to(dec_blk.dtype)
-            mem_gate = c_hit_b.detach().to(dec_blk.dtype) * has_vis.to(dec_blk.dtype)
-            mem_res_b = mem_gate * self.mem_read_fc2(
-                F.silu(self.mem_read_fc1(fast_rms_norm(mem_emb, self.mem_read_norm)))
-            )
-
             mr_parts.append(mem_res_b)
             cp_parts.append(copy_probs_b)
             ch_parts.append(c_hit_b)

@@ -506,7 +506,7 @@ def _run_scale_training_impl(args: argparse.Namespace, ctx: DistContext) -> dict
 
             opt.zero_grad(set_to_none=True)
             run_store = stage == "full"
-            ce_acc = 0.0
+            ce_acc_t = torch.zeros((), device=ctx.device, dtype=torch.float32)
             off = 0
             is_ddp = isinstance(ddp_model, nn.parallel.DistributedDataParallel)
             raw_ref = unwrap_model(ddp_model)
@@ -530,9 +530,10 @@ def _run_scale_training_impl(args: argparse.Namespace, ctx: DistContext) -> dict
                         )
                         loss = (ce + V7_SPARSITY_WEIGHT * raw_ref.get_sparsity_loss()) * wt
                     loss.backward()
-                ce_acc += float(ce.detach().item()) * wt
+                ce_acc_t = ce_acc_t + ce.detach().float() * wt
 
             gn = float(torch.nn.utils.clip_grad_norm_(opt.trainable_params, 1.0).item())
+            ce_acc = float(ce_acc_t.item())
             bad_local = (not np.isfinite(ce_acc)) or (not np.isfinite(gn))
             bad_any = sync_any_nonfinite(bad_local, ctx)
             if bad_any:

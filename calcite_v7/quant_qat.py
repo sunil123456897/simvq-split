@@ -247,6 +247,7 @@ def accelerate_v7_lut_model(
                     has_cpu = True
         if has_cuda and backend in ("auto", "cuda_ext"):
             _load_cuda_ext()
+            _attach_cuda_prefill_tensorcore_fastpath(target)
         if has_cpu and backend in ("auto", "cpu_ext"):
             cpu_mod = _load_cpu_ext()
             if cpu_mod is not None:
@@ -256,3 +257,70 @@ def accelerate_v7_lut_model(
 
     target.train(False)
     return target
+
+
+def _attach_cuda_prefill_tensorcore_fastpath(model: nn.Module) -> None:
+    """
+    Attaches a lossless Tensor-Core prefill fastpath (`n_tot >= 64`) on CUDA `FastPackedLUT2BitLinear`
+    layers without mutating `kernels/` or `state_dict()`: unpacks `uint8` T-MAC weights on-the-fly
+    via `unpack_tmac_lut_triton` and executes cuBLAS `F.linear` (keeping `n_tot < 64` on `tmac_lut_gemv`).
+    """
+    from kernels.fast_packed_lut import FastPackedLUT2BitLinear, _compute_unaligned_byte_scales
+    from .fast_triton_ops import is_fast_triton_ops_available, unpack_tmac_lut_triton
+
+    for mod in model.modules():
+        if not isinstance(mod, FastPackedLUT2BitLinear):
+            continue
+        if hasattr(mod, "_v7_orig_lut_forward"):
+            continue
+        orig_fwd = mod.forward
+        mod._v7_orig_lut_forward = orig_fwd  # type: ignore[attr-defined]
+
+        def _make_fast_fwd(m_ref: FastPackedLUT2BitLinear, fallback_fn):
+            def _fast_forward(x: torch.Tensor) -> torch.Tensor:
+                if (
+                    x.is_cuda
+                    and is_fast_triton_ops_available(x.device)
+                    and m_ref.packed_u8.is_cuda
+                ):
+                    orig_shape = x.shape[:-1]
+                    n_tot = int(x.numel() // max(1, int(m_ref.in_features)))
+                    if n_tot >= 64:
+                        x_flat = x.reshape(n_tot, m_ref.in_features)
+                        packed = m_ref.packed_u8.view(m_ref.out_features, m_ref.k_bytes).contiguous()
+                        if m_ref.row_aligned and m_ref.scales_fp16 is not None:
+                            sc = m_ref.scales_fp16.to(torch.float16).contiguous()
+                        else:
+                            if m_ref._byte_scales_fp16 is None:
+                                b_sc = _compute_unaligned_byte_scales(
+                                    m_ref.raw_scales_fp16,
+                                    m_ref.out_features,
+                                    m_ref.in_features,
+                                    m_ref.k_bytes,
+                                    m_ref.g_size,
+                                )
+                                m_ref.register_buffer("_byte_scales_fp16", b_sc, persistent=False)
+                            sc = m_ref._byte_scales_fp16.to(torch.float16).contiguous()
+                        # Unpack exact `{-1, 0, +1} * scale_fp16` into `x_flat.dtype` (0.0 weight error)
+                        # and execute cuBLAS GEMM (`< 1e-5` parity in FP32, full Tensor Cores in BF16/FP16).
+                        w_dense = unpack_tmac_lut_triton(
+                            packed,
+                            sc,
+                            m_ref.out_features,
+                            m_ref.in_features,
+                            m_ref.k_bytes,
+                            m_ref.row_aligned,
+                            out_dtype=x_flat.dtype,
+                        )
+                        b_dense = (
+                            m_ref.bias_fp16.to(x_flat.dtype)
+                            if m_ref.bias_fp16 is not None
+                            else None
+                        )
+                        y = F.linear(x_flat, w_dense, b_dense)
+                        return y.view(orig_shape + (m_ref.out_features,))
+                return fallback_fn(x)
+
+            return _fast_forward
+
+        mod.forward = _make_fast_fwd(mod, orig_fwd)  # type: ignore[method-assign]

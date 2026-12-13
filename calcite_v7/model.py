@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from calcite_v5.chunker import CalciteV5Chunker, resolve_dw_dim
 from calcite_v5.model import DeepCrossAttentionMix, LocalSWABlock, StoreForwardDiagnostics
@@ -671,6 +672,91 @@ class CalciteV7LM(nn.Module):
         for blk in self.bea_blocks:
             blk.attn.ring_cap = cap
 
+    def _lm_head_from_byte(self, h_byte: torch.Tensor) -> torch.Tensor:
+        return self.lm_head(fast_rms_norm(h_byte, self.norm_f))
+
+    def _forward_p4b_trunk(
+        self,
+        h: torch.Tensor,
+        h_lex_chunk: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Pure-tensor `p4b_pure_dp` trunk (`O(L)` `BlockAttnRes` + `DeltaProduct` + `SwiGLU`)."""
+        hist_ar: list[torch.Tensor] = [h]
+        ar_idx = 0
+        n_ar = len(self.attnres_mixers)
+        dt = h.dtype
+        acc_dt = torch.float64 if dt == torch.float64 else torch.float32
+        use_fast_ar = dt != torch.float64 and hasattr(F, "rms_norm") and n_ar > 0
+        if use_fast_ar:
+            ar_eps = float(self.attnres_mixers[0].key_norm.eps)
+            ar_d = int(h.size(-1))
+            q_eff_t = torch.stack(
+                [
+                    m.key_norm.weight.to(dt) * m.query.to(dt)
+                    for m in self.attnres_mixers
+                ],
+                dim=1,
+            )
+            hist_lg: list[torch.Tensor] = [
+                torch.matmul(F.rms_norm(h, (ar_d,), None, ar_eps), q_eff_t)
+            ]
+        else:
+            ar_eps = 1e-6
+            ar_d = int(h.size(-1))
+            q_eff_t = None
+            hist_lg = []
+
+        def _push_ar(h_new: torch.Tensor) -> None:
+            hist_ar.append(h_new)
+            if use_fast_ar and q_eff_t is not None:
+                hist_lg.append(
+                    torch.matmul(F.rms_norm(h_new, (ar_d,), None, ar_eps), q_eff_t)
+                )
+
+        def _mix_ar(h_cur: torch.Tensor) -> torch.Tensor:
+            nonlocal ar_idx
+            k = len(hist_ar)
+            if k >= 2:
+                if use_fast_ar:
+                    logits_m = torch.stack([lg[..., ar_idx] for lg in hist_lg], dim=-1)
+                    weights = F.softmax(logits_m.to(acc_dt), dim=-1).to(dt)
+                    acc_h = weights[..., 0:1] * hist_ar[0]
+                    for j in range(1, k):
+                        acc_h = acc_h + weights[..., j : j + 1] * hist_ar[j]
+                    h_cur = acc_h
+                else:
+                    h_cur = self.attnres_mixers[ar_idx](hist_ar)
+                ar_idx += 1
+            return h_cur
+
+        u_surps: list[torch.Tensor] = []
+        b_means: list[torch.Tensor] = []
+        b_gt1s: list[torch.Tensor] = []
+        u_means: list[torch.Tensor] = []
+        for mem_i in range(len(self.dp_layers)):
+            h = _mix_ar(h)
+            dp_out, u_surp, b_mean, b_gt1, u_mean = self.dp_layers[mem_i]._commit_core(
+                fast_rms_norm(h, self.dp_norms[mem_i]), h_lex_chunk
+            )
+            h = h + dp_out
+            u_surps.append(u_surp)
+            b_means.append(b_mean)
+            b_gt1s.append(b_gt1)
+            u_means.append(u_mean)
+            _push_ar(h)
+            h = _mix_ar(h)
+            h = h + self.mem_mlps[mem_i](fast_rms_norm(h, self.mem_mlp_norms[mem_i]))
+            _push_ar(h)
+        h = _mix_ar(h)
+
+        return (
+            h,
+            torch.stack(u_surps, dim=0),
+            torch.stack(b_means, dim=0),
+            torch.stack(b_gt1s, dim=0),
+            torch.stack(u_means, dim=0),
+        )
+
     def forward(
         self,
         token_ids: torch.Tensor,
@@ -882,26 +968,16 @@ class CalciteV7LM(nn.Module):
                 block_hist.append(h_coda)
                 h = self.attnres_final(block_hist)
         elif self.trunk_mode == "p4b_pure_dp":
-            hist_ar_p4b: list[torch.Tensor] = [h]
-            ar_idx_p4b = 0
-
-            def _mix_ar_p4b(h_cur: torch.Tensor) -> torch.Tensor:
-                nonlocal ar_idx_p4b
-                if len(hist_ar_p4b) >= 2:
-                    h_cur = self.attnres_mixers[ar_idx_p4b](hist_ar_p4b)
-                    ar_idx_p4b += 1
-                return h_cur
-
-            for mem_i in range(len(self.dp_layers)):
-                h = _mix_ar_p4b(h)
-                h = h + self.dp_layers[mem_i](
-                    fast_rms_norm(h, self.dp_norms[mem_i]), h_lex=h_lex_chunk
-                )
-                hist_ar_p4b.append(h)
-                h = _mix_ar_p4b(h)
-                h = h + self.mem_mlps[mem_i](fast_rms_norm(h, self.mem_mlp_norms[mem_i]))
-                hist_ar_p4b.append(h)
-            h = _mix_ar_p4b(h)
+            h, u_surps_all, b_means_all, b_gt1s_all, u_means_all = self._forward_p4b_trunk(
+                h, h_lex_chunk
+            )
+            for mem_i, dp in enumerate(self.dp_layers):
+                u_i = u_surps_all[mem_i]
+                dp.last_query_surprise = u_i
+                dp.last_write_surprise = u_i
+                dp._last_b_mean_t = b_means_all[mem_i]
+                dp._last_b_gt1_frac_t = b_gt1s_all[mem_i]
+                dp._last_u_mean_t = u_means_all[mem_i]
         elif self.trunk_mode == "p4c_3dp_1swa":
             hist_ar_p4c: list[torch.Tensor] = [h]
             ar_idx_p4c = 0
@@ -993,7 +1069,7 @@ class CalciteV7LM(nn.Module):
                 dec_pre, store_ctx, ctx, u_q_stack, self.tok_emb.weight
             )
             h_byte = self.byte_chunker.decode_post_mlp(dec_pre + mem_res)
-            lm_logits = self.lm_head(fast_rms_norm(h_byte, self.norm_f))
+            lm_logits = self._lm_head_from_byte(h_byte)
             miss_logits = self.semantic_store.compute_miss_logits(dec_pre, c_hit, g_copy)
             fused_logits = self.semantic_store.fuse_logits(
                 lm_logits, copy_probs, c_hit, g_copy, miss_logits=miss_logits
@@ -1012,7 +1088,7 @@ class CalciteV7LM(nn.Module):
             return fused_logits
 
         h_byte = self.byte_chunker.decode_from_chunks(h, ctx, mem_residual=None)
-        lm_logits = self.lm_head(fast_rms_norm(h_byte, self.norm_f))
+        lm_logits = self._lm_head_from_byte(h_byte)
         if return_store_diag:
             z_gate = lm_logits.new_zeros((lm_logits.size(0), lm_logits.size(1), 1))
             z_miss = lm_logits.new_zeros(lm_logits.shape)
