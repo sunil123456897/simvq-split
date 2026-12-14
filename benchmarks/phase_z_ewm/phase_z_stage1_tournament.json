@@ -1,0 +1,1963 @@
+{
+  "phase": "Phase Z Stage Z-1 (Calcite-EWM Self-Supervised Tournament)",
+  "smoke": false,
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 5060",
+  "corpus_manifest": {
+    "encoder": "google/embeddinggemma-2",
+    "snapshot": "f9972ac22e696a105c482202646979e33e4b5a1e",
+    "dim": 768,
+    "dtype": "float16",
+    "smoke": false,
+    "seed": 2026,
+    "train_docs": 12000,
+    "train_sents": 251601,
+    "train_bytes_utf8": 28790557,
+    "train_domain_quotas": {
+      "en_edu": 5400,
+      "en_cosmo": 3000,
+      "math_edu": 2400,
+      "ru_web": 1200
+    },
+    "val_docs": 2000,
+    "val_sents": 43309,
+    "val_bytes_utf8": 4822185,
+    "val_train_overlap_dropped": 0,
+    "external_tasks": {
+      "HellaSwag": 1000,
+      "PIQA": 1000,
+      "ARC-Easy": 1000,
+      "ARC-Challenge": 1172,
+      "BoolQ": 1000,
+      "WinoGrande": 1267
+    },
+    "gsm8k_splits": {
+      "train_fit": 6736,
+      "blind_dev": 737,
+      "test_vault": 1319
+    },
+    "total_sentences_encoded": 411019,
+    "encode_sec": 473.64,
+    "encode_sents_per_sec": 867.8,
+    "total_wall_sec": 492.88
+  },
+  "train_config": {
+    "steps": 3000,
+    "batch_size": 64,
+    "base_lr": 0.0008,
+    "muon_lr_mult": 4.0,
+    "d_latent": 768,
+    "d_model": 384,
+    "n_layers": 6,
+    "seed": 2026
+  },
+  "arms": {
+    "B0_RawEncoder_Cosine": {
+      "train": {
+        "mode": "frozen_cosine",
+        "n_params": 0,
+        "o1_state_kb": 0.0
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 0.1,
+        "hard_next7_no_rep_top1_pct": 5.8,
+        "hard_next8_mrr": 0.2495,
+        "causal_swap_acc_pct": 64.2,
+        "causal_swap_ci95": [
+          61.18,
+          67.11
+        ],
+        "cross_doc512_r1_pct": 50.4,
+        "cross_doc512_r5_pct": 68.8,
+        "trunk_erank": 0.0
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 37.4,
+          "ci95": [
+            34.45,
+            40.44
+          ],
+          "scoring_mode": "full_ctx"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 60.1,
+          "ci95": [
+            57.03,
+            63.09
+          ],
+          "scoring_mode": "full_ctx"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 53.3,
+          "ci95": [
+            50.2,
+            56.37
+          ],
+          "scoring_mode": "full_ctx"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 27.82,
+          "ci95": [
+            25.33,
+            30.45
+          ],
+          "scoring_mode": "last_or_std"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 62.5,
+          "ci95": [
+            59.46,
+            65.45
+          ],
+          "scoring_mode": "full_ctx",
+          "auroc": 0.5561,
+          "pred_yes_pct": 89.6
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 50.83,
+          "ci95": [
+            48.08,
+            53.57
+          ],
+          "scoring_mode": "full_ctx"
+        }
+      }
+    },
+    "Z1_System1_DetMSE": {
+      "train": {
+        "mode": "det_mse",
+        "n_params": 12502422,
+        "o1_state_kb": 168.75,
+        "steps": 3000,
+        "batch_size": 64,
+        "train_sec": 174.64,
+        "ms_per_step": 58.21,
+        "sents_seen": 4025438,
+        "equiv_text_mb_seen": 460.63,
+        "equiv_mb_per_min": 158.3,
+        "peak_vram_mb": 545.6,
+        "nan_count": 0,
+        "step1_digest": "2ea5d4cb7ba72959",
+        "last_digest": "b8512d368b56243d",
+        "final_train_metrics": {
+          "dp_surprise": 0.9717,
+          "loss_det": 0.0945,
+          "pred_cos": 0.9055,
+          "total": 0.0945
+        }
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 0.8,
+        "hard_next7_no_rep_top1_pct": 1.6,
+        "hard_next8_mrr": 0.2555,
+        "causal_swap_acc_pct": 61.5,
+        "causal_swap_ci95": [
+          58.45,
+          64.47
+        ],
+        "cross_doc512_r1_pct": 37.5,
+        "cross_doc512_r5_pct": 58.8,
+        "trunk_erank": 0.2291
+      },
+      "goal_planning": {
+        "n_tasks": 250,
+        "faiss_bank_size": 43309,
+        "horizons": {
+          "H2": {
+            "K1_sys1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.808,
+              "samedoc_r1_pct": 4.4,
+              "samedoc_mrr": 0.183,
+              "faiss_r5_pct": 11.6,
+              "faiss_r20_pct": 21.6,
+              "mean_best_energy": 0.0,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 100.23
+            }
+          },
+          "H3": {
+            "K1_sys1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.8048,
+              "samedoc_r1_pct": 3.0,
+              "samedoc_mrr": 0.1601,
+              "faiss_r5_pct": 6.6,
+              "faiss_r20_pct": 16.4,
+              "mean_best_energy": 0.0,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 104.69
+            }
+          }
+        }
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 28.9,
+          "ci95": [
+            26.18,
+            31.79
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 51.7,
+          "ci95": [
+            48.6,
+            54.78
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 43.9,
+          "ci95": [
+            40.85,
+            46.99
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 25.09,
+          "ci95": [
+            22.69,
+            27.65
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 58.4,
+          "ci95": [
+            55.32,
+            61.42
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.4927,
+          "pred_yes_pct": 83.5
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 50.67,
+          "ci95": [
+            47.92,
+            53.42
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "Z2_System1_FlowJEPA": {
+      "train": {
+        "mode": "flow_jepa",
+        "n_params": 14891286,
+        "o1_state_kb": 168.75,
+        "steps": 3000,
+        "batch_size": 64,
+        "train_sec": 171.07,
+        "ms_per_step": 57.02,
+        "sents_seen": 4025438,
+        "equiv_text_mb_seen": 460.63,
+        "equiv_mb_per_min": 161.6,
+        "peak_vram_mb": 606.7,
+        "nan_count": 0,
+        "step1_digest": "2ea5d4cb7ba72959",
+        "last_digest": "b8512d368b56243d",
+        "final_train_metrics": {
+          "dp_surprise": 0.9967,
+          "loss_flow": 0.8063,
+          "loss_sigreg": 0.3646,
+          "total": 0.8245
+        }
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 0.1,
+        "hard_next7_no_rep_top1_pct": 1.1,
+        "hard_next8_mrr": 0.2191,
+        "causal_swap_acc_pct": 59.3,
+        "causal_swap_ci95": [
+          56.23,
+          62.3
+        ],
+        "cross_doc512_r1_pct": 13.0,
+        "cross_doc512_r5_pct": 25.7,
+        "trunk_erank": 0.3046
+      },
+      "goal_planning": {
+        "n_tasks": 250,
+        "faiss_bank_size": 43309,
+        "horizons": {
+          "H2": {
+            "K1_sys1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7093,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1757,
+              "faiss_r5_pct": 6.8,
+              "faiss_r20_pct": 15.6,
+              "mean_best_energy": 0.0,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 105.19
+            }
+          },
+          "H3": {
+            "K1_sys1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6972,
+              "samedoc_r1_pct": 1.4,
+              "samedoc_mrr": 0.1555,
+              "faiss_r5_pct": 2.8,
+              "faiss_r20_pct": 5.6,
+              "mean_best_energy": 0.0,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 119.93
+            }
+          }
+        }
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 32.2,
+          "ci95": [
+            29.38,
+            35.16
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 56.5,
+          "ci95": [
+            53.41,
+            59.54
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 43.1,
+          "ci95": [
+            40.06,
+            46.19
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 27.39,
+          "ci95": [
+            24.91,
+            30.01
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 61.7,
+          "ci95": [
+            58.65,
+            64.66
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.4896,
+          "pred_yes_pct": 96.8
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 49.8,
+          "ci95": [
+            47.05,
+            52.55
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "Z3_NaiveEBM_EasyNeg": {
+      "train": {
+        "mode": "naive_ebm",
+        "n_params": 16517144,
+        "o1_state_kb": 168.75,
+        "steps": 3000,
+        "batch_size": 64,
+        "train_sec": 285.89,
+        "ms_per_step": 95.3,
+        "sents_seen": 4025438,
+        "equiv_text_mb_seen": 460.63,
+        "equiv_mb_per_min": 96.7,
+        "peak_vram_mb": 1544.4,
+        "nan_count": 0,
+        "step1_digest": "2ea5d4cb7ba72959",
+        "last_digest": "b8512d368b56243d",
+        "final_train_metrics": {
+          "dp_surprise": 0.9003,
+          "loss_flow": 0.8032,
+          "loss_ebm": 0.0526,
+          "loss_nce": 0.0167,
+          "e_pos": -4.2196,
+          "e_neg": 4.1444,
+          "e_gap": 8.364,
+          "ebm_top1": 0.9968,
+          "total": 0.8559
+        }
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 2.4,
+        "hard_next7_no_rep_top1_pct": 8.4,
+        "hard_next8_mrr": 0.2635,
+        "causal_swap_acc_pct": 64.9,
+        "causal_swap_ci95": [
+          61.89,
+          67.8
+        ],
+        "cross_doc512_r1_pct": 68.8,
+        "cross_doc512_r5_pct": 87.0,
+        "trunk_erank": 0.282
+      },
+      "goal_planning": {
+        "n_tasks": 250,
+        "faiss_bank_size": 43309,
+        "horizons": {
+          "H2": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7065,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1567,
+              "faiss_r5_pct": 10.0,
+              "faiss_r20_pct": 17.2,
+              "mean_best_energy": -4.1418,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 113.52
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7116,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1697,
+              "faiss_r5_pct": 11.2,
+              "faiss_r20_pct": 22.0,
+              "mean_best_energy": -6.9599,
+              "mean_energy_margin": 2.5065,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 116.74
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": 0.00506,
+              "ci95_lo": 0.00149,
+              "ci95_hi": 0.00849
+            }
+          },
+          "H3": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6954,
+              "samedoc_r1_pct": 0.8,
+              "samedoc_mrr": 0.1476,
+              "faiss_r5_pct": 3.4,
+              "faiss_r20_pct": 8.6,
+              "mean_best_energy": -7.9021,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 135.41
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7027,
+              "samedoc_r1_pct": 1.8,
+              "samedoc_mrr": 0.1571,
+              "faiss_r5_pct": 4.8,
+              "faiss_r20_pct": 13.2,
+              "mean_best_energy": -11.4566,
+              "mean_energy_margin": 2.2583,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 153.26
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": 0.00728,
+              "ci95_lo": 0.00451,
+              "ci95_hi": 0.00999
+            }
+          }
+        },
+        "qualitative_h2_examples": [
+          {
+            "doc_id": 178,
+            "context_tail": "Recently, Thomas Schenk (2012a) published some data which claims to show that DF's visually guided reaching is not normal if she doesn't have access to haptic feedback about the object. His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "goal_sentence": "I like seeing these arguments happen in the literature; but to be honest, the time scale is too slow.",
+            "ground_truth_bridge": "If correct, this is actually quite a shot across the bow of the perception vs perception-for-action work; naturally Goodale and Milner don't buy it, and have published a reply to which Schenk has then replied.",
+            "sys1_k1_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys1_k1_cos_gt": 0.6967,
+            "sys2_energy_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys2_energy_cos_gt": 0.7013,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -5.157,
+            "energy_margin": 4.971
+          },
+          {
+            "doc_id": 1787,
+            "context_tail": "Objective: Students will learn about religious diversity and tolerance through examining different faith communities around the world. They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "goal_sentence": "Each person has unique qualities like their appearance, personality, family background, and culture.",
+            "ground_truth_bridge": "Have you ever thought about all the different types of people there are in the world?",
+            "sys1_k1_nearest_text": "They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "sys1_k1_cos_gt": 0.6231,
+            "sys2_energy_nearest_text": "Lesson: Exploring Different Faith Communities",
+            "sys2_energy_cos_gt": 0.6152,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -7.196,
+            "energy_margin": 5.311
+          },
+          {
+            "doc_id": 1386,
+            "context_tail": "c. *Nutrient Film Technique (NFT)*: Channeling thin films of nutrient solutions over sloping surfaces covered by root mats. Efficient use of resources; however, requires careful monitoring to prevent clogging.",
+            "goal_sentence": "Allows for various media like rockwool, clay pellets, or coconut coir.",
+            "ground_truth_bridge": "d. *Ebb and Flow (Flood and Drain)*: Periodically flooding grow beds with nutrient-rich water and then draining back into a reservoir.",
+            "sys1_k1_nearest_text": "Title: **Soil Moisture Monitoring Sensors: A High-tech Helping Hand for Farmers!** \ud83c\udf3f\ud83d\udca7\ud83d\ude80",
+            "sys1_k1_cos_gt": 0.6701,
+            "sys2_energy_nearest_text": "Efficient use of resources; however, requires careful monitoring to prevent clogging.",
+            "sys2_energy_cos_gt": 0.6574,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -5.943,
+            "energy_margin": 7.014
+          },
+          {
+            "doc_id": 80,
+            "context_tail": "By performing weight-training exercises, you can build strength in your muscles, increase the amount of lean muscle in your body, manage your weight more easily and lower your risk of injury. Examples of Weight-Training Exercises",
+            "goal_sentence": "Examples of these exercises include biceps curls and squats.",
+            "ground_truth_bridge": "You can perform weight-training exercises with free weights -- dumbbells and barbells.",
+            "sys1_k1_nearest_text": "Examples of Weight-Training Exercises",
+            "sys1_k1_cos_gt": 0.771,
+            "sys2_energy_nearest_text": "Examples of Weight-Training Exercises",
+            "sys2_energy_cos_gt": 0.7106,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -9.247,
+            "energy_margin": 0.628
+          },
+          {
+            "doc_id": 1770,
+            "context_tail": "Explore different types of transformative furniture such as expandable dining tables, murphy beds, nesting coffee tables, stackable stools, lift-top ottomans, convertible sofas, etc. Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "goal_sentence": "**Step 4: Plan Placement Based on Functionality**",
+            "ground_truth_bridge": "*Key tip:* Opt for simple mechanisms requiring minimal effort to transition between modes.",
+            "sys1_k1_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys1_k1_cos_gt": 0.714,
+            "sys2_energy_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys2_energy_cos_gt": 0.7112,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -8.308,
+            "energy_margin": 1.52
+          },
+          {
+            "doc_id": 1450,
+            "context_tail": "If you could swap lives with any cartoon character for a day, who would it be and why? What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "goal_sentence": "Have you ever had a crush on a fictional character from a book, movie, or TV show?",
+            "ground_truth_bridge": "Which celebrity do people say you resemble the most, and do you agree?",
+            "sys1_k1_nearest_text": "What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "sys1_k1_cos_gt": 0.6728,
+            "sys2_energy_nearest_text": "What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "sys2_energy_cos_gt": 0.6782,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -0.542,
+            "energy_margin": 0.284
+          }
+        ]
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 32.7,
+          "ci95": [
+            29.86,
+            35.67
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 56.6,
+          "ci95": [
+            53.51,
+            59.64
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 46.7,
+          "ci95": [
+            43.63,
+            49.8
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 26.37,
+          "ci95": [
+            23.92,
+            28.96
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 45.4,
+          "ci95": [
+            42.34,
+            48.5
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.5089,
+          "pred_yes_pct": 32.7
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 50.83,
+          "ci95": [
+            48.08,
+            53.57
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "Z4_CalciteEWM_HardCD": {
+      "train": {
+        "mode": "hard_ebm",
+        "n_params": 16517144,
+        "o1_state_kb": 168.75,
+        "steps": 3000,
+        "batch_size": 64,
+        "train_sec": 296.03,
+        "ms_per_step": 98.68,
+        "sents_seen": 4025438,
+        "equiv_text_mb_seen": 460.63,
+        "equiv_mb_per_min": 93.4,
+        "peak_vram_mb": 1559.7,
+        "nan_count": 0,
+        "step1_digest": "2ea5d4cb7ba72959",
+        "last_digest": "b8512d368b56243d",
+        "final_train_metrics": {
+          "dp_surprise": 0.9258,
+          "loss_flow": 0.8102,
+          "loss_sigreg": 0.3484,
+          "loss_ebm": 0.0945,
+          "loss_nce": 0.0401,
+          "e_pos": -4.9409,
+          "e_neg": 4.7918,
+          "e_gap": 9.7327,
+          "ebm_top1": 0.9944,
+          "total": 0.9221
+        }
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 41.5,
+        "hard_next7_no_rep_top1_pct": 41.8,
+        "hard_next8_mrr": 0.6248,
+        "causal_swap_acc_pct": 66.7,
+        "causal_swap_ci95": [
+          63.72,
+          69.55
+        ],
+        "cross_doc512_r1_pct": 34.3,
+        "cross_doc512_r5_pct": 56.3,
+        "trunk_erank": 0.3843
+      },
+      "goal_planning": {
+        "n_tasks": 250,
+        "faiss_bank_size": 43309,
+        "horizons": {
+          "H2": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7105,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1702,
+              "faiss_r5_pct": 7.6,
+              "faiss_r20_pct": 15.2,
+              "mean_best_energy": 5.1451,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 113.19
+            },
+            "K4": {
+              "n_branches": 4,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.709,
+              "samedoc_r1_pct": 0.4,
+              "samedoc_mrr": 0.1743,
+              "faiss_r5_pct": 6.8,
+              "faiss_r20_pct": 16.8,
+              "mean_best_energy": 1.6174,
+              "mean_energy_margin": 2.7314,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 109.8
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7083,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1685,
+              "faiss_r5_pct": 4.0,
+              "faiss_r20_pct": 13.2,
+              "mean_best_energy": -1.2918,
+              "mean_energy_margin": 6.421,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 112.67
+            },
+            "K32": {
+              "n_branches": 32,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.708,
+              "samedoc_r1_pct": 0.4,
+              "samedoc_mrr": 0.1775,
+              "faiss_r5_pct": 6.0,
+              "faiss_r20_pct": 12.4,
+              "mean_best_energy": -2.5195,
+              "mean_energy_margin": 7.8282,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 114.71
+            },
+            "K16_refine_trust_eps5": {
+              "n_branches": 16,
+              "refine_steps": 5,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6468,
+              "samedoc_r1_pct": 0.8,
+              "samedoc_mrr": 0.1875,
+              "faiss_r5_pct": 7.2,
+              "faiss_r20_pct": 18.4,
+              "mean_best_energy": -18.0466,
+              "mean_energy_margin": 23.1758,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 326.18
+            },
+            "K16_refine_free_z5": {
+              "n_branches": 16,
+              "refine_steps": 5,
+              "refine_mode": "free_z",
+              "gt_cos_mean": 0.2206,
+              "samedoc_r1_pct": 3.2,
+              "samedoc_mrr": 0.1931,
+              "faiss_r5_pct": 2.4,
+              "faiss_r20_pct": 6.8,
+              "mean_best_energy": -4.3811,
+              "mean_energy_margin": 9.5102,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 286.83
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": -0.00258,
+              "ci95_lo": -0.00628,
+              "ci95_hi": 0.00117
+            },
+            "paired_ci_trust_eps_vs_K16": {
+              "mean_diff": -0.06153,
+              "ci95_lo": -0.06623,
+              "ci95_hi": -0.05678
+            },
+            "paired_ci_free_z_vs_K16": {
+              "mean_diff": -0.48774,
+              "ci95_lo": -0.52526,
+              "ci95_hi": -0.44879
+            }
+          },
+          "H3": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7007,
+              "samedoc_r1_pct": 1.8,
+              "samedoc_mrr": 0.157,
+              "faiss_r5_pct": 2.6,
+              "faiss_r20_pct": 6.0,
+              "mean_best_energy": 7.4843,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 133.36
+            },
+            "K4": {
+              "n_branches": 4,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6974,
+              "samedoc_r1_pct": 1.0,
+              "samedoc_mrr": 0.1552,
+              "faiss_r5_pct": 3.6,
+              "faiss_r20_pct": 8.2,
+              "mean_best_energy": 0.6466,
+              "mean_energy_margin": 2.7212,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 133.53
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6992,
+              "samedoc_r1_pct": 1.0,
+              "samedoc_mrr": 0.1689,
+              "faiss_r5_pct": 4.4,
+              "faiss_r20_pct": 9.6,
+              "mean_best_energy": -3.0804,
+              "mean_energy_margin": 7.1797,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 135.45
+            },
+            "K32": {
+              "n_branches": 32,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6983,
+              "samedoc_r1_pct": 1.0,
+              "samedoc_mrr": 0.167,
+              "faiss_r5_pct": 4.4,
+              "faiss_r20_pct": 10.6,
+              "mean_best_energy": -4.5383,
+              "mean_energy_margin": 8.6973,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 135.91
+            },
+            "K16_refine_trust_eps5": {
+              "n_branches": 16,
+              "refine_steps": 5,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.5996,
+              "samedoc_r1_pct": 4.0,
+              "samedoc_mrr": 0.2016,
+              "faiss_r5_pct": 4.8,
+              "faiss_r20_pct": 9.6,
+              "mean_best_energy": -27.7497,
+              "mean_energy_margin": 31.8489,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 566.8
+            },
+            "K16_refine_free_z5": {
+              "n_branches": 16,
+              "refine_steps": 5,
+              "refine_mode": "free_z",
+              "gt_cos_mean": 0.0743,
+              "samedoc_r1_pct": 4.8,
+              "samedoc_mrr": 0.1906,
+              "faiss_r5_pct": 1.2,
+              "faiss_r20_pct": 3.4,
+              "mean_best_energy": -11.0675,
+              "mean_energy_margin": 15.1668,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 496.39
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": -0.00243,
+              "ci95_lo": -0.00566,
+              "ci95_hi": 0.00082
+            },
+            "paired_ci_trust_eps_vs_K16": {
+              "mean_diff": -0.09963,
+              "ci95_lo": -0.10467,
+              "ci95_hi": -0.09438
+            },
+            "paired_ci_free_z_vs_K16": {
+              "mean_diff": -0.62492,
+              "ci95_lo": -0.64584,
+              "ci95_hi": -0.60173
+            }
+          }
+        },
+        "qualitative_h2_examples": [
+          {
+            "doc_id": 178,
+            "context_tail": "Recently, Thomas Schenk (2012a) published some data which claims to show that DF's visually guided reaching is not normal if she doesn't have access to haptic feedback about the object. His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "goal_sentence": "I like seeing these arguments happen in the literature; but to be honest, the time scale is too slow.",
+            "ground_truth_bridge": "If correct, this is actually quite a shot across the bow of the perception vs perception-for-action work; naturally Goodale and Milner don't buy it, and have published a reply to which Schenk has then replied.",
+            "sys1_k1_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys1_k1_cos_gt": 0.6993,
+            "sys2_energy_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys2_energy_cos_gt": 0.7154,
+            "exact_bank_hit_sys2": false,
+            "best_energy": 0.458,
+            "energy_margin": 8.026
+          },
+          {
+            "doc_id": 1787,
+            "context_tail": "Objective: Students will learn about religious diversity and tolerance through examining different faith communities around the world. They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "goal_sentence": "Each person has unique qualities like their appearance, personality, family background, and culture.",
+            "ground_truth_bridge": "Have you ever thought about all the different types of people there are in the world?",
+            "sys1_k1_nearest_text": "They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "sys1_k1_cos_gt": 0.653,
+            "sys2_energy_nearest_text": "In today's world, it is essential to understand different cultures and traditions to foster empathy, respect, and inclusivity.",
+            "sys2_energy_cos_gt": 0.684,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -0.625,
+            "energy_margin": 7.899
+          },
+          {
+            "doc_id": 1386,
+            "context_tail": "c. *Nutrient Film Technique (NFT)*: Channeling thin films of nutrient solutions over sloping surfaces covered by root mats. Efficient use of resources; however, requires careful monitoring to prevent clogging.",
+            "goal_sentence": "Allows for various media like rockwool, clay pellets, or coconut coir.",
+            "ground_truth_bridge": "d. *Ebb and Flow (Flood and Drain)*: Periodically flooding grow beds with nutrient-rich water and then draining back into a reservoir.",
+            "sys1_k1_nearest_text": "Title: **Soil Moisture Monitoring Sensors: A High-tech Helping Hand for Farmers!** \ud83c\udf3f\ud83d\udca7\ud83d\ude80",
+            "sys1_k1_cos_gt": 0.6834,
+            "sys2_energy_nearest_text": "By doing so, we can create efficient, eco-friendly farms tucked away within city limits, reducing transportation costs and carbon emissions associated with bringing fresh produce to market.",
+            "sys2_energy_cos_gt": 0.6149,
+            "exact_bank_hit_sys2": false,
+            "best_energy": 3.778,
+            "energy_margin": 5.542
+          },
+          {
+            "doc_id": 80,
+            "context_tail": "By performing weight-training exercises, you can build strength in your muscles, increase the amount of lean muscle in your body, manage your weight more easily and lower your risk of injury. Examples of Weight-Training Exercises",
+            "goal_sentence": "Examples of these exercises include biceps curls and squats.",
+            "ground_truth_bridge": "You can perform weight-training exercises with free weights -- dumbbells and barbells.",
+            "sys1_k1_nearest_text": "Examples of Weight-Training Exercises",
+            "sys1_k1_cos_gt": 0.7774,
+            "sys2_energy_nearest_text": "By performing weight-training exercises, you can build strength in your muscles, increase the amount of lean muscle in your body, manage your weight more easily and lower your risk of injury.",
+            "sys2_energy_cos_gt": 0.754,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -10.579,
+            "energy_margin": 11.245
+          },
+          {
+            "doc_id": 1770,
+            "context_tail": "Explore different types of transformative furniture such as expandable dining tables, murphy beds, nesting coffee tables, stackable stools, lift-top ottomans, convertible sofas, etc. Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "goal_sentence": "**Step 4: Plan Placement Based on Functionality**",
+            "ground_truth_bridge": "*Key tip:* Opt for simple mechanisms requiring minimal effort to transition between modes.",
+            "sys1_k1_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys1_k1_cos_gt": 0.7378,
+            "sys2_energy_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys2_energy_cos_gt": 0.6938,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -7.744,
+            "energy_margin": 11.057
+          },
+          {
+            "doc_id": 1450,
+            "context_tail": "If you could swap lives with any cartoon character for a day, who would it be and why? What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "goal_sentence": "Have you ever had a crush on a fictional character from a book, movie, or TV show?",
+            "ground_truth_bridge": "Which celebrity do people say you resemble the most, and do you agree?",
+            "sys1_k1_nearest_text": "Just like how our own families might have different traditions or customs, it's important to remember that everyone has something special to offer.",
+            "sys1_k1_cos_gt": 0.6772,
+            "sys2_energy_nearest_text": "Just like how our own families might have different traditions or customs, it's important to remember that everyone has something special to offer.",
+            "sys2_energy_cos_gt": 0.6772,
+            "exact_bank_hit_sys2": false,
+            "best_energy": 2.367,
+            "energy_margin": 5.228
+          }
+        ]
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 30.1,
+          "ci95": [
+            27.34,
+            33.01
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 56.3,
+          "ci95": [
+            53.21,
+            59.34
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 38.9,
+          "ci95": [
+            35.93,
+            41.96
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 25.43,
+          "ci95": [
+            23.02,
+            28.0
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 41.9,
+          "ci95": [
+            38.88,
+            44.98
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.4799,
+          "pred_yes_pct": 18.4
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 50.36,
+          "ci95": [
+            47.61,
+            53.1
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "Z4a_HardEBM_NoCD": {
+      "train": {
+        "mode": "hard_ebm_no_cd",
+        "n_params": 16517144,
+        "o1_state_kb": 168.75,
+        "steps": 3000,
+        "batch_size": 64,
+        "train_sec": 290.34,
+        "ms_per_step": 96.78,
+        "sents_seen": 4025438,
+        "equiv_text_mb_seen": 460.63,
+        "equiv_mb_per_min": 95.2,
+        "peak_vram_mb": 1555.7,
+        "nan_count": 0,
+        "step1_digest": "2ea5d4cb7ba72959",
+        "last_digest": "b8512d368b56243d",
+        "final_train_metrics": {
+          "dp_surprise": 0.9402,
+          "loss_flow": 0.8069,
+          "loss_sigreg": 0.3339,
+          "loss_ebm": 0.0953,
+          "loss_nce": 0.0421,
+          "e_pos": -4.9248,
+          "e_neg": 4.7201,
+          "e_gap": 9.645,
+          "ebm_top1": 0.9928,
+          "total": 0.9189
+        }
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 48.2,
+        "hard_next7_no_rep_top1_pct": 48.3,
+        "hard_next8_mrr": 0.6842,
+        "causal_swap_acc_pct": 66.0,
+        "causal_swap_ci95": [
+          63.01,
+          68.87
+        ],
+        "cross_doc512_r1_pct": 43.0,
+        "cross_doc512_r5_pct": 67.1,
+        "trunk_erank": 0.3745
+      },
+      "goal_planning": {
+        "n_tasks": 250,
+        "faiss_bank_size": 43309,
+        "horizons": {
+          "H2": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.712,
+              "samedoc_r1_pct": 0.4,
+              "samedoc_mrr": 0.1717,
+              "faiss_r5_pct": 6.8,
+              "faiss_r20_pct": 13.6,
+              "mean_best_energy": 2.4973,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 113.17
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7084,
+              "samedoc_r1_pct": 0.8,
+              "samedoc_mrr": 0.1743,
+              "faiss_r5_pct": 7.2,
+              "faiss_r20_pct": 15.6,
+              "mean_best_energy": -4.6673,
+              "mean_energy_margin": 6.7195,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 112.71
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": -0.0036,
+              "ci95_lo": -0.00732,
+              "ci95_hi": 0.00035
+            }
+          },
+          "H3": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7017,
+              "samedoc_r1_pct": 1.6,
+              "samedoc_mrr": 0.1531,
+              "faiss_r5_pct": 2.2,
+              "faiss_r20_pct": 7.4,
+              "mean_best_energy": 3.4591,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 130.65
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.6987,
+              "samedoc_r1_pct": 1.4,
+              "samedoc_mrr": 0.1739,
+              "faiss_r5_pct": 4.4,
+              "faiss_r20_pct": 11.4,
+              "mean_best_energy": -8.4539,
+              "mean_energy_margin": 7.0184,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 129.8
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": -0.00299,
+              "ci95_lo": -0.00657,
+              "ci95_hi": 0.00038
+            }
+          }
+        },
+        "qualitative_h2_examples": [
+          {
+            "doc_id": 178,
+            "context_tail": "Recently, Thomas Schenk (2012a) published some data which claims to show that DF's visually guided reaching is not normal if she doesn't have access to haptic feedback about the object. His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "goal_sentence": "I like seeing these arguments happen in the literature; but to be honest, the time scale is too slow.",
+            "ground_truth_bridge": "If correct, this is actually quite a shot across the bow of the perception vs perception-for-action work; naturally Goodale and Milner don't buy it, and have published a reply to which Schenk has then replied.",
+            "sys1_k1_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys1_k1_cos_gt": 0.6874,
+            "sys2_energy_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys2_energy_cos_gt": 0.7118,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -0.222,
+            "energy_margin": 4.212
+          },
+          {
+            "doc_id": 1787,
+            "context_tail": "Objective: Students will learn about religious diversity and tolerance through examining different faith communities around the world. They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "goal_sentence": "Each person has unique qualities like their appearance, personality, family background, and culture.",
+            "ground_truth_bridge": "Have you ever thought about all the different types of people there are in the world?",
+            "sys1_k1_nearest_text": "They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "sys1_k1_cos_gt": 0.6444,
+            "sys2_energy_nearest_text": "They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "sys2_energy_cos_gt": 0.6508,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -1.337,
+            "energy_margin": 6.631
+          },
+          {
+            "doc_id": 1386,
+            "context_tail": "c. *Nutrient Film Technique (NFT)*: Channeling thin films of nutrient solutions over sloping surfaces covered by root mats. Efficient use of resources; however, requires careful monitoring to prevent clogging.",
+            "goal_sentence": "Allows for various media like rockwool, clay pellets, or coconut coir.",
+            "ground_truth_bridge": "d. *Ebb and Flow (Flood and Drain)*: Periodically flooding grow beds with nutrient-rich water and then draining back into a reservoir.",
+            "sys1_k1_nearest_text": "That\u2019s where soil moisture monitoring sensors come to the rescue.",
+            "sys1_k1_cos_gt": 0.7076,
+            "sys2_energy_nearest_text": "Powered by an electric motor, the drum revolved in a tank filled with dialyzing solution.",
+            "sys2_energy_cos_gt": 0.6788,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -2.203,
+            "energy_margin": 5.154
+          },
+          {
+            "doc_id": 80,
+            "context_tail": "By performing weight-training exercises, you can build strength in your muscles, increase the amount of lean muscle in your body, manage your weight more easily and lower your risk of injury. Examples of Weight-Training Exercises",
+            "goal_sentence": "Examples of these exercises include biceps curls and squats.",
+            "ground_truth_bridge": "You can perform weight-training exercises with free weights -- dumbbells and barbells.",
+            "sys1_k1_nearest_text": "Examples of Weight-Training Exercises",
+            "sys1_k1_cos_gt": 0.7707,
+            "sys2_energy_nearest_text": "Examples of Weight-Training Exercises",
+            "sys2_energy_cos_gt": 0.7398,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -7.065,
+            "energy_margin": 6.954
+          },
+          {
+            "doc_id": 1770,
+            "context_tail": "Explore different types of transformative furniture such as expandable dining tables, murphy beds, nesting coffee tables, stackable stools, lift-top ottomans, convertible sofas, etc. Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "goal_sentence": "**Step 4: Plan Placement Based on Functionality**",
+            "ground_truth_bridge": "*Key tip:* Opt for simple mechanisms requiring minimal effort to transition between modes.",
+            "sys1_k1_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys1_k1_cos_gt": 0.7328,
+            "sys2_energy_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys2_energy_cos_gt": 0.7508,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -4.527,
+            "energy_margin": 5.658
+          },
+          {
+            "doc_id": 1450,
+            "context_tail": "If you could swap lives with any cartoon character for a day, who would it be and why? What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "goal_sentence": "Have you ever had a crush on a fictional character from a book, movie, or TV show?",
+            "ground_truth_bridge": "Which celebrity do people say you resemble the most, and do you agree?",
+            "sys1_k1_nearest_text": "What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "sys1_k1_cos_gt": 0.687,
+            "sys2_energy_nearest_text": "What if we played through these games together and shared our perspectives?\"",
+            "sys2_energy_cos_gt": 0.6757,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -3.7,
+            "energy_margin": 7.364
+          }
+        ]
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 27.5,
+          "ci95": [
+            24.82,
+            30.35
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 55.2,
+          "ci95": [
+            52.1,
+            58.26
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 39.6,
+          "ci95": [
+            36.61,
+            42.67
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 26.79,
+          "ci95": [
+            24.34,
+            29.4
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 42.7,
+          "ci95": [
+            39.67,
+            45.79
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.5012,
+          "pred_yes_pct": 17.8
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 48.54,
+          "ci95": [
+            45.8,
+            51.29
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "Z4b_HardEBM_DetTrunk": {
+      "train": {
+        "mode": "hard_ebm_detached_trunk",
+        "n_params": 16517144,
+        "o1_state_kb": 168.75,
+        "steps": 3000,
+        "batch_size": 64,
+        "train_sec": 297.15,
+        "ms_per_step": 99.05,
+        "sents_seen": 4025438,
+        "equiv_text_mb_seen": 460.63,
+        "equiv_mb_per_min": 93.0,
+        "peak_vram_mb": 1556.0,
+        "nan_count": 0,
+        "step1_digest": "2ea5d4cb7ba72959",
+        "last_digest": "b8512d368b56243d",
+        "final_train_metrics": {
+          "dp_surprise": 0.9772,
+          "loss_flow": 0.8142,
+          "loss_sigreg": 0.4008,
+          "loss_ebm": 0.3892,
+          "loss_nce": 0.3273,
+          "e_pos": -3.7985,
+          "e_neg": 5.1433,
+          "e_gap": 8.9417,
+          "ebm_top1": 0.908,
+          "total": 1.2235
+        }
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 27.8,
+        "hard_next7_no_rep_top1_pct": 27.8,
+        "hard_next8_mrr": 0.5261,
+        "causal_swap_acc_pct": 65.0,
+        "causal_swap_ci95": [
+          61.99,
+          67.89
+        ],
+        "cross_doc512_r1_pct": 23.6,
+        "cross_doc512_r5_pct": 44.8,
+        "trunk_erank": 0.3085
+      },
+      "goal_planning": {
+        "n_tasks": 250,
+        "faiss_bank_size": 43309,
+        "horizons": {
+          "H2": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7115,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1689,
+              "faiss_r5_pct": 6.0,
+              "faiss_r20_pct": 14.8,
+              "mean_best_energy": 5.6485,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 114.26
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7099,
+              "samedoc_r1_pct": 0.0,
+              "samedoc_mrr": 0.1723,
+              "faiss_r5_pct": 6.0,
+              "faiss_r20_pct": 13.2,
+              "mean_best_energy": -2.6387,
+              "mean_energy_margin": 8.048,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 113.72
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": -0.00166,
+              "ci95_lo": -0.00562,
+              "ci95_hi": 0.00221
+            }
+          },
+          "H3": {
+            "K1": {
+              "n_branches": 1,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7009,
+              "samedoc_r1_pct": 1.4,
+              "samedoc_mrr": 0.1523,
+              "faiss_r5_pct": 2.8,
+              "faiss_r20_pct": 6.0,
+              "mean_best_energy": 8.789,
+              "mean_energy_margin": 0.0,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 130.57
+            },
+            "K16": {
+              "n_branches": 16,
+              "refine_steps": 0,
+              "refine_mode": "trust_eps",
+              "gt_cos_mean": 0.7,
+              "samedoc_r1_pct": 1.4,
+              "samedoc_mrr": 0.1619,
+              "faiss_r5_pct": 4.2,
+              "faiss_r20_pct": 8.2,
+              "mean_best_energy": -3.7392,
+              "mean_energy_margin": 8.7027,
+              "state_kb_per_branch": 184.5,
+              "ms_per_plan": 132.36
+            },
+            "paired_ci_maxK_vs_K1": {
+              "mean_diff": -0.00091,
+              "ci95_lo": -0.00378,
+              "ci95_hi": 0.00207
+            }
+          }
+        },
+        "qualitative_h2_examples": [
+          {
+            "doc_id": 178,
+            "context_tail": "Recently, Thomas Schenk (2012a) published some data which claims to show that DF's visually guided reaching is not normal if she doesn't have access to haptic feedback about the object. His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "goal_sentence": "I like seeing these arguments happen in the literature; but to be honest, the time scale is too slow.",
+            "ground_truth_bridge": "If correct, this is actually quite a shot across the bow of the perception vs perception-for-action work; naturally Goodale and Milner don't buy it, and have published a reply to which Schenk has then replied.",
+            "sys1_k1_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys1_k1_cos_gt": 0.7131,
+            "sys2_energy_nearest_text": "His data suggests that the only reason she succeeds at reaching while failing judgment tasks is that haptic information is only normally available in the former case.",
+            "sys2_energy_cos_gt": 0.7452,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -4.22,
+            "energy_margin": 9.289
+          },
+          {
+            "doc_id": 1787,
+            "context_tail": "Objective: Students will learn about religious diversity and tolerance through examining different faith communities around the world. They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "goal_sentence": "Each person has unique qualities like their appearance, personality, family background, and culture.",
+            "ground_truth_bridge": "Have you ever thought about all the different types of people there are in the world?",
+            "sys1_k1_nearest_text": "They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "sys1_k1_cos_gt": 0.6601,
+            "sys2_energy_nearest_text": "They will also understand the importance of treating everyone with respect and dignity regardless of their beliefs.",
+            "sys2_energy_cos_gt": 0.6831,
+            "exact_bank_hit_sys2": false,
+            "best_energy": 6.634,
+            "energy_margin": 6.69
+          },
+          {
+            "doc_id": 1386,
+            "context_tail": "c. *Nutrient Film Technique (NFT)*: Channeling thin films of nutrient solutions over sloping surfaces covered by root mats. Efficient use of resources; however, requires careful monitoring to prevent clogging.",
+            "goal_sentence": "Allows for various media like rockwool, clay pellets, or coconut coir.",
+            "ground_truth_bridge": "d. *Ebb and Flow (Flood and Drain)*: Periodically flooding grow beds with nutrient-rich water and then draining back into a reservoir.",
+            "sys1_k1_nearest_text": "That\u2019s where soil moisture monitoring sensors come to the rescue.",
+            "sys1_k1_cos_gt": 0.6754,
+            "sys2_energy_nearest_text": "Efficient use of resources; however, requires careful monitoring to prevent clogging.",
+            "sys2_energy_cos_gt": 0.632,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -0.267,
+            "energy_margin": 5.003
+          },
+          {
+            "doc_id": 80,
+            "context_tail": "By performing weight-training exercises, you can build strength in your muscles, increase the amount of lean muscle in your body, manage your weight more easily and lower your risk of injury. Examples of Weight-Training Exercises",
+            "goal_sentence": "Examples of these exercises include biceps curls and squats.",
+            "ground_truth_bridge": "You can perform weight-training exercises with free weights -- dumbbells and barbells.",
+            "sys1_k1_nearest_text": "Examples of Weight-Training Exercises",
+            "sys1_k1_cos_gt": 0.7859,
+            "sys2_energy_nearest_text": "Examples of Weight-Training Exercises",
+            "sys2_energy_cos_gt": 0.7362,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -9.317,
+            "energy_margin": 7.148
+          },
+          {
+            "doc_id": 1770,
+            "context_tail": "Explore different types of transformative furniture such as expandable dining tables, murphy beds, nesting coffee tables, stackable stools, lift-top ottomans, convertible sofas, etc. Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "goal_sentence": "**Step 4: Plan Placement Based on Functionality**",
+            "ground_truth_bridge": "*Key tip:* Opt for simple mechanisms requiring minimal effort to transition between modes.",
+            "sys1_k1_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys1_k1_cos_gt": 0.7198,
+            "sys2_energy_nearest_text": "Focus on quality materials, durability, ease of conversion, and design compatibility with your existing decor.",
+            "sys2_energy_cos_gt": 0.6879,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -11.852,
+            "energy_margin": 14.426
+          },
+          {
+            "doc_id": 1450,
+            "context_tail": "If you could swap lives with any cartoon character for a day, who would it be and why? What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "goal_sentence": "Have you ever had a crush on a fictional character from a book, movie, or TV show?",
+            "ground_truth_bridge": "Which celebrity do people say you resemble the most, and do you agree?",
+            "sys1_k1_nearest_text": "What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "sys1_k1_cos_gt": 0.6896,
+            "sys2_energy_nearest_text": "What three items would you bring if you were stranded on a deserted island (assuming there are no electronics)?",
+            "sys2_energy_cos_gt": 0.6356,
+            "exact_bank_hit_sys2": false,
+            "best_energy": -0.709,
+            "energy_margin": 9.047
+          }
+        ]
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 25.5,
+          "ci95": [
+            22.9,
+            28.29
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 51.8,
+          "ci95": [
+            48.7,
+            54.88
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 32.6,
+          "ci95": [
+            29.77,
+            35.57
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 26.88,
+          "ci95": [
+            24.42,
+            29.49
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 41.9,
+          "ci95": [
+            38.88,
+            44.98
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.5146,
+          "pred_yes_pct": 20.8
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 51.3,
+          "ci95": [
+            48.55,
+            54.05
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    }
+  },
+  "paired_significance": {
+    "Z4_vs_B0_RawEncoder_Cosine": {
+      "val_hard_next8": {
+        "b_wins": 415,
+        "a_wins": 1,
+        "n_discordant": 416,
+        "p_value": 0.0
+      },
+      "val_hard_next7_no_rep": {
+        "b_wins": 391,
+        "a_wins": 31,
+        "n_discordant": 422,
+        "p_value": 0.0
+      },
+      "val_causal_swap": {
+        "b_wins": 170,
+        "a_wins": 145,
+        "n_discordant": 315,
+        "p_value": 0.176202
+      },
+      "external": {
+        "HellaSwag": {
+          "b_wins": 174,
+          "a_wins": 247,
+          "n_discordant": 421,
+          "p_value": 0.000436
+        },
+        "PIQA": {
+          "b_wins": 171,
+          "a_wins": 209,
+          "n_discordant": 380,
+          "p_value": 0.057545
+        },
+        "ARC-Easy": {
+          "b_wins": 117,
+          "a_wins": 261,
+          "n_discordant": 378,
+          "p_value": 0.0
+        },
+        "ARC-Challenge": {
+          "b_wins": 170,
+          "a_wins": 198,
+          "n_discordant": 368,
+          "p_value": 0.159195
+        },
+        "BoolQ": {
+          "b_wins": 294,
+          "a_wins": 500,
+          "n_discordant": 794,
+          "p_value": 0.0
+        },
+        "WinoGrande": {
+          "b_wins": 302,
+          "a_wins": 308,
+          "n_discordant": 610,
+          "p_value": 0.83959
+        }
+      }
+    },
+    "Z4_vs_Z1_System1_DetMSE": {
+      "val_hard_next8": {
+        "b_wins": 409,
+        "a_wins": 2,
+        "n_discordant": 411,
+        "p_value": 0.0
+      },
+      "val_hard_next7_no_rep": {
+        "b_wins": 408,
+        "a_wins": 6,
+        "n_discordant": 414,
+        "p_value": 0.0
+      },
+      "val_causal_swap": {
+        "b_wins": 228,
+        "a_wins": 176,
+        "n_discordant": 404,
+        "p_value": 0.011079
+      },
+      "external": {
+        "HellaSwag": {
+          "b_wins": 197,
+          "a_wins": 185,
+          "n_discordant": 382,
+          "p_value": 0.573622
+        },
+        "PIQA": {
+          "b_wins": 249,
+          "a_wins": 203,
+          "n_discordant": 452,
+          "p_value": 0.034176
+        },
+        "ARC-Easy": {
+          "b_wins": 172,
+          "a_wins": 222,
+          "n_discordant": 394,
+          "p_value": 0.013464
+        },
+        "ARC-Challenge": {
+          "b_wins": 209,
+          "a_wins": 205,
+          "n_discordant": 414,
+          "p_value": 0.882806
+        },
+        "BoolQ": {
+          "b_wins": 281,
+          "a_wins": 446,
+          "n_discordant": 727,
+          "p_value": 0.0
+        },
+        "WinoGrande": {
+          "b_wins": 324,
+          "a_wins": 328,
+          "n_discordant": 652,
+          "p_value": 0.906484
+        }
+      }
+    },
+    "Z4_vs_Z2_System1_FlowJEPA": {
+      "val_hard_next8": {
+        "b_wins": 415,
+        "a_wins": 1,
+        "n_discordant": 416,
+        "p_value": 0.0
+      },
+      "val_hard_next7_no_rep": {
+        "b_wins": 413,
+        "a_wins": 6,
+        "n_discordant": 419,
+        "p_value": 0.0
+      },
+      "val_causal_swap": {
+        "b_wins": 224,
+        "a_wins": 150,
+        "n_discordant": 374,
+        "p_value": 0.000153
+      },
+      "external": {
+        "HellaSwag": {
+          "b_wins": 176,
+          "a_wins": 197,
+          "n_discordant": 373,
+          "p_value": 0.3004
+        },
+        "PIQA": {
+          "b_wins": 215,
+          "a_wins": 217,
+          "n_discordant": 432,
+          "p_value": 0.961634
+        },
+        "ARC-Easy": {
+          "b_wins": 197,
+          "a_wins": 239,
+          "n_discordant": 436,
+          "p_value": 0.049458
+        },
+        "ARC-Challenge": {
+          "b_wins": 195,
+          "a_wins": 218,
+          "n_discordant": 413,
+          "p_value": 0.278992
+        },
+        "BoolQ": {
+          "b_wins": 309,
+          "a_wins": 507,
+          "n_discordant": 816,
+          "p_value": 0.0
+        },
+        "WinoGrande": {
+          "b_wins": 322,
+          "a_wins": 315,
+          "n_discordant": 637,
+          "p_value": 0.812114
+        }
+      }
+    },
+    "Z4_vs_Z3_NaiveEBM_EasyNeg": {
+      "val_hard_next8": {
+        "b_wins": 402,
+        "a_wins": 11,
+        "n_discordant": 413,
+        "p_value": 0.0
+      },
+      "val_hard_next7_no_rep": {
+        "b_wins": 375,
+        "a_wins": 41,
+        "n_discordant": 416,
+        "p_value": 0.0
+      },
+      "val_causal_swap": {
+        "b_wins": 186,
+        "a_wins": 168,
+        "n_discordant": 354,
+        "p_value": 0.366261
+      },
+      "external": {
+        "HellaSwag": {
+          "b_wins": 167,
+          "a_wins": 193,
+          "n_discordant": 360,
+          "p_value": 0.187557
+        },
+        "PIQA": {
+          "b_wins": 175,
+          "a_wins": 178,
+          "n_discordant": 353,
+          "p_value": 0.915246
+        },
+        "ARC-Easy": {
+          "b_wins": 138,
+          "a_wins": 216,
+          "n_discordant": 354,
+          "p_value": 4e-05
+        },
+        "ARC-Challenge": {
+          "b_wins": 182,
+          "a_wins": 193,
+          "n_discordant": 375,
+          "p_value": 0.605636
+        },
+        "BoolQ": {
+          "b_wins": 183,
+          "a_wins": 218,
+          "n_discordant": 401,
+          "p_value": 0.089405
+        },
+        "WinoGrande": {
+          "b_wins": 294,
+          "a_wins": 300,
+          "n_discordant": 594,
+          "p_value": 0.837475
+        }
+      }
+    },
+    "Z4_vs_Z4a_HardEBM_NoCD": {
+      "val_hard_next8": {
+        "b_wins": 153,
+        "a_wins": 220,
+        "n_discordant": 373,
+        "p_value": 0.000613
+      },
+      "val_hard_next7_no_rep": {
+        "b_wins": 153,
+        "a_wins": 218,
+        "n_discordant": 371,
+        "p_value": 0.000868
+      },
+      "val_causal_swap": {
+        "b_wins": 164,
+        "a_wins": 157,
+        "n_discordant": 321,
+        "p_value": 0.737769
+      },
+      "external": {
+        "HellaSwag": {
+          "b_wins": 173,
+          "a_wins": 147,
+          "n_discordant": 320,
+          "p_value": 0.162146
+        },
+        "PIQA": {
+          "b_wins": 184,
+          "a_wins": 173,
+          "n_discordant": 357,
+          "p_value": 0.59669
+        },
+        "ARC-Easy": {
+          "b_wins": 173,
+          "a_wins": 180,
+          "n_discordant": 353,
+          "p_value": 0.749514
+        },
+        "ARC-Challenge": {
+          "b_wins": 171,
+          "a_wins": 187,
+          "n_discordant": 358,
+          "p_value": 0.42795
+        },
+        "BoolQ": {
+          "b_wins": 119,
+          "a_wins": 127,
+          "n_discordant": 246,
+          "p_value": 0.655466
+        },
+        "WinoGrande": {
+          "b_wins": 286,
+          "a_wins": 263,
+          "n_discordant": 549,
+          "p_value": 0.347772
+        }
+      }
+    },
+    "Z4_vs_Z4b_HardEBM_DetTrunk": {
+      "val_hard_next8": {
+        "b_wins": 255,
+        "a_wins": 118,
+        "n_discordant": 373,
+        "p_value": 0.0
+      },
+      "val_hard_next7_no_rep": {
+        "b_wins": 257,
+        "a_wins": 117,
+        "n_discordant": 374,
+        "p_value": 0.0
+      },
+      "val_causal_swap": {
+        "b_wins": 191,
+        "a_wins": 174,
+        "n_discordant": 365,
+        "p_value": 0.402356
+      },
+      "external": {
+        "HellaSwag": {
+          "b_wins": 198,
+          "a_wins": 152,
+          "n_discordant": 350,
+          "p_value": 0.016035
+        },
+        "PIQA": {
+          "b_wins": 227,
+          "a_wins": 182,
+          "n_discordant": 409,
+          "p_value": 0.029457
+        },
+        "ARC-Easy": {
+          "b_wins": 217,
+          "a_wins": 154,
+          "n_discordant": 371,
+          "p_value": 0.001257
+        },
+        "ARC-Challenge": {
+          "b_wins": 180,
+          "a_wins": 197,
+          "n_discordant": 377,
+          "p_value": 0.409949
+        },
+        "BoolQ": {
+          "b_wins": 148,
+          "a_wins": 148,
+          "n_discordant": 296,
+          "p_value": 1.0
+        },
+        "WinoGrande": {
+          "b_wins": 291,
+          "a_wins": 303,
+          "n_discordant": 594,
+          "p_value": 0.651784
+        }
+      }
+    }
+  },
+  "stream_digest_audit": {
+    "bit_identical_all_arms": true,
+    "step1_digest": "2ea5d4cb7ba72959",
+    "last_digest": "b8512d368b56243d"
+  }
+}

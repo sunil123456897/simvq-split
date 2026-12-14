@@ -91,3 +91,11 @@ benchmarks/phase_r_v7/smoke_*.json
 benchmarks/phase_u_v7/cache/
 benchmarks/phase_u_v7/*.npz
 benchmarks/phase_u_v7/*.pt
+
+# Phase X (Calcite v8 archived falsification), Phase Y (Calcite-JEPA) & Phase Z (Calcite-EWM) heavy artifacts
+benchmarks/phase_x_v8/*.pt
+benchmarks/phase_x_v8/smoke_*.json
+benchmarks/phase_y_jepa/*.pt
+benchmarks/phase_y_jepa/smoke_*.json
+benchmarks/phase_z_ewm/*.pt
+benchmarks/phase_z_ewm/smoke_*.json

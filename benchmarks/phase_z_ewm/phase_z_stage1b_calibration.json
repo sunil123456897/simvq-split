@@ -1,0 +1,652 @@
+{
+  "phase": "Phase Z Stage Z-1b (Anti-Overfit Curve, Calibrated Flow Planning & 64-Way Bridge Planning)",
+  "best_z5_step": 1200,
+  "early_stop_curve": {
+    "step_300": {
+      "epochs": 1.6,
+      "train_sec": 38.4,
+      "train_metrics": {
+        "dp_surprise": 0.7152,
+        "loss_flow": 1.0697,
+        "loss_sigreg": 0.9794,
+        "loss_ebm": 1.9087,
+        "loss_nce": 1.811,
+        "e_pos": -2.0245,
+        "e_neg": 2.135,
+        "e_gap": 4.1596,
+        "ebm_top1": 0.3241,
+        "total": 3.0273
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 35.1,
+        "hard_next7_no_rep_top1_pct": 35.1,
+        "hard_next8_mrr": 0.5881,
+        "causal_swap_acc_pct": 68.3,
+        "causal_swap_ci95": [
+          65.35,
+          71.11
+        ],
+        "cross_doc512_r1_pct": 43.4,
+        "cross_doc512_r5_pct": 71.9,
+        "trunk_erank": 0.2529
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 29.6,
+          "ci95": [
+            26.85,
+            32.5
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 53.5,
+          "ci95": [
+            50.4,
+            56.57
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 40.5,
+          "ci95": [
+            37.5,
+            43.57
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 26.37,
+          "ci95": [
+            23.92,
+            28.96
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 37.0,
+          "ci95": [
+            34.06,
+            40.04
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.4748,
+          "pred_yes_pct": 2.9
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 49.33,
+          "ci95": [
+            46.58,
+            52.08
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "step_600": {
+      "epochs": 3.2,
+      "train_sec": 232.7,
+      "train_metrics": {
+        "dp_surprise": 0.7924,
+        "loss_flow": 0.9454,
+        "loss_sigreg": 0.6414,
+        "loss_ebm": 1.0905,
+        "loss_nce": 1.0212,
+        "e_pos": -3.1795,
+        "e_neg": 3.6114,
+        "e_gap": 6.7909,
+        "ebm_top1": 0.6477,
+        "total": 2.068
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 45.3,
+        "hard_next7_no_rep_top1_pct": 45.3,
+        "hard_next8_mrr": 0.6653,
+        "causal_swap_acc_pct": 68.3,
+        "causal_swap_ci95": [
+          65.35,
+          71.11
+        ],
+        "cross_doc512_r1_pct": 38.5,
+        "cross_doc512_r5_pct": 67.2,
+        "trunk_erank": 0.335
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 27.9,
+          "ci95": [
+            25.21,
+            30.76
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 55.7,
+          "ci95": [
+            52.61,
+            58.75
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 41.8,
+          "ci95": [
+            38.78,
+            44.88
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 27.56,
+          "ci95": [
+            25.08,
+            30.19
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 36.6,
+          "ci95": [
+            33.67,
+            39.63
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.4969,
+          "pred_yes_pct": 5.5
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 50.43,
+          "ci95": [
+            47.68,
+            53.18
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    },
+    "step_1200": {
+      "epochs": 6.4,
+      "train_sec": 455.4,
+      "train_metrics": {
+        "dp_surprise": 0.8412,
+        "loss_flow": 0.8272,
+        "loss_sigreg": 0.4328,
+        "loss_ebm": 0.2383,
+        "loss_nce": 0.1769,
+        "e_pos": -4.2143,
+        "e_neg": 5.5599,
+        "e_gap": 9.7743,
+        "ebm_top1": 0.9448,
+        "total": 1.0871
+      },
+      "val_dynamics": {
+        "n_probes": 1000,
+        "hard_next8_top1_pct": 48.5,
+        "hard_next7_no_rep_top1_pct": 48.5,
+        "hard_next8_mrr": 0.6925,
+        "causal_swap_acc_pct": 68.6,
+        "causal_swap_ci95": [
+          65.66,
+          71.4
+        ],
+        "cross_doc512_r1_pct": 41.7,
+        "cross_doc512_r5_pct": 69.8,
+        "trunk_erank": 0.3587
+      },
+      "external_zero_shot": {
+        "HellaSwag": {
+          "n_eval": 1000,
+          "chance_pct": 25.0,
+          "acc_pct": 25.9,
+          "ci95": [
+            23.28,
+            28.7
+          ],
+          "scoring_mode": "model"
+        },
+        "PIQA": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 54.5,
+          "ci95": [
+            51.4,
+            57.56
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Easy": {
+          "n_eval": 1000,
+          "chance_pct": 25.01,
+          "acc_pct": 42.6,
+          "ci95": [
+            39.57,
+            45.69
+          ],
+          "scoring_mode": "model"
+        },
+        "ARC-Challenge": {
+          "n_eval": 1172,
+          "chance_pct": 25.02,
+          "acc_pct": 27.47,
+          "ci95": [
+            25.0,
+            30.1
+          ],
+          "scoring_mode": "model"
+        },
+        "BoolQ": {
+          "n_eval": 1000,
+          "chance_pct": 50.0,
+          "acc_pct": 37.1,
+          "ci95": [
+            34.16,
+            40.14
+          ],
+          "scoring_mode": "model",
+          "auroc": 0.4831,
+          "pred_yes_pct": 5.4
+        },
+        "WinoGrande": {
+          "n_eval": 1267,
+          "chance_pct": 50.0,
+          "acc_pct": 48.86,
+          "ci95": [
+            46.11,
+            51.61
+          ],
+          "scoring_mode": "model"
+        }
+      }
+    }
+  },
+  "calibrated_continuous_planning_h2": {
+    "n_tasks": 250,
+    "temperatures": {
+      "eps_0.40": {
+        "K1": {
+          "gt_cos_mean": 0.7986,
+          "samedoc_r1_pct": 0.0,
+          "samedoc_mrr": 0.1773,
+          "faiss_r5_pct": 15.2,
+          "faiss_r20_pct": 28.4,
+          "mean_energy": 12.113,
+          "ms_per_plan": 106.5
+        },
+        "K4": {
+          "gt_cos_mean": 0.8,
+          "samedoc_r1_pct": 0.0,
+          "samedoc_mrr": 0.1819,
+          "faiss_r5_pct": 14.0,
+          "faiss_r20_pct": 28.0,
+          "mean_energy": 10.43,
+          "ms_per_plan": 106.75
+        },
+        "K16": {
+          "gt_cos_mean": 0.8007,
+          "samedoc_r1_pct": 0.0,
+          "samedoc_mrr": 0.1826,
+          "faiss_r5_pct": 14.0,
+          "faiss_r20_pct": 28.8,
+          "mean_energy": 9.139,
+          "ms_per_plan": 106.44
+        },
+        "K32": {
+          "gt_cos_mean": 0.8006,
+          "samedoc_r1_pct": 0.0,
+          "samedoc_mrr": 0.1862,
+          "faiss_r5_pct": 14.8,
+          "faiss_r20_pct": 29.6,
+          "mean_energy": 8.592,
+          "ms_per_plan": 108.37
+        },
+        "paired_ci_K32_vs_K1": {
+          "mean_diff": 0.00201,
+          "ci95_lo": 0.00014,
+          "ci95_hi": 0.00379
+        }
+      },
+      "eps_0.70": {
+        "K1": {
+          "gt_cos_mean": 0.7579,
+          "samedoc_r1_pct": 0.0,
+          "samedoc_mrr": 0.1722,
+          "faiss_r5_pct": 12.0,
+          "faiss_r20_pct": 22.4,
+          "mean_energy": 8.661,
+          "ms_per_plan": 107.38
+        },
+        "K4": {
+          "gt_cos_mean": 0.7565,
+          "samedoc_r1_pct": 0.8,
+          "samedoc_mrr": 0.1814,
+          "faiss_r5_pct": 12.4,
+          "faiss_r20_pct": 22.4,
+          "mean_energy": 5.553,
+          "ms_per_plan": 107.64
+        },
+        "K16": {
+          "gt_cos_mean": 0.7557,
+          "samedoc_r1_pct": 0.4,
+          "samedoc_mrr": 0.1842,
+          "faiss_r5_pct": 11.2,
+          "faiss_r20_pct": 22.0,
+          "mean_energy": 2.849,
+          "ms_per_plan": 106.7
+        },
+        "K32": {
+          "gt_cos_mean": 0.7552,
+          "samedoc_r1_pct": 0.4,
+          "samedoc_mrr": 0.1792,
+          "faiss_r5_pct": 10.4,
+          "faiss_r20_pct": 22.0,
+          "mean_energy": 1.665,
+          "ms_per_plan": 111.95
+        },
+        "paired_ci_K32_vs_K1": {
+          "mean_diff": -0.00266,
+          "ci95_lo": -0.00536,
+          "ci95_hi": 7e-05
+        }
+      },
+      "eps_1.00": {
+        "K1": {
+          "gt_cos_mean": 0.7039,
+          "samedoc_r1_pct": 0.0,
+          "samedoc_mrr": 0.1784,
+          "faiss_r5_pct": 9.2,
+          "faiss_r20_pct": 15.6,
+          "mean_energy": 0.665,
+          "ms_per_plan": 114.27
+        },
+        "K4": {
+          "gt_cos_mean": 0.7037,
+          "samedoc_r1_pct": 0.4,
+          "samedoc_mrr": 0.1797,
+          "faiss_r5_pct": 7.6,
+          "faiss_r20_pct": 15.6,
+          "mean_energy": -3.156,
+          "ms_per_plan": 114.23
+        },
+        "K16": {
+          "gt_cos_mean": 0.7037,
+          "samedoc_r1_pct": 0.4,
+          "samedoc_mrr": 0.1717,
+          "faiss_r5_pct": 6.0,
+          "faiss_r20_pct": 14.0,
+          "mean_energy": -5.634,
+          "ms_per_plan": 114.95
+        },
+        "K32": {
+          "gt_cos_mean": 0.7042,
+          "samedoc_r1_pct": 0.4,
+          "samedoc_mrr": 0.1761,
+          "faiss_r5_pct": 6.8,
+          "faiss_r20_pct": 13.6,
+          "mean_energy": -6.524,
+          "ms_per_plan": 116.62
+        },
+        "paired_ci_K32_vs_K1": {
+          "mean_diff": 0.00029,
+          "ci95_lo": -0.00322,
+          "ci95_hi": 0.00394
+        }
+      }
+    }
+  },
+  "real_pool_bridge_planning_64way": {
+    "n_tasks": 400,
+    "pool_size": 64,
+    "chance_pct": 1.56,
+    "models": {
+      "B0_Midpoint_Cosine": {
+        "r1_pct": 0.25,
+        "r1_ci95": [
+          0.04,
+          1.4
+        ],
+        "r1_no_endpoint_copy_pct": 10.75,
+        "r5_pct": 23.25,
+        "mrr": 0.1046,
+        "ms_per_query_64way": 0.34
+      },
+      "Z1_System1_DetMSE": {
+        "r1_pct": 3.25,
+        "r1_ci95": [
+          1.91,
+          5.48
+        ],
+        "r1_no_endpoint_copy_pct": 4.5,
+        "r5_pct": 15.25,
+        "mrr": 0.1166,
+        "ms_per_query_64way": 13.19
+      },
+      "Z3_NaiveEBM_EasyNeg": {
+        "r1_pct": 7.5,
+        "r1_ci95": [
+          5.3,
+          10.5
+        ],
+        "r1_no_endpoint_copy_pct": 10.25,
+        "r5_pct": 29.75,
+        "mrr": 0.1961,
+        "ms_per_query_64way": 123.29
+      },
+      "Z4a_HardEBM_NoCD": {
+        "r1_pct": 10.75,
+        "r1_ci95": [
+          8.08,
+          14.17
+        ],
+        "r1_no_endpoint_copy_pct": 10.75,
+        "r5_pct": 30.25,
+        "mrr": 0.2173,
+        "ms_per_query_64way": 123.06
+      },
+      "Z5_Balanced_NoCD": {
+        "r1_pct": 10.5,
+        "r1_ci95": [
+          7.86,
+          13.89
+        ],
+        "r1_no_endpoint_copy_pct": 10.5,
+        "r5_pct": 34.0,
+        "mrr": 0.2357,
+        "ms_per_query_64way": 122.48
+      }
+    },
+    "qualitative_examples": [
+      {
+        "doc_id": 1064,
+        "context_last": "But then came the plot twist I never saw coming: after surviving the chaotic confrontation between Leatherface and the biker gang, Michelle stumbles across a hidden underground bunker filled with canned food and supplies.",
+        "goal_sentence": "This discovery led me to reflect on how we often cope with adversity in unconventional ways.",
+        "true_bridge": "She soon discovers that the entire Sawyer family had been living down there, waiting for society to collapse so they could emerge victorious.",
+        "predictions": {
+          "B0_Midpoint_Cosine": {
+            "text": "But then came the plot twist I never saw coming: after surviving the chaotic confrontation between Leatherface and the biker gang, Michelle stumbles across a hidden underground bunker filled with canned food and supplies.",
+            "correct": false
+          },
+          "Z1_System1_DetMSE": {
+            "text": "Our investigation hit a dead end until I remembered something crucial - my uncle had worked in the film industry during the '50s and might have come across some valuable resources.",
+            "correct": false
+          },
+          "Z3_NaiveEBM_EasyNeg": {
+            "text": "But then came the plot twist I never saw coming: after surviving the chaotic confrontation between Leatherface and the biker gang, Michelle stumbles across a hidden underground bunker filled with canned food and supplies.",
+            "correct": false
+          },
+          "Z4a_HardEBM_NoCD": {
+            "text": "That being said, nothing prepared me for the absurdity that unfolded during Leatherface: Texas Chainsaw Massacre III.",
+            "correct": false
+          },
+          "Z5_Balanced_NoCD": {
+            "text": "She soon discovers that the entire Sawyer family had been living down there, waiting for society to collapse so they could emerge victorious.",
+            "correct": true
+          }
+        }
+      },
+      {
+        "doc_id": 1911,
+        "context_last": "Did you pay more attention to everything going on around you compared to now when you might feel more comfortable driving?",
+        "goal_sentence": "That's because our thoughts and moods play a big part in making sure everyone stays safe while traveling.",
+        "true_bridge": "As drivers, being tired, sad, happy, or excited could influence how well we concentrate on the road and react to situations.",
+        "predictions": {
+          "B0_Midpoint_Cosine": {
+            "text": "Did you pay more attention to everything going on around you compared to now when you might feel more comfortable driving?",
+            "correct": false
+          },
+          "Z1_System1_DetMSE": {
+            "text": "Keep in mind that driving in unfamiliar places might sometimes feel overwhelming, especially if traffic rules differ from those back home.",
+            "correct": false
+          },
+          "Z3_NaiveEBM_EasyNeg": {
+            "text": "However, being safe while operating any vehicle is crucial for protecting yourself, others, and even your friendship!",
+            "correct": false
+          },
+          "Z4a_HardEBM_NoCD": {
+            "text": "As drivers, being tired, sad, happy, or excited could influence how well we concentrate on the road and react to situations.",
+            "correct": true
+          },
+          "Z5_Balanced_NoCD": {
+            "text": "As drivers, being tired, sad, happy, or excited could influence how well we concentrate on the road and react to situations.",
+            "correct": true
+          }
+        }
+      },
+      {
+        "doc_id": 1121,
+        "context_last": "Medical evacuation (MEDEVAC) helicopters also save countless lives by swiftly transporting injured personnel to field hospitals, significantly reducing mortality rates among wounded soldiers.",
+        "goal_sentence": "He underscores the importance of adhering to established plans while acknowledging the human costs associated with military action.",
+        "true_bridge": "Returning to the opening extract, Major General Victor Renault's comments highlight several critical aspects of helicopter employment during Operation Iraqi Freedom.",
+        "predictions": {
+          "B0_Midpoint_Cosine": {
+            "text": "He underscores the importance of adhering to established plans while acknowledging the human costs associated with military action.",
+            "correct": false
+          },
+          "Z1_System1_DetMSE": {
+            "text": "Beyond their contributions to Operation Iraqi Freedom, contemporary developments in helicopter technology continue shaping modern warfare.",
+            "correct": false
+          },
+          "Z3_NaiveEBM_EasyNeg": {
+            "text": "Returning to the opening extract, Major General Victor Renault's comments highlight several critical aspects of helicopter employment during Operation Iraqi Freedom.",
+            "correct": true
+          },
+          "Z4a_HardEBM_NoCD": {
+            "text": "Furthermore, CH-47 Chinook heavy lift helicopters facilitated rapid troop movement across Iraq's vast deserts, allowing Coalition forces to maintain momentum and exploit tactical advantages.",
+            "correct": false
+          },
+          "Z5_Balanced_NoCD": {
+            "text": "Returning to the opening extract, Major General Victor Renault's comments highlight several critical aspects of helicopter employment during Operation Iraqi Freedom.",
+            "correct": true
+          }
+        }
+      },
+      {
+        "doc_id": 946,
+        "context_last": "In biblical literature the number 40 signifies a time of trial or testing that is followed by a period of new possibilities.",
+        "goal_sentence": "Moses and his motley crew of refugees wandered 40 years in the vacant vastness of Sinai before crossing the Jordan River into Canaan.",
+        "true_bridge": "Noah and his kin boarded the ark for 40 days and 40 nights of flood, followed by fresh prospects for the survivors to start society again.",
+        "predictions": {
+          "B0_Midpoint_Cosine": {
+            "text": "In biblical literature the number 40 signifies a time of trial or testing that is followed by a period of new possibilities.",
+            "correct": false
+          },
+          "Z1_System1_DetMSE": {
+            "text": "Unlike these biblical stories in which the period of 40 days or years signifies the end of a trial period, the celebrations of Earth Day hereafter will continue to raise awareness about new possibilities for caring for creation.",
+            "correct": false
+          },
+          "Z3_NaiveEBM_EasyNeg": {
+            "text": "Noah and his kin boarded the ark for 40 days and 40 nights of flood, followed by fresh prospects for the survivors to start society again.",
+            "correct": true
+          },
+          "Z4a_HardEBM_NoCD": {
+            "text": "Unlike these biblical stories in which the period of 40 days or years signifies the end of a trial period, the celebrations of Earth Day hereafter will continue to raise awareness about new possibilities for caring for creation.",
+            "correct": false
+          },
+          "Z5_Balanced_NoCD": {
+            "text": "Noah and his kin boarded the ark for 40 days and 40 nights of flood, followed by fresh prospects for the survivors to start society again.",
+            "correct": true
+          }
+        }
+      },
+      {
+        "doc_id": 1371,
+        "context_last": "Even though these individuals were American citizens, they were forced to leave their homes and go to special camps because of fear and prejudice.",
+        "goal_sentence": "Section 1: What Happened During World War II?",
+        "true_bridge": "Let's explore why this happened and what we can learn from it.",
+        "predictions": {
+          "B0_Midpoint_Cosine": {
+            "text": "Even though these individuals were American citizens, they were forced to leave their homes and go to special camps because of fear and prejudice.",
+            "correct": false
+          },
+          "Z1_System1_DetMSE": {
+            "text": "To truly grasp the situation, let's take a brief look back at history.",
+            "correct": false
+          },
+          "Z3_NaiveEBM_EasyNeg": {
+            "text": "To truly grasp the situation, let's take a brief look back at history.",
+            "correct": false
+          },
+          "Z4a_HardEBM_NoCD": {
+            "text": "They started killing large numbers of Jews through mass shootings and gas vans before setting up extermination camps later in the war.",
+            "correct": false
+          },
+          "Z5_Balanced_NoCD": {
+            "text": "Let's explore why this happened and what we can learn from it.",
+            "correct": true
+          }
+        }
+      }
+    ],
+    "paired_mcnemar": {
+      "Z5_Balanced_NoCD_vs_B0_Midpoint_Cosine": {
+        "b_wins": 42,
+        "a_wins": 1,
+        "n_discordant": 43,
+        "p_value": 0.0
+      },
+      "Z5_Balanced_NoCD_vs_Z1_System1_DetMSE": {
+        "b_wins": 40,
+        "a_wins": 11,
+        "n_discordant": 51,
+        "p_value": 5.7e-05
+      },
+      "Z5_Balanced_NoCD_vs_Z3_NaiveEBM_EasyNeg": {
+        "b_wins": 29,
+        "a_wins": 17,
+        "n_discordant": 46,
+        "p_value": 0.103805
+      },
+      "Z5_Balanced_NoCD_vs_Z4a_HardEBM_NoCD": {
+        "b_wins": 31,
+        "a_wins": 32,
+        "n_discordant": 63,
+        "p_value": 1.0
+      }
+    }
+  }
+}

@@ -1,0 +1,1290 @@
+{
+  "phase": "Phase Z Stage Z-2 (GSM8K Latent Reasoning, Verification, Localization & Certification)",
+  "device": "cuda",
+  "splits": {
+    "train_fit": 6736,
+    "blind_dev": 737,
+    "test_vault": 1319
+  },
+  "arms": {
+    "B0_RawEncoder_Cosine": {
+      "adapt": {
+        "mode": "frozen_cosine"
+      },
+      "blind_dev": {
+        "n_problems": 737,
+        "internal_step_swap": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 74.9,
+          "pairwise_acc_max_pct": 54.27,
+          "ci95_sum": [
+            71.64,
+            77.89
+          ],
+          "ci95_max": [
+            50.66,
+            57.84
+          ],
+          "cert_auroc_max": 0.6933,
+          "selective_acc_cov50_pct": 93.21
+        },
+        "cross_problem_hard_sub": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 94.71,
+          "pairwise_acc_max_pct": 49.8,
+          "ci95_sum": [
+            92.85,
+            96.11
+          ],
+          "ci95_max": [
+            46.2,
+            53.4
+          ],
+          "cert_auroc_max": 0.6434,
+          "selective_acc_cov50_pct": 89.95,
+          "step_loc_acc_pct": 21.57,
+          "step_loc_ci95": [
+            18.76,
+            24.69
+          ]
+        },
+        "numeric_corruption": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 88.87,
+          "pairwise_acc_max_pct": 35.82,
+          "ci95_sum": [
+            86.4,
+            90.95
+          ],
+          "ci95_max": [
+            32.44,
+            39.35
+          ],
+          "cert_auroc_max": 0.5857,
+          "selective_acc_cov50_pct": 71.74,
+          "step_loc_acc_pct": 6.11,
+          "step_loc_ci95": [
+            4.59,
+            8.07
+          ]
+        },
+        "missing_logical_step": {
+          "n": 543,
+          "pairwise_acc_sum_pct": 83.43,
+          "pairwise_acc_max_pct": 8.47,
+          "ci95_sum": [
+            80.07,
+            86.32
+          ],
+          "ci95_max": [
+            6.41,
+            11.12
+          ],
+          "cert_auroc_max": 0.5049,
+          "selective_acc_cov50_pct": 16.97
+        }
+      },
+      "test_vault": {
+        "n_problems": 1319,
+        "internal_step_swap": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 70.28,
+          "pairwise_acc_max_pct": 51.1,
+          "ci95_sum": [
+            67.76,
+            72.69
+          ],
+          "ci95_max": [
+            48.4,
+            53.79
+          ],
+          "cert_auroc_max": 0.6634,
+          "selective_acc_cov50_pct": 88.62
+        },
+        "cross_problem_hard_sub": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 94.31,
+          "pairwise_acc_max_pct": 46.63,
+          "ci95_sum": [
+            92.93,
+            95.44
+          ],
+          "ci95_max": [
+            43.95,
+            49.32
+          ],
+          "cert_auroc_max": 0.6251,
+          "selective_acc_cov50_pct": 86.19,
+          "step_loc_acc_pct": 20.32,
+          "step_loc_ci95": [
+            18.23,
+            22.57
+          ]
+        },
+        "numeric_corruption": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 85.67,
+          "pairwise_acc_max_pct": 31.01,
+          "ci95_sum": [
+            83.68,
+            87.46
+          ],
+          "ci95_max": [
+            28.57,
+            33.56
+          ],
+          "cert_auroc_max": 0.5752,
+          "selective_acc_cov50_pct": 62.06,
+          "step_loc_acc_pct": 6.14,
+          "step_loc_ci95": [
+            4.97,
+            7.57
+          ]
+        },
+        "missing_logical_step": {
+          "n": 993,
+          "pairwise_acc_sum_pct": 82.48,
+          "pairwise_acc_max_pct": 7.75,
+          "ci95_sum": [
+            79.99,
+            84.72
+          ],
+          "ci95_max": [
+            6.25,
+            9.59
+          ],
+          "cert_auroc_max": 0.4988,
+          "selective_acc_cov50_pct": 15.52
+        }
+      }
+    },
+    "Z4_Stage1_ZeroShot": {
+      "adapt": {
+        "mode": "zero_shot_from_stage1"
+      },
+      "blind_dev": {
+        "n_problems": 737,
+        "internal_step_swap": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 62.96,
+          "pairwise_acc_max_pct": 51.56,
+          "ci95_sum": [
+            59.41,
+            66.37
+          ],
+          "ci95_max": [
+            47.95,
+            55.15
+          ],
+          "cert_auroc_max": 0.5493,
+          "selective_acc_cov50_pct": 64.13
+        },
+        "cross_problem_hard_sub": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 49.12,
+          "pairwise_acc_max_pct": 39.35,
+          "ci95_sum": [
+            45.52,
+            52.72
+          ],
+          "ci95_max": [
+            35.89,
+            42.92
+          ],
+          "cert_auroc_max": 0.5004,
+          "selective_acc_cov50_pct": 50.0,
+          "step_loc_acc_pct": 19.4,
+          "step_loc_ci95": [
+            16.71,
+            22.41
+          ]
+        },
+        "numeric_corruption": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 60.79,
+          "pairwise_acc_max_pct": 42.47,
+          "ci95_sum": [
+            57.21,
+            64.25
+          ],
+          "ci95_max": [
+            38.95,
+            46.07
+          ],
+          "cert_auroc_max": 0.5137,
+          "selective_acc_cov50_pct": 57.34,
+          "step_loc_acc_pct": 23.47,
+          "step_loc_ci95": [
+            20.56,
+            26.67
+          ]
+        },
+        "missing_logical_step": {
+          "n": 543,
+          "pairwise_acc_sum_pct": 42.54,
+          "pairwise_acc_max_pct": 26.7,
+          "ci95_sum": [
+            38.45,
+            46.74
+          ],
+          "ci95_max": [
+            23.16,
+            30.58
+          ],
+          "cert_auroc_max": 0.4169,
+          "selective_acc_cov50_pct": 24.72
+        }
+      },
+      "test_vault": {
+        "n_problems": 1319,
+        "internal_step_swap": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 62.55,
+          "pairwise_acc_max_pct": 53.37,
+          "ci95_sum": [
+            59.9,
+            65.12
+          ],
+          "ci95_max": [
+            50.68,
+            56.05
+          ],
+          "cert_auroc_max": 0.561,
+          "selective_acc_cov50_pct": 64.8
+        },
+        "cross_problem_hard_sub": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 51.18,
+          "pairwise_acc_max_pct": 38.06,
+          "ci95_sum": [
+            48.48,
+            53.87
+          ],
+          "ci95_max": [
+            35.48,
+            40.71
+          ],
+          "cert_auroc_max": 0.5023,
+          "selective_acc_cov50_pct": 51.29,
+          "step_loc_acc_pct": 21.61,
+          "step_loc_ci95": [
+            19.47,
+            23.91
+          ]
+        },
+        "numeric_corruption": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 61.11,
+          "pairwise_acc_max_pct": 42.76,
+          "ci95_sum": [
+            58.45,
+            63.7
+          ],
+          "ci95_max": [
+            40.11,
+            45.45
+          ],
+          "cert_auroc_max": 0.5139,
+          "selective_acc_cov50_pct": 57.66,
+          "step_loc_acc_pct": 25.7,
+          "step_loc_ci95": [
+            23.42,
+            28.13
+          ]
+        },
+        "missing_logical_step": {
+          "n": 993,
+          "pairwise_acc_sum_pct": 47.23,
+          "pairwise_acc_max_pct": 27.79,
+          "ci95_sum": [
+            44.14,
+            50.34
+          ],
+          "ci95_max": [
+            25.1,
+            30.66
+          ],
+          "cert_auroc_max": 0.4417,
+          "selective_acc_cov50_pct": 30.44
+        },
+        "goal_planning_h2": {
+          "n_tasks": 250,
+          "budgets": {
+            "K1": {
+              "gt_cos_mean": 0.7682,
+              "same_prob_r1_pct": 0.0,
+              "same_prob_mrr": 0.3915,
+              "global_step_bank_r5_pct": 51.2,
+              "ms_per_plan": 59.56
+            },
+            "K4": {
+              "gt_cos_mean": 0.769,
+              "same_prob_r1_pct": 0.4,
+              "same_prob_mrr": 0.387,
+              "global_step_bank_r5_pct": 49.6,
+              "ms_per_plan": 58.81
+            },
+            "K16": {
+              "gt_cos_mean": 0.7672,
+              "same_prob_r1_pct": 0.4,
+              "same_prob_mrr": 0.3913,
+              "global_step_bank_r5_pct": 48.4,
+              "ms_per_plan": 58.35
+            },
+            "K32": {
+              "gt_cos_mean": 0.7679,
+              "same_prob_r1_pct": 0.4,
+              "same_prob_mrr": 0.3895,
+              "global_step_bank_r5_pct": 49.2,
+              "ms_per_plan": 59.69
+            }
+          },
+          "paired_ci_K32_vs_K1": {
+            "mean_diff": -0.00031,
+            "ci95_lo": -0.0034,
+            "ci95_hi": 0.00291
+          },
+          "qualitative_examples": [
+            {
+              "problem_id": 565,
+              "context_tail": "Cody and Trevor had 12 sandwiches. Cody ate a third of the sandwiches, and Trevor ate a quarter of the sandwiches. How many sandwiches are left? Cody ate 12/3=4 sandwiches. Trevor ate 12/4=3 sandwiches.",
+              "goal_step": "There are 12-7=5 sandwiches left",
+              "gt_hidden_step": "Cody and Trevor ate 4+3=7 sandwiches.",
+              "sys1_k1_nearest": "Trevor ate 12/4=3 sandwiches.",
+              "sys1_k1_cos": 0.746,
+              "sys2_k32_nearest": "Trevor ate 12/4=3 sandwiches.",
+              "sys2_k32_cos": 0.7544
+            },
+            {
+              "problem_id": 557,
+              "context_tail": "A bag of buttons had 21 buttons in it. Seven buttons had two holes and the rest had four holes. How many holes were in all the buttons in the bag? There were 21 - 7 = 14 buttons with four holes. The four-holed buttons had 14 * 4 = 56 holes.",
+              "goal_step": "Thus, there were 56 + 14 = 70 holes in all the buttons in the bag.",
+              "gt_hidden_step": "The two-holed buttons had 7 * 2 = 14 holes.",
+              "sys1_k1_nearest": "The four-holed buttons had 14 * 4 = 56 holes.",
+              "sys1_k1_cos": 0.7941,
+              "sys2_k32_nearest": "The four-holed buttons had 14 * 4 = 56 holes.",
+              "sys2_k32_cos": 0.813
+            },
+            {
+              "problem_id": 1020,
+              "context_tail": "John picks 4 bananas on Wednesday. Then he picks 6 bananas on Thursday. On Friday, he picks triple the number of bananas he did on Wednesday. How many bananas does John have? Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "goal_step": "Altogether, John has 10 bananas + 12 bananas = 22 bananas.",
+              "gt_hidden_step": "On Friday, he picks 3 * 4 bananas = 12 bananas.",
+              "sys1_k1_nearest": "Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "sys1_k1_cos": 0.7719,
+              "sys2_k32_nearest": "Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "sys2_k32_cos": 0.7797
+            },
+            {
+              "problem_id": 1047,
+              "context_tail": "many tennis balls did he retrieve in the first set of the match? Let B be the number of tennis balls Rory retrieved in the third set. In the second set, he retrieved 2B balls. In the first set, he retrieved 2B + 4 balls. In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "goal_step": "Therefore, in the third set, Rory retrieved B = 15 / 5 = 3 balls.",
+              "gt_hidden_step": "Thus, 5B = 19 - 4 = 15 balls.",
+              "sys1_k1_nearest": "In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "sys1_k1_cos": 0.7532,
+              "sys2_k32_nearest": "In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "sys2_k32_cos": 0.7741
+            },
+            {
+              "problem_id": 546,
+              "context_tail": "it in full twice, writes half of it once, then re-writes everything she has already written. How many letters has Elise written in total? Elise has written the alphabet twice which is a total of 26 * 2 = 52 letters. She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "goal_step": "Writing this again means she has doubled the number of letters she has written, so she has written a total of 65 * 2 = 130 letters.",
+              "gt_hidden_step": "So far, this is a total of 52 + 13 = 65 letters.",
+              "sys1_k1_nearest": "She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "sys1_k1_cos": 0.7591,
+              "sys2_k32_nearest": "She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "sys2_k32_cos": 0.737
+            }
+          ]
+        }
+      }
+    },
+    "Z3_Stage2_NaiveEBM": {
+      "adapt": {
+        "steps": 400,
+        "train_sec": 36.34,
+        "ms_per_step": 90.85,
+        "use_num_corrupt_neg": false,
+        "final_metrics": {
+          "dp_surprise": 0.8469,
+          "loss_flow": 0.6343,
+          "loss_ebm": 0.0803,
+          "loss_nce": 0.0412,
+          "e_pos": -4.2042,
+          "e_neg": 4.3539,
+          "e_gap": 8.5581,
+          "ebm_top1": 0.9936,
+          "total": 0.7145
+        }
+      },
+      "blind_dev": {
+        "n_problems": 737,
+        "internal_step_swap": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 82.5,
+          "pairwise_acc_max_pct": 78.56,
+          "ci95_sum": [
+            79.59,
+            85.07
+          ],
+          "ci95_max": [
+            75.45,
+            81.37
+          ],
+          "cert_auroc_max": 0.7319,
+          "selective_acc_cov50_pct": 95.38
+        },
+        "cross_problem_hard_sub": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 96.88,
+          "pairwise_acc_max_pct": 86.3,
+          "ci95_sum": [
+            95.36,
+            97.91
+          ],
+          "ci95_max": [
+            83.62,
+            88.59
+          ],
+          "cert_auroc_max": 0.8373,
+          "selective_acc_cov50_pct": 98.91,
+          "step_loc_acc_pct": 52.78,
+          "step_loc_ci95": [
+            49.17,
+            56.36
+          ]
+        },
+        "numeric_corruption": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 79.65,
+          "pairwise_acc_max_pct": 63.5,
+          "ci95_sum": [
+            76.59,
+            82.4
+          ],
+          "ci95_max": [
+            59.96,
+            66.9
+          ],
+          "cert_auroc_max": 0.6112,
+          "selective_acc_cov50_pct": 83.42,
+          "step_loc_acc_pct": 9.63,
+          "step_loc_ci95": [
+            7.71,
+            11.98
+          ]
+        },
+        "missing_logical_step": {
+          "n": 543,
+          "pairwise_acc_sum_pct": 82.5,
+          "pairwise_acc_max_pct": 62.98,
+          "ci95_sum": [
+            79.08,
+            85.47
+          ],
+          "ci95_max": [
+            58.84,
+            66.94
+          ],
+          "cert_auroc_max": 0.5332,
+          "selective_acc_cov50_pct": 71.96
+        }
+      },
+      "test_vault": {
+        "n_problems": 1319,
+        "internal_step_swap": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 80.67,
+          "pairwise_acc_max_pct": 75.74,
+          "ci95_sum": [
+            78.45,
+            82.71
+          ],
+          "ci95_max": [
+            73.35,
+            77.98
+          ],
+          "cert_auroc_max": 0.7135,
+          "selective_acc_cov50_pct": 94.23
+        },
+        "cross_problem_hard_sub": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 95.68,
+          "pairwise_acc_max_pct": 82.26,
+          "ci95_sum": [
+            94.44,
+            96.65
+          ],
+          "ci95_max": [
+            80.1,
+            84.23
+          ],
+          "cert_auroc_max": 0.8047,
+          "selective_acc_cov50_pct": 99.24,
+          "step_loc_acc_pct": 49.58,
+          "step_loc_ci95": [
+            46.89,
+            52.28
+          ]
+        },
+        "numeric_corruption": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 77.03,
+          "pairwise_acc_max_pct": 61.56,
+          "ci95_sum": [
+            74.68,
+            79.22
+          ],
+          "ci95_max": [
+            58.91,
+            64.15
+          ],
+          "cert_auroc_max": 0.6061,
+          "selective_acc_cov50_pct": 82.55,
+          "step_loc_acc_pct": 7.81,
+          "step_loc_ci95": [
+            6.48,
+            9.38
+          ]
+        },
+        "missing_logical_step": {
+          "n": 993,
+          "pairwise_acc_sum_pct": 79.86,
+          "pairwise_acc_max_pct": 61.43,
+          "ci95_sum": [
+            77.25,
+            82.24
+          ],
+          "ci95_max": [
+            58.36,
+            64.41
+          ],
+          "cert_auroc_max": 0.5307,
+          "selective_acc_cov50_pct": 71.57
+        }
+      }
+    },
+    "Z4_Stage2_GSM8K_Pure": {
+      "adapt": {
+        "steps": 400,
+        "train_sec": 31.8,
+        "ms_per_step": 79.49,
+        "use_num_corrupt_neg": false,
+        "final_metrics": {
+          "dp_surprise": 0.7959,
+          "loss_flow": 0.6345,
+          "loss_sigreg": 0.3942,
+          "loss_ebm": 0.1777,
+          "loss_nce": 0.1166,
+          "e_pos": -4.6824,
+          "e_neg": 5.3228,
+          "e_gap": 10.0052,
+          "ebm_top1": 0.9639,
+          "total": 0.8319
+        }
+      },
+      "blind_dev": {
+        "n_problems": 737,
+        "internal_step_swap": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 77.88,
+          "pairwise_acc_max_pct": 72.46,
+          "ci95_sum": [
+            74.75,
+            80.73
+          ],
+          "ci95_max": [
+            69.12,
+            75.56
+          ],
+          "cert_auroc_max": 0.7305,
+          "selective_acc_cov50_pct": 90.22
+        },
+        "cross_problem_hard_sub": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 89.96,
+          "pairwise_acc_max_pct": 77.48,
+          "ci95_sum": [
+            87.58,
+            91.93
+          ],
+          "ci95_max": [
+            74.32,
+            80.35
+          ],
+          "cert_auroc_max": 0.7795,
+          "selective_acc_cov50_pct": 97.01,
+          "step_loc_acc_pct": 41.38,
+          "step_loc_ci95": [
+            37.88,
+            44.98
+          ]
+        },
+        "numeric_corruption": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 73.27,
+          "pairwise_acc_max_pct": 58.75,
+          "ci95_sum": [
+            69.96,
+            76.34
+          ],
+          "ci95_max": [
+            55.16,
+            62.25
+          ],
+          "cert_auroc_max": 0.5998,
+          "selective_acc_cov50_pct": 78.8,
+          "step_loc_acc_pct": 15.2,
+          "step_loc_ci95": [
+            12.79,
+            17.97
+          ]
+        },
+        "missing_logical_step": {
+          "n": 543,
+          "pairwise_acc_sum_pct": 67.22,
+          "pairwise_acc_max_pct": 41.25,
+          "ci95_sum": [
+            63.16,
+            71.03
+          ],
+          "ci95_max": [
+            37.19,
+            45.44
+          ],
+          "cert_auroc_max": 0.5005,
+          "selective_acc_cov50_pct": 49.82
+        }
+      },
+      "test_vault": {
+        "n_problems": 1319,
+        "internal_step_swap": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 77.71,
+          "pairwise_acc_max_pct": 73.16,
+          "ci95_sum": [
+            75.39,
+            79.87
+          ],
+          "ci95_max": [
+            70.71,
+            75.48
+          ],
+          "cert_auroc_max": 0.7188,
+          "selective_acc_cov50_pct": 88.92
+        },
+        "cross_problem_hard_sub": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 90.45,
+          "pairwise_acc_max_pct": 78.24,
+          "ci95_sum": [
+            88.74,
+            91.92
+          ],
+          "ci95_max": [
+            75.93,
+            80.38
+          ],
+          "cert_auroc_max": 0.7637,
+          "selective_acc_cov50_pct": 94.69,
+          "step_loc_acc_pct": 44.43,
+          "step_loc_ci95": [
+            41.77,
+            47.12
+          ]
+        },
+        "numeric_corruption": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 72.02,
+          "pairwise_acc_max_pct": 56.25,
+          "ci95_sum": [
+            69.54,
+            74.38
+          ],
+          "ci95_max": [
+            53.56,
+            58.91
+          ],
+          "cert_auroc_max": 0.586,
+          "selective_acc_cov50_pct": 76.02,
+          "step_loc_acc_pct": 15.62,
+          "step_loc_ci95": [
+            13.76,
+            17.68
+          ]
+        },
+        "missing_logical_step": {
+          "n": 993,
+          "pairwise_acc_sum_pct": 62.54,
+          "pairwise_acc_max_pct": 41.79,
+          "ci95_sum": [
+            59.48,
+            65.49
+          ],
+          "ci95_max": [
+            38.76,
+            44.89
+          ],
+          "cert_auroc_max": 0.5007,
+          "selective_acc_cov50_pct": 50.4
+        },
+        "goal_planning_h2": {
+          "n_tasks": 250,
+          "budgets": {
+            "K1": {
+              "gt_cos_mean": 0.8088,
+              "same_prob_r1_pct": 2.8,
+              "same_prob_mrr": 0.4053,
+              "global_step_bank_r5_pct": 51.2,
+              "ms_per_plan": 55.81
+            },
+            "K4": {
+              "gt_cos_mean": 0.8058,
+              "same_prob_r1_pct": 0.8,
+              "same_prob_mrr": 0.389,
+              "global_step_bank_r5_pct": 48.8,
+              "ms_per_plan": 59.91
+            },
+            "K16": {
+              "gt_cos_mean": 0.8066,
+              "same_prob_r1_pct": 0.8,
+              "same_prob_mrr": 0.3881,
+              "global_step_bank_r5_pct": 52.0,
+              "ms_per_plan": 61.35
+            },
+            "K32": {
+              "gt_cos_mean": 0.8051,
+              "same_prob_r1_pct": 1.2,
+              "same_prob_mrr": 0.393,
+              "global_step_bank_r5_pct": 52.8,
+              "ms_per_plan": 58.34
+            }
+          },
+          "paired_ci_K32_vs_K1": {
+            "mean_diff": -0.00369,
+            "ci95_lo": -0.00736,
+            "ci95_hi": -9e-05
+          },
+          "qualitative_examples": [
+            {
+              "problem_id": 565,
+              "context_tail": "Cody and Trevor had 12 sandwiches. Cody ate a third of the sandwiches, and Trevor ate a quarter of the sandwiches. How many sandwiches are left? Cody ate 12/3=4 sandwiches. Trevor ate 12/4=3 sandwiches.",
+              "goal_step": "There are 12-7=5 sandwiches left",
+              "gt_hidden_step": "Cody and Trevor ate 4+3=7 sandwiches.",
+              "sys1_k1_nearest": "Trevor ate 12/4=3 sandwiches.",
+              "sys1_k1_cos": 0.8127,
+              "sys2_k32_nearest": "Trevor ate 12/4=3 sandwiches.",
+              "sys2_k32_cos": 0.8028
+            },
+            {
+              "problem_id": 557,
+              "context_tail": "A bag of buttons had 21 buttons in it. Seven buttons had two holes and the rest had four holes. How many holes were in all the buttons in the bag? There were 21 - 7 = 14 buttons with four holes. The four-holed buttons had 14 * 4 = 56 holes.",
+              "goal_step": "Thus, there were 56 + 14 = 70 holes in all the buttons in the bag.",
+              "gt_hidden_step": "The two-holed buttons had 7 * 2 = 14 holes.",
+              "sys1_k1_nearest": "The four-holed buttons had 14 * 4 = 56 holes.",
+              "sys1_k1_cos": 0.8165,
+              "sys2_k32_nearest": "The four-holed buttons had 14 * 4 = 56 holes.",
+              "sys2_k32_cos": 0.8096
+            },
+            {
+              "problem_id": 1020,
+              "context_tail": "John picks 4 bananas on Wednesday. Then he picks 6 bananas on Thursday. On Friday, he picks triple the number of bananas he did on Wednesday. How many bananas does John have? Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "goal_step": "Altogether, John has 10 bananas + 12 bananas = 22 bananas.",
+              "gt_hidden_step": "On Friday, he picks 3 * 4 bananas = 12 bananas.",
+              "sys1_k1_nearest": "Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "sys1_k1_cos": 0.8067,
+              "sys2_k32_nearest": "Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "sys2_k32_cos": 0.8314
+            },
+            {
+              "problem_id": 1047,
+              "context_tail": "many tennis balls did he retrieve in the first set of the match? Let B be the number of tennis balls Rory retrieved in the third set. In the second set, he retrieved 2B balls. In the first set, he retrieved 2B + 4 balls. In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "goal_step": "Therefore, in the third set, Rory retrieved B = 15 / 5 = 3 balls.",
+              "gt_hidden_step": "Thus, 5B = 19 - 4 = 15 balls.",
+              "sys1_k1_nearest": "In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "sys1_k1_cos": 0.8087,
+              "sys2_k32_nearest": "In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "sys2_k32_cos": 0.8328
+            },
+            {
+              "problem_id": 546,
+              "context_tail": "it in full twice, writes half of it once, then re-writes everything she has already written. How many letters has Elise written in total? Elise has written the alphabet twice which is a total of 26 * 2 = 52 letters. She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "goal_step": "Writing this again means she has doubled the number of letters she has written, so she has written a total of 65 * 2 = 130 letters.",
+              "gt_hidden_step": "So far, this is a total of 52 + 13 = 65 letters.",
+              "sys1_k1_nearest": "She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "sys1_k1_cos": 0.8116,
+              "sys2_k32_nearest": "She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "sys2_k32_cos": 0.8023
+            }
+          ]
+        }
+      }
+    },
+    "Z4_Stage2_GSM8K_NumNeg": {
+      "adapt": {
+        "steps": 400,
+        "train_sec": 31.16,
+        "ms_per_step": 77.91,
+        "use_num_corrupt_neg": true,
+        "final_metrics": {
+          "dp_surprise": 0.7968,
+          "loss_flow": 0.6345,
+          "loss_sigreg": 0.3862,
+          "loss_ebm": 0.195,
+          "loss_nce": 0.1308,
+          "e_pos": -4.7254,
+          "e_neg": 5.4841,
+          "e_gap": 10.2095,
+          "ebm_top1": 0.9597,
+          "total": 0.8489
+        }
+      },
+      "blind_dev": {
+        "n_problems": 737,
+        "internal_step_swap": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 77.88,
+          "pairwise_acc_max_pct": 71.78,
+          "ci95_sum": [
+            74.75,
+            80.73
+          ],
+          "ci95_max": [
+            68.42,
+            74.91
+          ],
+          "cert_auroc_max": 0.7291,
+          "selective_acc_cov50_pct": 89.13
+        },
+        "cross_problem_hard_sub": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 90.5,
+          "pairwise_acc_max_pct": 76.93,
+          "ci95_sum": [
+            88.17,
+            92.41
+          ],
+          "ci95_max": [
+            73.76,
+            79.83
+          ],
+          "cert_auroc_max": 0.7661,
+          "selective_acc_cov50_pct": 94.29,
+          "step_loc_acc_pct": 42.2,
+          "step_loc_ci95": [
+            38.68,
+            45.8
+          ]
+        },
+        "numeric_corruption": {
+          "n": 737,
+          "pairwise_acc_sum_pct": 73.13,
+          "pairwise_acc_max_pct": 58.21,
+          "ci95_sum": [
+            69.82,
+            76.21
+          ],
+          "ci95_max": [
+            54.61,
+            61.72
+          ],
+          "cert_auroc_max": 0.5948,
+          "selective_acc_cov50_pct": 79.89,
+          "step_loc_acc_pct": 15.06,
+          "step_loc_ci95": [
+            12.66,
+            17.82
+          ]
+        },
+        "missing_logical_step": {
+          "n": 543,
+          "pairwise_acc_sum_pct": 67.03,
+          "pairwise_acc_max_pct": 42.17,
+          "ci95_sum": [
+            62.97,
+            70.86
+          ],
+          "ci95_max": [
+            38.09,
+            46.37
+          ],
+          "cert_auroc_max": 0.4973,
+          "selective_acc_cov50_pct": 50.92
+        }
+      },
+      "test_vault": {
+        "n_problems": 1319,
+        "internal_step_swap": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 76.95,
+          "pairwise_acc_max_pct": 71.11,
+          "ci95_sum": [
+            74.6,
+            79.14
+          ],
+          "ci95_max": [
+            68.61,
+            73.5
+          ],
+          "cert_auroc_max": 0.712,
+          "selective_acc_cov50_pct": 87.1
+        },
+        "cross_problem_hard_sub": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 89.23,
+          "pairwise_acc_max_pct": 76.19,
+          "ci95_sum": [
+            87.45,
+            90.79
+          ],
+          "ci95_max": [
+            73.82,
+            78.41
+          ],
+          "cert_auroc_max": 0.7571,
+          "selective_acc_cov50_pct": 94.39,
+          "step_loc_acc_pct": 42.76,
+          "step_loc_ci95": [
+            40.11,
+            45.45
+          ]
+        },
+        "numeric_corruption": {
+          "n": 1319,
+          "pairwise_acc_sum_pct": 72.02,
+          "pairwise_acc_max_pct": 55.19,
+          "ci95_sum": [
+            69.54,
+            74.38
+          ],
+          "ci95_max": [
+            52.5,
+            57.86
+          ],
+          "cert_auroc_max": 0.5822,
+          "selective_acc_cov50_pct": 77.39,
+          "step_loc_acc_pct": 16.0,
+          "step_loc_ci95": [
+            14.12,
+            18.07
+          ]
+        },
+        "missing_logical_step": {
+          "n": 993,
+          "pairwise_acc_sum_pct": 61.23,
+          "pairwise_acc_max_pct": 41.39,
+          "ci95_sum": [
+            58.16,
+            64.21
+          ],
+          "ci95_max": [
+            38.37,
+            44.48
+          ],
+          "cert_auroc_max": 0.4982,
+          "selective_acc_cov50_pct": 48.99
+        },
+        "goal_planning_h2": {
+          "n_tasks": 250,
+          "budgets": {
+            "K1": {
+              "gt_cos_mean": 0.8089,
+              "same_prob_r1_pct": 2.4,
+              "same_prob_mrr": 0.4021,
+              "global_step_bank_r5_pct": 50.8,
+              "ms_per_plan": 56.2
+            },
+            "K4": {
+              "gt_cos_mean": 0.8058,
+              "same_prob_r1_pct": 0.8,
+              "same_prob_mrr": 0.3856,
+              "global_step_bank_r5_pct": 49.6,
+              "ms_per_plan": 55.85
+            },
+            "K16": {
+              "gt_cos_mean": 0.804,
+              "same_prob_r1_pct": 1.2,
+              "same_prob_mrr": 0.3891,
+              "global_step_bank_r5_pct": 50.4,
+              "ms_per_plan": 55.49
+            },
+            "K32": {
+              "gt_cos_mean": 0.8028,
+              "same_prob_r1_pct": 0.8,
+              "same_prob_mrr": 0.386,
+              "global_step_bank_r5_pct": 50.0,
+              "ms_per_plan": 56.19
+            }
+          },
+          "paired_ci_K32_vs_K1": {
+            "mean_diff": -0.00607,
+            "ci95_lo": -0.01005,
+            "ci95_hi": -0.0024
+          },
+          "qualitative_examples": [
+            {
+              "problem_id": 565,
+              "context_tail": "Cody and Trevor had 12 sandwiches. Cody ate a third of the sandwiches, and Trevor ate a quarter of the sandwiches. How many sandwiches are left? Cody ate 12/3=4 sandwiches. Trevor ate 12/4=3 sandwiches.",
+              "goal_step": "There are 12-7=5 sandwiches left",
+              "gt_hidden_step": "Cody and Trevor ate 4+3=7 sandwiches.",
+              "sys1_k1_nearest": "Trevor ate 12/4=3 sandwiches.",
+              "sys1_k1_cos": 0.8089,
+              "sys2_k32_nearest": "Trevor ate 12/4=3 sandwiches.",
+              "sys2_k32_cos": 0.8035
+            },
+            {
+              "problem_id": 557,
+              "context_tail": "A bag of buttons had 21 buttons in it. Seven buttons had two holes and the rest had four holes. How many holes were in all the buttons in the bag? There were 21 - 7 = 14 buttons with four holes. The four-holed buttons had 14 * 4 = 56 holes.",
+              "goal_step": "Thus, there were 56 + 14 = 70 holes in all the buttons in the bag.",
+              "gt_hidden_step": "The two-holed buttons had 7 * 2 = 14 holes.",
+              "sys1_k1_nearest": "The four-holed buttons had 14 * 4 = 56 holes.",
+              "sys1_k1_cos": 0.8141,
+              "sys2_k32_nearest": "The four-holed buttons had 14 * 4 = 56 holes.",
+              "sys2_k32_cos": 0.8026
+            },
+            {
+              "problem_id": 1020,
+              "context_tail": "John picks 4 bananas on Wednesday. Then he picks 6 bananas on Thursday. On Friday, he picks triple the number of bananas he did on Wednesday. How many bananas does John have? Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "goal_step": "Altogether, John has 10 bananas + 12 bananas = 22 bananas.",
+              "gt_hidden_step": "On Friday, he picks 3 * 4 bananas = 12 bananas.",
+              "sys1_k1_nearest": "Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "sys1_k1_cos": 0.8067,
+              "sys2_k32_nearest": "Combining Wednesday and Thursday, John has 4 bananas + 6 bananas = 10 bananas.",
+              "sys2_k32_cos": 0.8158
+            },
+            {
+              "problem_id": 1047,
+              "context_tail": "many tennis balls did he retrieve in the first set of the match? Let B be the number of tennis balls Rory retrieved in the third set. In the second set, he retrieved 2B balls. In the first set, he retrieved 2B + 4 balls. In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "goal_step": "Therefore, in the third set, Rory retrieved B = 15 / 5 = 3 balls.",
+              "gt_hidden_step": "Thus, 5B = 19 - 4 = 15 balls.",
+              "sys1_k1_nearest": "In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "sys1_k1_cos": 0.8113,
+              "sys2_k32_nearest": "In total, he retrieved B + 2B + 2B + 4 = 5B + 4 = 19 balls.",
+              "sys2_k32_cos": 0.8237
+            },
+            {
+              "problem_id": 546,
+              "context_tail": "it in full twice, writes half of it once, then re-writes everything she has already written. How many letters has Elise written in total? Elise has written the alphabet twice which is a total of 26 * 2 = 52 letters. She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "goal_step": "Writing this again means she has doubled the number of letters she has written, so she has written a total of 65 * 2 = 130 letters.",
+              "gt_hidden_step": "So far, this is a total of 52 + 13 = 65 letters.",
+              "sys1_k1_nearest": "She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "sys1_k1_cos": 0.811,
+              "sys2_k32_nearest": "She then writes half the alphabet, which is 26 / 2 = 13 letters.",
+              "sys2_k32_cos": 0.7997
+            }
+          ]
+        }
+      }
+    }
+  },
+  "paired_significance_test_vault": {
+    "Z4_Stage1_ZeroShot_vs_B0_RawEncoder_Cosine": {
+      "swap_sum": {
+        "b_wins": 172,
+        "a_wins": 274,
+        "n_discordant": 446,
+        "p_value": 2e-06
+      },
+      "cross_max": {
+        "b_wins": 235,
+        "a_wins": 348,
+        "n_discordant": 583,
+        "p_value": 3e-06
+      },
+      "num_max": {
+        "b_wins": 368,
+        "a_wins": 213,
+        "n_discordant": 581,
+        "p_value": 0.0
+      },
+      "miss_mean": {
+        "b_wins": 66,
+        "a_wins": 416,
+        "n_discordant": 482,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage1_ZeroShot_vs_Z3_Stage2_NaiveEBM": {
+      "swap_sum": {
+        "b_wins": 120,
+        "a_wins": 359,
+        "n_discordant": 479,
+        "p_value": 0.0
+      },
+      "cross_max": {
+        "b_wins": 82,
+        "a_wins": 665,
+        "n_discordant": 747,
+        "p_value": 0.0
+      },
+      "num_max": {
+        "b_wins": 202,
+        "a_wins": 450,
+        "n_discordant": 652,
+        "p_value": 0.0
+      },
+      "miss_mean": {
+        "b_wins": 91,
+        "a_wins": 415,
+        "n_discordant": 506,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage2_GSM8K_Pure_vs_B0_RawEncoder_Cosine": {
+      "swap_sum": {
+        "b_wins": 236,
+        "a_wins": 138,
+        "n_discordant": 374,
+        "p_value": 0.0
+      },
+      "cross_max": {
+        "b_wins": 492,
+        "a_wins": 75,
+        "n_discordant": 567,
+        "p_value": 0.0
+      },
+      "num_max": {
+        "b_wins": 428,
+        "a_wins": 95,
+        "n_discordant": 523,
+        "p_value": 0.0
+      },
+      "miss_mean": {
+        "b_wins": 40,
+        "a_wins": 238,
+        "n_discordant": 278,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage2_GSM8K_Pure_vs_Z3_Stage2_NaiveEBM": {
+      "swap_sum": {
+        "b_wins": 142,
+        "a_wins": 181,
+        "n_discordant": 323,
+        "p_value": 0.034321
+      },
+      "cross_max": {
+        "b_wins": 137,
+        "a_wins": 190,
+        "n_discordant": 327,
+        "p_value": 0.003964
+      },
+      "num_max": {
+        "b_wins": 218,
+        "a_wins": 288,
+        "n_discordant": 506,
+        "p_value": 0.002128
+      },
+      "miss_mean": {
+        "b_wins": 63,
+        "a_wins": 235,
+        "n_discordant": 298,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage2_GSM8K_Pure_vs_Z4_Stage1_ZeroShot": {
+      "swap_sum": {
+        "b_wins": 292,
+        "a_wins": 92,
+        "n_discordant": 384,
+        "p_value": 0.0
+      },
+      "cross_max": {
+        "b_wins": 590,
+        "a_wins": 60,
+        "n_discordant": 650,
+        "p_value": 0.0
+      },
+      "num_max": {
+        "b_wins": 368,
+        "a_wins": 190,
+        "n_discordant": 558,
+        "p_value": 0.0
+      },
+      "miss_mean": {
+        "b_wins": 260,
+        "a_wins": 108,
+        "n_discordant": 368,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage2_GSM8K_NumNeg_vs_B0_RawEncoder_Cosine": {
+      "swap_sum": {
+        "b_wins": 240,
+        "a_wins": 152,
+        "n_discordant": 392,
+        "p_value": 1e-05
+      },
+      "cross_max": {
+        "b_wins": 491,
+        "a_wins": 101,
+        "n_discordant": 592,
+        "p_value": 0.0
+      },
+      "num_max": {
+        "b_wins": 424,
+        "a_wins": 105,
+        "n_discordant": 529,
+        "p_value": 0.0
+      },
+      "miss_mean": {
+        "b_wins": 45,
+        "a_wins": 256,
+        "n_discordant": 301,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage2_GSM8K_NumNeg_vs_Z3_Stage2_NaiveEBM": {
+      "swap_sum": {
+        "b_wins": 144,
+        "a_wins": 193,
+        "n_discordant": 337,
+        "p_value": 0.008831
+      },
+      "cross_max": {
+        "b_wins": 132,
+        "a_wins": 212,
+        "n_discordant": 344,
+        "p_value": 1.9e-05
+      },
+      "num_max": {
+        "b_wins": 208,
+        "a_wins": 292,
+        "n_discordant": 500,
+        "p_value": 0.000199
+      },
+      "miss_mean": {
+        "b_wins": 68,
+        "a_wins": 253,
+        "n_discordant": 321,
+        "p_value": 0.0
+      }
+    },
+    "Z4_Stage2_GSM8K_NumNeg_vs_Z4_Stage1_ZeroShot": {
+      "swap_sum": {
+        "b_wins": 290,
+        "a_wins": 100,
+        "n_discordant": 390,
+        "p_value": 0.0
+      },
+      "cross_max": {
+        "b_wins": 566,
+        "a_wins": 63,
+        "n_discordant": 629,
+        "p_value": 0.0
+      },
+      "num_max": {
+        "b_wins": 368,
+        "a_wins": 204,
+        "n_discordant": 572,
+        "p_value": 0.0
+      },
+      "miss_mean": {
+        "b_wins": 248,
+        "a_wins": 109,
+        "n_discordant": 357,
+        "p_value": 0.0
+      }
+    }
+  }
+}
