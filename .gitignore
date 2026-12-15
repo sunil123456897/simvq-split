@@ -101,3 +101,5 @@ benchmarks/phase_z_ewm/*.pt
 benchmarks/phase_z_ewm/smoke_*.json
 benchmarks/phase_z2_ewm_v2/*.pt
 benchmarks/phase_z2_ewm_v2/smoke_*.json
+benchmarks/phase_z3_hybrid/*.pt
+benchmarks/phase_z3_hybrid/smoke_*.json
