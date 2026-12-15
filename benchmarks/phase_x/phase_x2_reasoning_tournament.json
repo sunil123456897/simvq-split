@@ -1,0 +1,485 @@
+{
+  "meta": {
+    "seed": 2026,
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 5060",
+    "smoke": false
+  },
+  "track_2a_ood_dag": {
+    "meta": {
+      "mod_base": 4,
+      "train_depth": "1..6",
+      "n_train": 64000,
+      "steps": 4000,
+      "t_train": 8
+    },
+    "arms": {
+      "R0_FixedDepth_6L": {
+        "params": 2254416,
+        "train_sec": 36.23,
+        "id_k4_6": {
+          "hc_6": {
+            "board_em": 0.6221,
+            "leaf_em": 0.874,
+            "sigma_eff": null
+          }
+        },
+        "ood_k8_9": {
+          "hc_6": {
+            "board_em": 0.1553,
+            "leaf_em": 0.4883,
+            "sigma_eff": null
+          }
+        },
+        "ood_k10_12": {
+          "hc_6": {
+            "board_em": 0.0371,
+            "leaf_em": 0.3506,
+            "sigma_eff": null
+          }
+        },
+        "ood_k14_15": {
+          "hc_6": {
+            "board_em": 0.002,
+            "leaf_em": 0.2842,
+            "sigma_eff": null
+          }
+        },
+        "ood1_best_board_em": 0.1553,
+        "ood1_overthink_damage": 0.0,
+        "edge_quant_audit": {}
+      },
+      "R1_NaiveLoop_NoFP": {
+        "params": 2178960,
+        "train_sec": 149.48,
+        "id_k4_6": {
+          "hc_4": {
+            "board_em": 0.6475,
+            "leaf_em": 0.7969,
+            "sigma_eff": 0.7141
+          },
+          "hc_8": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.4621
+          },
+          "hc_16": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.5211
+          },
+          "hc_32": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.9532
+          },
+          "hc_64": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 1.0022
+          }
+        },
+        "ood_k8_9": {
+          "hc_4": {
+            "board_em": 0.0918,
+            "leaf_em": 0.3965,
+            "sigma_eff": 0.8077
+          },
+          "hc_8": {
+            "board_em": 0.8691,
+            "leaf_em": 0.8945,
+            "sigma_eff": 0.6641
+          },
+          "hc_16": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.5171
+          },
+          "hc_32": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.7967
+          },
+          "hc_64": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.9995
+          }
+        },
+        "ood_k10_12": {
+          "hc_4": {
+            "board_em": 0.0137,
+            "leaf_em": 0.3184,
+            "sigma_eff": 0.8209
+          },
+          "hc_8": {
+            "board_em": 0.4434,
+            "leaf_em": 0.5928,
+            "sigma_eff": 0.8244
+          },
+          "hc_16": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.5273
+          },
+          "hc_32": {
+            "board_em": 0.999,
+            "leaf_em": 0.999,
+            "sigma_eff": 0.8436
+          },
+          "hc_64": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.9732
+          }
+        },
+        "ood_k14_15": {
+          "hc_4": {
+            "board_em": 0.001,
+            "leaf_em": 0.3086,
+            "sigma_eff": 0.833
+          },
+          "hc_8": {
+            "board_em": 0.0977,
+            "leaf_em": 0.3838,
+            "sigma_eff": 0.9127
+          },
+          "hc_16": {
+            "board_em": 0.9941,
+            "leaf_em": 0.9951,
+            "sigma_eff": 0.5784
+          },
+          "hc_32": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.775
+          },
+          "hc_64": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.9411
+          }
+        },
+        "ood1_best_board_em": 1.0,
+        "ood1_overthink_damage": 0.0,
+        "edge_quant_audit": {}
+      },
+      "R2_SettlingLoop_FP": {
+        "params": 2178960,
+        "train_sec": 149.61,
+        "id_k4_6": {
+          "hc_4": {
+            "board_em": 0.5928,
+            "leaf_em": 0.7559,
+            "sigma_eff": 0.6684
+          },
+          "hc_8": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.4006
+          },
+          "hc_16": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.7797
+          },
+          "hc_32": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.9565
+          },
+          "hc_64": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "sigma_eff": 0.9372
+          }
+        },
+        "ood_k8_9": {
+          "hc_4": {
+            "board_em": 0.0625,
+            "leaf_em": 0.3789,
+            "sigma_eff": 0.8182
+          },
+          "hc_8": {
+            "board_em": 0.8633,
+            "leaf_em": 0.8975,
+            "sigma_eff": 0.5738
+          },
+          "hc_16": {
+            "board_em": 0.9961,
+            "leaf_em": 0.999,
+            "sigma_eff": 0.6711
+          },
+          "hc_32": {
+            "board_em": 0.9961,
+            "leaf_em": 0.999,
+            "sigma_eff": 0.8941
+          },
+          "hc_64": {
+            "board_em": 0.9961,
+            "leaf_em": 0.999,
+            "sigma_eff": 0.9072
+          }
+        },
+        "ood_k10_12": {
+          "hc_4": {
+            "board_em": 0.0098,
+            "leaf_em": 0.3223,
+            "sigma_eff": 0.8403
+          },
+          "hc_8": {
+            "board_em": 0.3906,
+            "leaf_em": 0.5732,
+            "sigma_eff": 0.7525
+          },
+          "hc_16": {
+            "board_em": 0.9902,
+            "leaf_em": 0.9912,
+            "sigma_eff": 0.5842
+          },
+          "hc_32": {
+            "board_em": 0.9922,
+            "leaf_em": 0.9922,
+            "sigma_eff": 1.0048
+          },
+          "hc_64": {
+            "board_em": 0.9922,
+            "leaf_em": 0.9922,
+            "sigma_eff": 0.9639
+          }
+        },
+        "ood_k14_15": {
+          "hc_4": {
+            "board_em": 0.001,
+            "leaf_em": 0.2773,
+            "sigma_eff": 0.8757
+          },
+          "hc_8": {
+            "board_em": 0.0879,
+            "leaf_em": 0.3691,
+            "sigma_eff": 0.8282
+          },
+          "hc_16": {
+            "board_em": 0.9424,
+            "leaf_em": 0.959,
+            "sigma_eff": 0.5161
+          },
+          "hc_32": {
+            "board_em": 0.9424,
+            "leaf_em": 0.96,
+            "sigma_eff": 0.8626
+          },
+          "hc_64": {
+            "board_em": 0.9424,
+            "leaf_em": 0.96,
+            "sigma_eff": 0.9856
+          }
+        },
+        "ood1_best_board_em": 0.9961,
+        "ood1_overthink_damage": 0.0,
+        "edge_quant_audit": {
+          "FP32": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "carry_fidelity": 1.0
+          },
+          "INT8_per_ch": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "carry_fidelity": 1.0
+          },
+          "INT4_naive_tensor": {
+            "board_em": 1.0,
+            "leaf_em": 1.0,
+            "carry_fidelity": 0.995
+          },
+          "INT4_calib_per_ch": {
+            "board_em": 0.9961,
+            "leaf_em": 0.9961,
+            "carry_fidelity": 0.9983
+          }
+        }
+      },
+      "R3_LoopedFlow_NoBPTT": {
+        "params": 2179920,
+        "train_sec": 153.99,
+        "id_k4_6": {
+          "hc_4": {
+            "board_em": 0.6963,
+            "leaf_em": 0.8467,
+            "sigma_eff": 0.6166
+          },
+          "hc_8": {
+            "board_em": 0.9824,
+            "leaf_em": 0.9932,
+            "sigma_eff": 0.9262
+          },
+          "hc_16": {
+            "board_em": 0.9443,
+            "leaf_em": 0.9873,
+            "sigma_eff": 1.0022
+          },
+          "hc_32": {
+            "board_em": 0.9072,
+            "leaf_em": 0.9668,
+            "sigma_eff": 0.9929
+          },
+          "hc_64": {
+            "board_em": 0.9043,
+            "leaf_em": 0.9697,
+            "sigma_eff": 1.0024
+          }
+        },
+        "ood_k8_9": {
+          "hc_4": {
+            "board_em": 0.0879,
+            "leaf_em": 0.4229,
+            "sigma_eff": 0.7951
+          },
+          "hc_8": {
+            "board_em": 0.6631,
+            "leaf_em": 0.7979,
+            "sigma_eff": 0.8129
+          },
+          "hc_16": {
+            "board_em": 0.8936,
+            "leaf_em": 0.9629,
+            "sigma_eff": 1.0147
+          },
+          "hc_32": {
+            "board_em": 0.8564,
+            "leaf_em": 0.9404,
+            "sigma_eff": 0.9915
+          },
+          "hc_64": {
+            "board_em": 0.8809,
+            "leaf_em": 0.9434,
+            "sigma_eff": 1.0083
+          }
+        },
+        "ood_k10_12": {
+          "hc_4": {
+            "board_em": 0.0166,
+            "leaf_em": 0.3223,
+            "sigma_eff": 0.8616
+          },
+          "hc_8": {
+            "board_em": 0.2812,
+            "leaf_em": 0.5049,
+            "sigma_eff": 0.8261
+          },
+          "hc_16": {
+            "board_em": 0.8057,
+            "leaf_em": 0.877,
+            "sigma_eff": 1.0025
+          },
+          "hc_32": {
+            "board_em": 0.8477,
+            "leaf_em": 0.9102,
+            "sigma_eff": 0.9885
+          },
+          "hc_64": {
+            "board_em": 0.8398,
+            "leaf_em": 0.9033,
+            "sigma_eff": 0.9986
+          }
+        },
+        "ood_k14_15": {
+          "hc_4": {
+            "board_em": 0.0,
+            "leaf_em": 0.3066,
+            "sigma_eff": 0.9433
+          },
+          "hc_8": {
+            "board_em": 0.0898,
+            "leaf_em": 0.3838,
+            "sigma_eff": 0.8562
+          },
+          "hc_16": {
+            "board_em": 0.5117,
+            "leaf_em": 0.6299,
+            "sigma_eff": 0.9905
+          },
+          "hc_32": {
+            "board_em": 0.7871,
+            "leaf_em": 0.874,
+            "sigma_eff": 0.9914
+          },
+          "hc_64": {
+            "board_em": 0.8066,
+            "leaf_em": 0.8828,
+            "sigma_eff": 1.0078
+          }
+        },
+        "ood1_best_board_em": 0.8936,
+        "ood1_overthink_damage": 0.0127,
+        "edge_quant_audit": {
+          "FP32": {
+            "board_em": 0.8438,
+            "leaf_em": 0.9492,
+            "carry_fidelity": 1.0
+          },
+          "INT8_per_ch": {
+            "board_em": 0.8438,
+            "leaf_em": 0.9453,
+            "carry_fidelity": 0.9971
+          },
+          "INT4_naive_tensor": {
+            "board_em": 0.0,
+            "leaf_em": 0.3477,
+            "carry_fidelity": 0.1241
+          },
+          "INT4_calib_per_ch": {
+            "board_em": 0.793,
+            "leaf_em": 0.918,
+            "carry_fidelity": 0.9377
+          }
+        }
+      }
+    }
+  },
+  "track_2b_countdown": {
+    "meta": {
+      "n_train": 40000,
+      "n_test": 500,
+      "steps": 4000,
+      "filler_len": 8
+    },
+    "arms": {
+      "P0_PureDP_Baseline": {
+        "params": 1987460,
+        "train_sec": 141.53,
+        "solve_rate_pass1": 0.464,
+        "eq3_validity": 0.464,
+        "extra": {}
+      },
+      "P1_PureDP_NextLat": {
+        "params": 2209028,
+        "train_sec": 155.09,
+        "solve_rate_pass1": 0.512,
+        "eq3_validity": 0.512,
+        "extra": {}
+      },
+      "P2_PureDP_TemporalResidual": {
+        "params": 1987676,
+        "train_sec": 388.02,
+        "solve_rate_pass1": 0.48,
+        "eq3_validity": 0.484,
+        "extra": {
+          "nocarry_solve_rate": 0.024,
+          "carry_causal_lift": 0.456,
+          "tr_r_b_abs_mean": 0.1345
+        }
+      },
+      "P3_PureDP_FreeLatentZ": {
+        "params": 2434056,
+        "train_sec": 161.13,
+        "solve_rate_pass1": 0.402,
+        "eq3_validity": 0.404,
+        "extra": {
+          "pass_at_4_latent_z": 0.436
+        }
+      }
+    }
+  }
+}
