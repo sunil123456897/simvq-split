@@ -1,0 +1,36 @@
+{
+  "table_scale": 2.0,
+  "d_head": 24,
+  "ckpt_mode": "none",
+  "splits": [
+    32,
+    16,
+    16
+  ],
+  "use_compile": true,
+  "stage1_3L_nostore": {
+    "params": {
+      "total_params": 48411387,
+      "active_dense_params": 13789131,
+      "sparse_engram_params": 34622256
+    },
+    "median_ms_per_step": 728.82,
+    "median_io_ms": 578.87,
+    "peak_vram_mb": 1849.9,
+    "cache_32k_kb_bf16": 96.52,
+    "wddm_safe": true
+  },
+  "stage2_6L_with_store": {
+    "params": {
+      "total_params": 59009748,
+      "active_dense_params": 24387492,
+      "sparse_engram_params": 34622256
+    },
+    "median_ms_per_step": 252.06,
+    "median_io_ms": 0.1,
+    "peak_vram_mb": 3024.2,
+    "cache_32k_kb_bf16": 316.83,
+    "wddm_safe": true
+  },
+  "projected_2gb_hours": 6.29
+}

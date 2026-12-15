@@ -1,0 +1,44 @@
+{
+  "phase": "Phase_X4Q_CalciteX_Hybrid_2BitLUT_INT8Engram",
+  "smoke": false,
+  "steps": 3000,
+  "n_quantized_layers": 53,
+  "n_protected_layers": 58,
+  "train_sec": 1398.7,
+  "peak_vram_mb": 3217.7,
+  "nan_skips": 0,
+  "first_kd": 0.6607,
+  "final_kd": 0.08488,
+  "val384_qat_bpb": 1.5492,
+  "val_md384_qat_bpb": 1.4368,
+  "pack_verification": {
+    "out_ckpt": "checkpoints\\calcite_x_s2_25m_2gb_2bit_int8.pt",
+    "disk_mib": 48.489,
+    "dense_2bit_max_err": 9.5367431640625e-06,
+    "dense_2bit_argmax_pct": 100.0,
+    "hybrid_2bit_int8_max_err": 0.055671,
+    "hybrid_2bit_int8_argmax_pct": 100.0,
+    "disk_roundtrip_err": 0.0,
+    "footprint": {
+      "base_lut_footprint": {
+        "num_lut_layers": 53,
+        "packed_weights_count": 23511040,
+        "packed_u8_bytes": 5877760,
+        "packed_u8_kb": 5740.0,
+        "scales_fp16_bytes": 1469440,
+        "scales_fp16_kb": 1435.0,
+        "fp16_other_bytes": 1752904,
+        "fp16_other_kb": 1711.82,
+        "total_lut_kb": 8886.82,
+        "orig_fp32_matrix_kb": 91840.0,
+        "matrix_compression_vs_fp32": 16.0,
+        "effective_matrix_compression_with_scales": 12.8
+      },
+      "engram_int8_tables": 14,
+      "dense_trunk_mib": 8.679,
+      "engram_host_ram_int8_mib": 35.77,
+      "engram_gpu_vram_mib": 0.0,
+      "total_hybrid_mib": 44.448
+    }
+  }
+}
