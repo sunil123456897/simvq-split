@@ -99,3 +99,5 @@ benchmarks/phase_y_jepa/*.pt
 benchmarks/phase_y_jepa/smoke_*.json
 benchmarks/phase_z_ewm/*.pt
 benchmarks/phase_z_ewm/smoke_*.json
+benchmarks/phase_z2_ewm_v2/*.pt
+benchmarks/phase_z2_ewm_v2/smoke_*.json
