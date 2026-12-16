@@ -1,0 +1,125 @@
+"""
+Calcite — Self-contained Tokenizer-Free Post-Transformer Architecture (`calcite/`).
+
+Unifies `Calcite v7-Minimal` and `Calcite-X` (`CrispSpaceByte` + `PureDP(n_h=4) + KDA +
+BlockAttnRes` + optional `ByteChunkEngram` + `DensePtrV6Store` + `2-bit LUT / INT8 Host-RAM` +
+`Triton / CUDA Graphs / AVX-512F` + `Muon / DDP / ShardedStream`).
+"""
+
+from .chunker import CausalByteSSMBlock, SpaceByteSSMChunker, SpaceByteStreamState
+from .delta_product import DeltaProductStreamState, GatedDeltaProductLayer
+from .dense_ptr import (
+    DensePtrV4Store,
+    DensePtrV5Store,
+    DensePtrV6Store,
+    SemanticStoreBatchCtx,
+    SemanticStoreStreamState,
+    SurpriseGatedSemanticStore,
+)
+from .engram import (
+    ByteEngramModule,
+    ByteEngramStreamState,
+    ChunkEngramModule,
+    ChunkEngramStreamState,
+    ConditionalEngramBlock,
+    EngramBlockStreamState,
+    PackedINT8EngramTable,
+    pack_engram_tables_int8,
+)
+from .model import (
+    SCALE_TIER_SPECS,
+    VALID_SCALE_TIERS,
+    CalciteConfig,
+    CalciteLM,
+    build_tier_config,
+    compute_rope_cache_kb,
+    compute_state_cache_kb,
+    grow_gstack_half_to_full,
+    load_checkpoint,
+)
+from .primitives import (
+    BOS_ID,
+    BYTE_OFFSET,
+    EOS_ID,
+    PAD_ID,
+    UTF8_VOCAB_SIZE,
+    BlockAttnRes,
+    ByteTokenizer,
+    ChunkContext,
+    RMSNorm,
+    StoreForwardDiagnostics,
+    SwiGLU,
+    decode_utf8_bytes,
+    encode_utf8_bytes,
+    fast_rms_norm,
+)
+from .quant import (
+    PackedLUT2BitLinear,
+    TernaryQATLinear,
+    accelerate_lut_model,
+    apply_ternary_qat,
+    compute_2bit_lut_footprint,
+    compute_hybrid_footprint,
+    pack_hybrid_2bit_int8,
+    pack_model_2bit_lut,
+    quantize_ternary_weights_ls,
+    quest_ternary_ste,
+)
+from .streaming import CalciteStreamEngine, CalciteStreamState
+
+__all__ = [
+    "BOS_ID",
+    "BYTE_OFFSET",
+    "EOS_ID",
+    "PAD_ID",
+    "SCALE_TIER_SPECS",
+    "UTF8_VOCAB_SIZE",
+    "VALID_SCALE_TIERS",
+    "BlockAttnRes",
+    "ByteEngramModule",
+    "ByteEngramStreamState",
+    "ByteTokenizer",
+    "CalciteConfig",
+    "CalciteLM",
+    "CalciteStreamEngine",
+    "CalciteStreamState",
+    "CausalByteSSMBlock",
+    "ChunkContext",
+    "ChunkEngramModule",
+    "ChunkEngramStreamState",
+    "ConditionalEngramBlock",
+    "DeltaProductStreamState",
+    "DensePtrV4Store",
+    "DensePtrV5Store",
+    "DensePtrV6Store",
+    "EngramBlockStreamState",
+    "GatedDeltaProductLayer",
+    "PackedINT8EngramTable",
+    "PackedLUT2BitLinear",
+    "RMSNorm",
+    "SemanticStoreBatchCtx",
+    "SemanticStoreStreamState",
+    "SpaceByteSSMChunker",
+    "SpaceByteStreamState",
+    "StoreForwardDiagnostics",
+    "SurpriseGatedSemanticStore",
+    "SwiGLU",
+    "TernaryQATLinear",
+    "accelerate_lut_model",
+    "apply_ternary_qat",
+    "build_tier_config",
+    "compute_2bit_lut_footprint",
+    "compute_hybrid_footprint",
+    "compute_rope_cache_kb",
+    "compute_state_cache_kb",
+    "decode_utf8_bytes",
+    "encode_utf8_bytes",
+    "fast_rms_norm",
+    "grow_gstack_half_to_full",
+    "load_checkpoint",
+    "pack_engram_tables_int8",
+    "pack_hybrid_2bit_int8",
+    "pack_model_2bit_lut",
+    "quantize_ternary_weights_ls",
+    "quest_ternary_ste",
+]
