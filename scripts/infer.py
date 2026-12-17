@@ -246,6 +246,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
+    if not args.ckpt.is_file():
+        raise FileNotFoundError(
+            f"Missing Calcite checkpoint: {args.ckpt}. "
+            "Download release weights first: `python -X utf8 -u scripts/download_checkpoints.py`"
+        )
     engine, info = load_checkpoint(
         args.ckpt,
         device=args.device,

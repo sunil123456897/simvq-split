@@ -2,9 +2,9 @@
 Automated Repository Guardrail (`scripts/repo_guardrail.py`).
 
 Shared deterministic checks used by `.git/hooks/pre-commit` and CI:
-1. Ruff lint check (`E9,F63,F7,F82,F401,F841`) across `calcite`, `scripts`, and `tests`.
+1. Ruff lint check (rules sourced directly from `pyproject.toml`) across `calcite`, `scripts`, and `tests`.
 2. Pure-tensor AST isolation gate on `calcite/` (zero `re`/`ast`/legacy imports).
-3. CPU-fast `pytest` suite (`tests/test_calcite_core.py`, `test_calcite_scale.py`, `test_calcite_cli.py`).
+3. CPU-fast `pytest` suite (`test_calcite_core.py`, `test_calcite_scale.py`, `test_calcite_cli.py`, `test_calcite_cartridge.py`).
 4. `AGENTS.md` size cap (`<= 16,000 B`).
 5. UTF-8 hygiene (no BOM / U+FFFD replacement chars) across active Markdown docs.
 6. Size gate rejecting any newly staged Git files (`> 50 MiB`).
@@ -45,8 +45,6 @@ def check_ruff_lint(root: Path) -> None:
             "-m",
             "ruff",
             "check",
-            "--select",
-            "E9,F63,F7,F82,F401,F841",
             *RUFF_TARGETS,
         ],
         cwd=str(root),
@@ -81,7 +79,7 @@ def check_core_ast_isolation(root: Path) -> int:
     return len(files)
 
 
-def check_cpu_pytest(root: Path, min_passed: int = 18) -> int:
+def check_cpu_pytest(root: Path, min_passed: int = 22) -> int:
     env = os.environ.copy()
     env["CUDA_VISIBLE_DEVICES"] = "-1"
     res = subprocess.run(
@@ -92,6 +90,7 @@ def check_cpu_pytest(root: Path, min_passed: int = 18) -> int:
             "tests/test_calcite_core.py",
             "tests/test_calcite_scale.py",
             "tests/test_calcite_cli.py",
+            "tests/test_calcite_cartridge.py",
             "-q",
         ],
         cwd=str(root),

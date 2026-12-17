@@ -18,14 +18,15 @@ from calcite import (
     CalciteConfig,
     CalciteLM,
     CalciteSemanticHead,
+    apply_ternary_qat,
+    build_tier_config,
     compute_blockwise_self_idf,
     decode_utf8_bytes,
     encode_utf8_bytes,
+    pack_model_2bit_lut,
     trim_utf8_span_ids,
 )
 from scripts.infer import main as infer_main
-
-ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
 def _make_tiny_model() -> CalciteLM:
@@ -152,8 +153,21 @@ def test_cartridge_semantic_head_hybrid_roundtrip(tmp_path: Path) -> None:
 
 
 def test_cli_build_and_query_cartridge_json(tmp_path: Path, capsys) -> None:
-    ckpt = ROOT_DIR / "checkpoints" / "calcite_v7_s2_25m_ep2_2bit_lut.pt"
-    assert ckpt.is_file()
+    torch.manual_seed(11)
+    cfg = build_tier_config("S1_5M", smoke=True, use_fast_kernels=False)
+    base = CalciteLM(cfg).cpu().float().eval()
+    apply_ternary_qat(base)
+    packed = pack_model_2bit_lut(base).eval()
+    ckpt = tmp_path / "synth_v7_2bit_lut.pt"
+    torch.save(
+        {
+            "cfg": cfg.to_dict(),
+            "state_dict": packed.state_dict(),
+            "packed_2bit_lut": True,
+            "packed_int8_engram": False,
+        },
+        ckpt,
+    )
 
     doc = tmp_path / "facts.md"
     doc.write_text(

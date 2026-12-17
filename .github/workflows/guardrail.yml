@@ -18,7 +18,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install numpy pytest ruff ninja
+          pip install numpy scipy pytest ruff ninja
+      - name: Print environment versions
+        run: |
+          python --version
+          python -c "import torch, numpy; print('torch=', torch.__version__, 'numpy=', numpy.__version__)"
+          python -m ruff --version
+          python -m pytest --version
       - name: Run repository guardrail
         env:
           CUDA_VISIBLE_DEVICES: "-1"

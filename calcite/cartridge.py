@@ -18,10 +18,11 @@ injection into any `CalciteLM` (`BF16`, `FP32`, or `2-bit LUT`):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import math
 from pathlib import Path
 import time
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 import torch
@@ -270,7 +271,9 @@ class CalciteSemanticHead(nn.Module):
         return F.normalize(pooled, dim=-1)
 
     @classmethod
-    def load(cls, path: str | Path, device: str | torch.device = "cpu") -> tuple["CalciteSemanticHead", dict[str, Any]]:
+    def load(
+        cls, path: str | Path, device: str | torch.device = "cpu"
+    ) -> tuple[CalciteSemanticHead, dict[str, Any]]:
         ck = torch.load(Path(path), map_location="cpu", weights_only=False)
         sd = ck["state_dict"] if "state_dict" in ck else ck
         d_in = int(ck.get("d_in", sd["fc1.weight"].shape[1]))
@@ -356,7 +359,7 @@ class CalciteCartridge:
     def has_semantic(self) -> bool:
         return self.sem_keys is not None and int(self.sem_keys.size(0)) > 0
 
-    def to(self, device: str | torch.device) -> "CalciteCartridge":
+    def to(self, device: str | torch.device) -> CalciteCartridge:
         dev = torch.device(device)
         self.k3_t = self.k3_t.to(dev)
         self.k4_t = self.k4_t.to(dev)
@@ -411,7 +414,7 @@ class CalciteCartridge:
         sem_min_chunks: int = 5,
         device: str | torch.device | None = None,
         metadata: dict[str, Any] | None = None,
-    ) -> "CalciteCartridge":
+    ) -> CalciteCartridge:
         t0 = time.perf_counter()
         dev = torch.device(device) if device is not None else model.tok_emb.weight.device
         ids_np = np.asarray(corpus_ids, dtype=np.int16)
@@ -554,7 +557,7 @@ class CalciteCartridge:
         model: nn.Module,
         text: str,
         **kwargs: Any,
-    ) -> "CalciteCartridge":
+    ) -> CalciteCartridge:
         ids = encode_utf8_bytes(text)
         ids.append(EOS_ID)
         return cls.from_token_ids(model, np.asarray(ids, dtype=np.int16), **kwargs)
@@ -568,7 +571,7 @@ class CalciteCartridge:
         extensions: Sequence[str] = DEFAULT_TEXT_EXTENSIONS,
         max_bytes: int | None = None,
         **kwargs: Any,
-    ) -> "CalciteCartridge":
+    ) -> CalciteCartridge:
         ext_set = {e.lower() for e in extensions}
         files: list[Path] = []
         for raw_p in paths:
@@ -876,7 +879,7 @@ class CalciteCartridge:
         return out_path
 
     @classmethod
-    def load(cls, path: str | Path, device: str | torch.device = "cpu") -> "CalciteCartridge":
+    def load(cls, path: str | Path, device: str | torch.device = "cpu") -> CalciteCartridge:
         p = Path(path)
         ck = torch.load(p, map_location="cpu", weights_only=False)
         ver = int(ck.get("format_version", 0))
