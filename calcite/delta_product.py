@@ -54,7 +54,6 @@ class DeltaProductStreamState:
         return total // b
 
 
-@torch.jit.script
 def _dp_block_scan_jit(
     S0: torch.Tensor,     # (BH, D, D) acc_dt
     q_blk: torch.Tensor,  # (L, BH, D) acc_dt
@@ -184,7 +183,6 @@ class _CheckpointedDPMatrixScanFn(torch.autograd.Function):
         return dq, dk, dv, db, da, None
 
 
-@torch.jit.script
 def _dp_block_scan_with_hist_jit(
     S0: torch.Tensor,     # (BH, D, D) acc_dt
     q_blk: torch.Tensor,  # (L, BH, D) acc_dt

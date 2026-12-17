@@ -176,7 +176,6 @@ class CausalByteSSMBlock(nn.Module):
 
 
 
-@torch.jit.script
 def _spacebyte_enforce_max_span_jit(
     b_raw: torch.Tensor,
     valid_mask: torch.Tensor,

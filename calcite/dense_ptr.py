@@ -29,7 +29,6 @@ import torch.nn.functional as F
 from .primitives import ChunkContext, V5RMSNorm, fast_rms_norm
 
 
-@torch.jit.script
 def _compute_surprise_eviction_lifetime_jit(
     u_score: torch.Tensor,
     valid: torch.Tensor,
@@ -67,7 +66,6 @@ def _compute_surprise_eviction_lifetime_jit(
     return evict_at
 
 
-@torch.jit.script
 def _compute_final_eviction_slots_b1_jit(
     u_score_1d: torch.Tensor,
     valid_1d: torch.Tensor,
