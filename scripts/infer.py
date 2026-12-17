@@ -27,6 +27,8 @@ from calcite import (  # noqa: E402
     BOS_ID,
     BYTE_OFFSET,
     EOS_ID,
+    CalciteCartridge,
+    CalciteSemanticHead,
     CalciteStreamEngine,
     CalciteStreamState,
     decode_utf8_bytes,
@@ -64,6 +66,11 @@ def stream_generate(
     stop_on_eos: bool = True,
     seed: int | None = None,
     on_text: Callable[[str], None] | None = None,
+    cartridge: CalciteCartridge | None = None,
+    semantic_head: CalciteSemanticHead | None = None,
+    cartridge_tau: float = 0.75,
+    cartridge_sem_tau: float = 0.50,
+    cartridge_top_k: int = 3,
 ) -> tuple[dict[str, Any], CalciteStreamState]:
     """Streams prefill + byte-level generation over `CalciteStreamEngine` with `O(1)` RAM."""
     if float(temperature) < 0.0:
@@ -77,7 +84,21 @@ def stream_generate(
     dev = m.tok_emb.weight.device
     dev_type = dev.type
 
-    prompt_ids = encode_utf8_bytes(prompt, add_bos=add_bos)
+    cartridge_meta: dict[str, Any] | None = None
+    effective_prompt = prompt
+    if cartridge is not None:
+        retrieved_text, cartridge_meta = cartridge.retrieve_text(
+            m,
+            prompt,
+            semantic_head=semantic_head,
+            top_k=int(cartridge_top_k),
+            lex_tau=float(cartridge_tau),
+            sem_tau=float(cartridge_sem_tau),
+        )
+        if retrieved_text:
+            effective_prompt = f"{retrieved_text}\n{prompt}"
+
+    prompt_ids = encode_utf8_bytes(effective_prompt, add_bos=add_bos)
     if not prompt_ids:
         prompt_ids = [BOS_ID]
     prompt_t = torch.tensor([prompt_ids], device=dev, dtype=torch.long)
@@ -139,6 +160,8 @@ def stream_generate(
         "total_context_bytes": int(state.total_bytes),
         "state_ram_kb": round(state.memory_bytes() / 1024.0, 2),
     }
+    if cartridge_meta is not None:
+        result["cartridge"] = cartridge_meta
     return result, state
 
 
@@ -189,6 +212,34 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--top-k", type=int, default=0)
     p.add_argument("--add-bos", action="store_true")
     p.add_argument("--seed", type=int, default=None)
+    p.add_argument(
+        "--build-cartridge",
+        type=Path,
+        nargs="+",
+        default=None,
+        help="Ingest one or more text/code files or directories into a zero-backprop cartridge.",
+    )
+    p.add_argument(
+        "--cartridge-out",
+        type=Path,
+        default=None,
+        help="Output .pt path when using `--build-cartridge`.",
+    )
+    p.add_argument(
+        "--cartridge",
+        type=Path,
+        default=None,
+        help="Load a pre-built zero-backprop CalciteCartridge .pt file for prompt/REPL recall.",
+    )
+    p.add_argument(
+        "--semantic-head",
+        type=Path,
+        default=None,
+        help="Optional CalciteSemanticHead .pt checkpoint for zero-overlap semantic fallback.",
+    )
+    p.add_argument("--cartridge-tau", type=float, default=0.75, help="Lexical ChunkJL trigger threshold.")
+    p.add_argument("--cartridge-sem-tau", type=float, default=0.50, help="Semantic fallback cosine threshold.")
+    p.add_argument("--cartridge-top-k", type=int, default=3, help="Max episodic spans prepended per query.")
     p.add_argument("--json", action="store_true", help="Emit machine-readable JSON output.")
     return p
 
@@ -211,6 +262,39 @@ def main(argv: list[str] | None = None) -> int:
             print(_format_info(info))
         return 0
 
+    dev = engine.model.tok_emb.weight.device
+    sem_head: CalciteSemanticHead | None = None
+    sem_meta: dict[str, Any] | None = None
+    if args.semantic_head is not None:
+        sem_head, sem_meta = CalciteSemanticHead.load(args.semantic_head, device=dev)
+
+    if args.build_cartridge is not None:
+        if args.cartridge_out is None:
+            raise ValueError("`--cartridge-out <path.pt>` is required with `--build-cartridge`.")
+        cart = CalciteCartridge.from_paths(
+            engine.model,
+            args.build_cartridge,
+            semantic_head=sem_head,
+            device=dev,
+        )
+        saved_path = cart.save(args.cartridge_out)
+        c_info = {**cart.info(), "saved_path": str(saved_path), "file_bytes": saved_path.stat().st_size}
+        if sem_meta is not None:
+            c_info["semantic_head"] = sem_meta
+        if args.json:
+            print(json.dumps({"info": info, "cartridge": c_info}, indent=2, default=str))
+        else:
+            print(
+                f"[cartridge] Saved {saved_path} ({c_info['file_bytes'] / (1024 * 1024):.2f} MiB) | "
+                f"corpus={c_info['n_bytes']:,} B | chunks={c_info['n_chunks']:,} | "
+                f"sem_spans={c_info['n_sem_spans']:,} | ingest={c_info['ingest_s']:.2f}s"
+            )
+        return 0
+
+    cartridge: CalciteCartridge | None = None
+    if args.cartridge is not None:
+        cartridge = CalciteCartridge.load(args.cartridge, device=dev)
+
     if args.prompt is not None:
         on_text = (
             None
@@ -229,20 +313,35 @@ def main(argv: list[str] | None = None) -> int:
             add_bos=args.add_bos,
             seed=args.seed,
             on_text=on_text,
+            cartridge=cartridge,
+            semantic_head=sem_head,
+            cartridge_tau=args.cartridge_tau,
+            cartridge_sem_tau=args.cartridge_sem_tau,
+            cartridge_top_k=args.cartridge_top_k,
         )
         if args.json:
             print(json.dumps({"info": info, "result": res}, indent=2, default=str))
         else:
+            c_tag = ""
+            if "cartridge" in res:
+                cm = res["cartridge"]
+                c_tag = f" | cart={cm['mode']}({cm['score']:.2f}, {cm['recall_ms']:.1f}ms)"
             sys.stdout.write(
                 f"\n\n[prefill={res['prefill_ms']:.1f}ms | decode={res['decode_ms']:.1f}ms | "
                 f"{res['decode_bytes_per_sec']:.1f} B/s | ctx={res['total_context_bytes']} B | "
-                f"state={res['state_ram_kb']:.2f} KB]\n"
+                f"state={res['state_ram_kb']:.2f} KB{c_tag}]\n"
             )
             sys.stdout.flush()
         return 0
 
     # Interactive stateful O(1)-RAM REPL
     print(_format_info(info))
+    if cartridge is not None:
+        ci = cartridge.info()
+        print(
+            f"Cartridge  : {args.cartridge} ({ci['n_bytes']:,} B, {ci['n_chunks']:,} chunks, "
+            f"mem={ci['memory_mb']:.2f} MB, semantic={ci['has_semantic']})"
+        )
     print("Interactive O(1)-RAM REPL. Commands: /reset, /stats, /quit")
     state: CalciteStreamState | None = None
     while True:
@@ -279,6 +378,11 @@ def main(argv: list[str] | None = None) -> int:
             add_bos=(state is None and args.add_bos),
             seed=args.seed,
             on_text=lambda chunk: (sys.stdout.write(chunk), sys.stdout.flush()),
+            cartridge=cartridge,
+            semantic_head=sem_head,
+            cartridge_tau=args.cartridge_tau,
+            cartridge_sem_tau=args.cartridge_sem_tau,
+            cartridge_top_k=args.cartridge_top_k,
         )
         sys.stdout.write(
             f"\n[{res['decode_bytes_per_sec']:.1f} B/s | ctx={res['total_context_bytes']} B | "

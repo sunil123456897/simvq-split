@@ -107,5 +107,6 @@ benchmarks/phase_z3_hybrid/smoke_*.json
 # Blanket guard for transient benchmark artifacts and atomic temp files
 benchmarks/**/*.pt
 benchmarks/**/smoke_*.json
+research/*/cache/
 *.pt.tmp
 *.json.tmp

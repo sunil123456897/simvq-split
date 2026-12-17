@@ -6,6 +6,12 @@ BlockAttnRes` + optional `ByteChunkEngram` + `DensePtrV6Store` + `2-bit LUT / IN
 `Triton / CUDA Graphs / AVX-512F` + `Muon / DDP / ShardedStream`).
 """
 
+from .cartridge import (
+    CalciteCartridge,
+    CalciteSemanticHead,
+    compute_blockwise_self_idf,
+    trim_utf8_span_ids,
+)
 from .chunker import CausalByteSSMBlock, SpaceByteSSMChunker, SpaceByteStreamState
 from .delta_product import DeltaProductStreamState, GatedDeltaProductLayer
 from .dense_ptr import (
@@ -79,8 +85,10 @@ __all__ = [
     "ByteEngramModule",
     "ByteEngramStreamState",
     "ByteTokenizer",
+    "CalciteCartridge",
     "CalciteConfig",
     "CalciteLM",
+    "CalciteSemanticHead",
     "CalciteStreamEngine",
     "CalciteStreamState",
     "CausalByteSSMBlock",
@@ -109,6 +117,7 @@ __all__ = [
     "apply_ternary_qat",
     "build_tier_config",
     "compute_2bit_lut_footprint",
+    "compute_blockwise_self_idf",
     "compute_hybrid_footprint",
     "compute_rope_cache_kb",
     "compute_state_cache_kb",
@@ -122,4 +131,5 @@ __all__ = [
     "pack_model_2bit_lut",
     "quantize_ternary_weights_ls",
     "quest_ternary_ste",
+    "trim_utf8_span_ids",
 ]

@@ -1,0 +1,172 @@
+{
+  "extract_59k_s": 63.5,
+  "base_calcite85m": {
+    "riddle_en": 19.444444444444446,
+    "riddle_ru": 19.444444444444446,
+    "b4_zc4w": 27.77777777777778,
+    "valmd384": 1.3556403825059533
+  },
+  "heads": [
+    {
+      "arm": "Head_BadView_SIGReg",
+      "mode": "bad_sigreg",
+      "train_meta": {
+        "train_s": 366.84,
+        "vram_mb": 2312.8,
+        "n_params": 2758272,
+        "last_loss": 0.6258,
+        "last_erank": 79.3
+      },
+      "val_pair_r1": 24.5,
+      "val_rid_r3": 29.2,
+      "intrinsic": {
+        "stsb_spearman": 0.2773,
+        "opus_ru2en_r1": 11.8,
+        "opus_ru2en_r5": 28.1,
+        "opus_ru2en_mrr": 20.47,
+        "nli_lowov_r1": 13.6,
+        "nli_lowov_r5": 30.4
+      },
+      "tau_cos": 0.5995,
+      "cart_r3_en": 58.3,
+      "cart_r3_ru": 16.7,
+      "riddle_en_acc": 52.8,
+      "riddle_en_p": 0.0034,
+      "riddle_en_trig": 0.861,
+      "riddle_ru_acc": 19.4,
+      "riddle_ru_p": 1.0,
+      "riddle_ru_trig": 0.0,
+      "valmd_bpb": 1.3589,
+      "forgetting_bpb": 0.0033,
+      "valmd_trig": 0.159,
+      "ms_per_q": 0.72
+    },
+    {
+      "arm": "Head_GoodView_SIGReg",
+      "mode": "good_sigreg",
+      "train_meta": {
+        "train_s": 365.2,
+        "vram_mb": 2309.6,
+        "n_params": 2758272,
+        "last_loss": 0.8315,
+        "last_erank": 79.0
+      },
+      "val_pair_r1": 46.3,
+      "val_rid_r3": 37.5,
+      "intrinsic": {
+        "stsb_spearman": 0.4064,
+        "opus_ru2en_r1": 37.9,
+        "opus_ru2en_r5": 59.5,
+        "opus_ru2en_mrr": 48.35,
+        "nli_lowov_r1": 21.8,
+        "nli_lowov_r5": 44.2
+      },
+      "tau_cos": 0.6573,
+      "cart_r3_en": 61.1,
+      "cart_r3_ru": 19.4,
+      "riddle_en_acc": 41.7,
+      "riddle_en_p": 0.0404,
+      "riddle_en_trig": 0.667,
+      "riddle_ru_acc": 19.4,
+      "riddle_ru_p": 1.0,
+      "riddle_ru_trig": 0.167,
+      "valmd_bpb": 1.3571,
+      "forgetting_bpb": 0.0015,
+      "valmd_trig": 0.062,
+      "ms_per_q": 0.72
+    },
+    {
+      "arm": "Head_GoodView_InfoNCE",
+      "mode": "good_infonce",
+      "train_meta": {
+        "train_s": 346.52,
+        "vram_mb": 2342.6,
+        "n_params": 2758272,
+        "last_loss": 0.9125,
+        "last_erank": 78.0
+      },
+      "val_pair_r1": 66.6,
+      "val_rid_r3": 45.8,
+      "intrinsic": {
+        "stsb_spearman": 0.5304,
+        "opus_ru2en_r1": 54.9,
+        "opus_ru2en_r5": 74.5,
+        "opus_ru2en_mrr": 64.11,
+        "nli_lowov_r1": 33.4,
+        "nli_lowov_r5": 60.6
+      },
+      "tau_cos": 0.5168,
+      "cart_r3_en": 66.7,
+      "cart_r3_ru": 30.6,
+      "riddle_en_acc": 33.3,
+      "riddle_en_p": 0.0619,
+      "riddle_en_trig": 0.25,
+      "riddle_ru_acc": 22.2,
+      "riddle_ru_p": 1.0,
+      "riddle_ru_trig": 0.167,
+      "valmd_bpb": 1.3564,
+      "forgetting_bpb": 0.0007,
+      "valmd_trig": 0.039,
+      "ms_per_q": 0.78
+    },
+    {
+      "arm": "Head_GoodView_SIGReg_NCE",
+      "mode": "good_sigreg_nce",
+      "train_meta": {
+        "train_s": 369.01,
+        "vram_mb": 2348.9,
+        "n_params": 2758272,
+        "last_loss": 0.9297,
+        "last_erank": 79.7
+      },
+      "val_pair_r1": 67.4,
+      "val_rid_r3": 41.7,
+      "intrinsic": {
+        "stsb_spearman": 0.5202,
+        "opus_ru2en_r1": 54.3,
+        "opus_ru2en_r5": 75.0,
+        "opus_ru2en_mrr": 63.95,
+        "nli_lowov_r1": 35.2,
+        "nli_lowov_r5": 59.2
+      },
+      "tau_cos": 0.5338,
+      "cart_r3_en": 66.7,
+      "cart_r3_ru": 33.3,
+      "riddle_en_acc": 41.7,
+      "riddle_en_p": 0.0079,
+      "riddle_en_trig": 0.306,
+      "riddle_ru_acc": 30.6,
+      "riddle_ru_p": 0.1314,
+      "riddle_ru_trig": 0.222,
+      "valmd_bpb": 1.3563,
+      "forgetting_bpb": 0.0007,
+      "valmd_trig": 0.039,
+      "ms_per_q": 0.73
+    }
+  ],
+  "hybrid": {
+    "best_head": "Head_GoodView_InfoNCE",
+    "tau_cos": 0.5168,
+    "BF16_Calcite_85M": {
+      "tau_cur": 0.5168,
+      "b4_zc4w_acc": 78.7,
+      "riddle_en_acc": 30.6,
+      "riddle_ru_acc": 22.2,
+      "valmd_base": 1.3556,
+      "valmd_hybrid": 1.3583,
+      "forgetting_bpb": 0.0027,
+      "valmd_trig": 0.107
+    },
+    "LUT_2bit_32MiB_85M": {
+      "tau_cur": 0.4775,
+      "b4_zc4w_acc": 80.6,
+      "riddle_en_acc": 41.7,
+      "riddle_ru_acc": 25.0,
+      "valmd_base": 1.42,
+      "valmd_hybrid": 1.423,
+      "forgetting_bpb": 0.003,
+      "valmd_trig": 0.125
+    }
+  },
+  "elapsed_s": 1578.2
+}
